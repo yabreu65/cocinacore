@@ -13,7 +13,7 @@ describe('CookingTeacherPanel', () => {
     vi.mocked(safeFetch).mockRejectedValueOnce(new Error('network down'));
 
     await expect(requestCookingTeacher('session-1', '¿Qué observo?')).resolves.toEqual({
-      error: 'No se pudo consultar al profesor. Intentá nuevamente.',
+      error: 'No se pudo consultar al tutor. Intentá nuevamente.',
     });
   });
 

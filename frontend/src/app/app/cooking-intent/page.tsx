@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { safeFetch } from '@/lib/api';
 import CookingSessionPanel from '@/app/recipes/CookingSessionPanel';
+import GuidedCooking from '@/app/recipes/GuidedCooking';
 import type { CookingIntentPreview } from '@/lib/cooking-intent-preview';
 
 type PreviewResponse = { preview: CookingIntentPreview };
@@ -112,6 +113,12 @@ function CookingIntentPreviewContent() {
           </div>
         )}
 
+        {preview.source === 'saved_recipe' && (
+          <GuidedCooking key={JSON.stringify([query, preview.recipeVersion])} preview={preview} />
+        )}
+        {preview.source === 'saved_recipe' && preview.restrictions.status !== 'clear' && (
+          <p className="mt-3 text-sm text-bistro-warning">El modo cocina no está disponible hasta resolver las restricciones. Revisá tu perfil culinario y la receta.</p>
+        )}
         {preview.source === 'confirmed_meal_slot' &&
           preview.mealSlot &&
           preview.recipeVersion.recipeId &&
