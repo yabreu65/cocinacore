@@ -76,7 +76,7 @@ describe('private PDF upload page', () => {
     hooks.active = false;
     const markup = renderToStaticMarkup(result);
     expect(markup).toContain('href="/library"');
-    expect(markup).toContain('href="/recipes/search"');
+    expect(markup).toContain('href="/recipes/search?source=books"');
     expect(markup).toContain('asistente');
     expect(markup).not.toContain('exclusiva');
   });

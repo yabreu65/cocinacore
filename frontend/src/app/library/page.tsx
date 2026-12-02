@@ -125,7 +125,7 @@ export default async function LibraryPage() {
               </span>
             )}
             <Link
-              href="/recipes/search"
+              href="/recipes/search?source=books"
               className="inline-flex min-h-11 items-center rounded-xl border border-white/40 px-3 py-2 text-sm font-semibold text-white hover:bg-white/10"
             >
               Buscar recetas

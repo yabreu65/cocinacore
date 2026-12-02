@@ -87,4 +87,52 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
     await expect(page.getByRole('navigation', { name: 'Navegación rápida' })).toBeHidden();
     await expect(page.locator('aside').getByRole('link', { name: 'CocinaCore' })).toBeVisible();
   });
+  test('prepares the book search and uses registered household size, with an editable serving count', async ({ page }) => {
+    await injectAuth(page);
+    await page.route('**/api/profile', (route) => route.fulfill({ json: {
+      profile: { householdMembers: [
+        { name: 'Persona A', ageGroup: 'adult' },
+        { name: 'Persona B', ageGroup: 'adult' },
+        { name: 'Persona C', ageGroup: 'child' },
+      ] },
+    } }));
+    let submitted: Record<string, unknown> | null = null;
+    await page.route('**/api/recipe-generate', (route) => {
+      submitted = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({ json: { ...generated, servings: 2 } });
+    });
+    await page.goto('/recipes/search?source=books');
+    await expect(page.getByLabel('Modo')).toHaveValue('rag');
+    await expect(page.getByLabel('Comensales')).toHaveValue('3');
+    expect(submitted).toBeNull();
+    await page.getByLabel('Comensales').fill('2');
+    await page.getByRole('button', { name: 'Generar receta' }).click();
+    await expect(page.getByRole('heading', { name: generated.title })).toBeVisible();
+    expect(submitted).toMatchObject({ mode: 'rag', peopleCount: 2 });
+  });
+
+  test('a late profile response does not overwrite a manually selected number', async ({ page }) => {
+    await injectAuth(page);
+    let release: () => void = () => undefined;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/profile', async (route) => {
+      await pending;
+      await route.fulfill({ json: { profile: { householdMembers: [{ name: 'Persona A', ageGroup: 'adult' }] } } });
+    });
+    try {
+      await page.goto('/recipes/search');
+      await page.getByLabel('Comensales').fill('5');
+      const response = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/profile');
+      release();
+      await response;
+      await expect(page.getByLabel('Comensales')).toHaveValue('5');
+    } finally { release(); }
+  });
+
+  test('a Today handoff keeps the explicit serving count instead of consulting the profile', async ({ page }) => {
+    await injectAuth(page);
+    await page.goto('/recipes/search?slot=lunch&title=Arroz&ingredient=arroz&servings=2');
+    await expect(page.getByLabel('Comensales')).toHaveValue('2');
+  });
+
 });

@@ -19,6 +19,8 @@ test.describe('UX mobile: Inicio y navegación del hogar', () => {
       await expect(quick.getByRole('link', { name: label })).toBeVisible();
     }
     await expect(page.getByRole('link', { name: 'Cocinar ahora', exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Recetas de libros Consultar mi biblioteca/ })).toHaveAttribute('href', '/recipes/search?source=books');
+    await expect(page.getByRole('link', { name: /Mi despensa Ver lo que tengo/ })).toHaveAttribute('href', '/recipes/inventory');
     await expect(page.getByRole('link', { name: /Compras Ver lista pendiente/ })).toHaveAttribute(
       'href',
       '/shopping-list'
