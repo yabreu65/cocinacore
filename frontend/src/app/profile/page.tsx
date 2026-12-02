@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import InstallCocinaCore from '@/app/components/InstallCocinaCore';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { safeFetch } from '@/lib/api';
 import {
@@ -72,8 +73,8 @@ function PreferenceGroup({
               onClick={() => onToggle(term.id)}
               className={
                 active
-                  ? 'rounded-full border border-bistro-action-primary bg-bistro-action-primary/10 px-3 py-2 text-sm font-semibold text-bistro-action-primary'
-                  : 'rounded-full border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-primary transition hover:border-bistro-action-primary/50 disabled:cursor-not-allowed disabled:opacity-40'
+                  ? 'min-h-11 rounded-full border border-bistro-action-primary bg-bistro-action-primary/10 px-3 py-2 text-sm font-semibold text-bistro-action-primary'
+                  : 'min-h-11 rounded-full border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-primary transition hover:border-bistro-action-primary/50 disabled:cursor-not-allowed disabled:opacity-40'
               }
             >
               {term.label}
@@ -229,7 +230,7 @@ export default function ProfilePage() {
               Mi perfil culinario
             </h1>
             <p className="mt-2 max-w-2xl text-sm leading-relaxed text-bistro-cream sm:text-base">
-              Estas preferencias alimentan el Planificador y las recetas conectadas de tu hogar.
+              Configurá cómo cocina tu hogar. Usamos tus preferencias al sugerirte recetas y menús.
             </p>
           </div>
           <Link
@@ -249,11 +250,17 @@ export default function ProfilePage() {
           </p>
         ) : null}
         {message ? (
-          <p className="mb-4 rounded-xl border border-bistro-action-secondary/30 bg-bistro-action-secondary/10 px-3 py-2 text-sm text-bistro-action-secondary">
+          <p role="status" className="mb-4 rounded-xl border border-bistro-action-secondary/30 bg-bistro-action-secondary/10 px-3 py-2 text-sm text-bistro-action-secondary">
             {message}
           </p>
         ) : null}
 
+        <nav aria-label="Secciones del perfil" className="mb-4 flex flex-wrap gap-2 rounded-xl border border-bistro-border bg-white p-3 text-sm">
+          <a href="#profile-safety" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Alergias y dietas</a>
+          <a href="#profile-household" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Comensales y tiempo</a>
+          <a href="#profile-preferences" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Preferencias</a>
+          <a href="#profile-save" className="inline-flex min-h-11 items-center rounded-lg bg-bistro-action-primary px-3 font-semibold text-white">Guardar cambios</a>
+        </nav>
         <form onSubmit={onSave} className="grid gap-4">
           <fieldset disabled={formDisabled} className="contents">
             <div className="grid gap-3 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm md:grid-cols-3 md:p-5">
@@ -291,15 +298,7 @@ export default function ProfilePage() {
               </label>
             </div>
 
-            <PreferenceGroup
-              title="Cocinas favoritas"
-              description="Cocinas que CocinaCore debe priorizar al proponerte ideas."
-              terms={taxonomyGroups.cuisine}
-              selectedIds={selections.favoriteCuisineTermIds}
-              max={6}
-              onToggle={(termId) => toggleSelection('favoriteCuisineTermIds', termId, 6)}
-            />
-
+            <div id="profile-safety" className="grid scroll-mt-24 gap-4">
             <PreferenceGroup
               title="Restricciones y dietas"
               description="Elige las restricciones que CocinaCore debe respetar. Las recetas y los nombres de ingredientes se trabajan en español."
@@ -340,8 +339,8 @@ export default function ProfilePage() {
                       }
                       className={
                         active
-                          ? 'rounded-full border border-bistro-action-primary bg-bistro-action-primary/10 px-3 py-2 text-sm font-semibold text-bistro-action-primary'
-                          : 'rounded-full border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-primary disabled:opacity-40'
+                          ? 'min-h-11 rounded-full border border-bistro-action-primary bg-bistro-action-primary/10 px-3 py-2 text-sm font-semibold text-bistro-action-primary'
+                          : 'min-h-11 rounded-full border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-primary disabled:opacity-40'
                       }
                     >
                       {option.label}
@@ -387,35 +386,9 @@ export default function ProfilePage() {
               </label>
             </fieldset>
 
-            <div className="grid gap-4 lg:grid-cols-2">
-              <PreferenceGroup
-                title="Técnicas que disfrutas"
-                description="Ayudan a orientar el estilo de las recetas cuando sean apropiadas."
-                terms={taxonomyGroups.technique}
-                selectedIds={selections.techniqueTermIds}
-                max={8}
-                onToggle={(termId) => toggleSelection('techniqueTermIds', termId, 8)}
-              />
-              <PreferenceGroup
-                title="Ingredientes que prefieres"
-                description="Tipos de ingredientes que suelen encajar mejor contigo."
-                terms={taxonomyGroups.ingredientType}
-                selectedIds={selections.ingredientTypeTermIds}
-                max={8}
-                onToggle={(termId) => toggleSelection('ingredientTypeTermIds', termId, 8)}
-              />
             </div>
 
-            <PreferenceGroup
-              title="Objetivos"
-              description="Qué quieres optimizar en tu cocina cotidiana."
-              terms={taxonomyGroups.goal}
-              selectedIds={selections.goalTermIds}
-              max={6}
-              onToggle={(termId) => toggleSelection('goalTermIds', termId, 6)}
-            />
-
-            <section className="grid gap-4 rounded-2xl border border-bistro-border bg-white/70 p-4">
+            <section id="profile-household" className="grid scroll-mt-24 gap-4 rounded-2xl border border-bistro-border bg-white/70 p-4">
               <h2 className="text-lg font-semibold text-bistro-text-primary">
                 Detalles para cocinar
               </h2>
@@ -573,7 +546,49 @@ export default function ProfilePage() {
               </div>
             </section>
 
-            <div className="flex flex-wrap gap-2">
+            <details id="profile-preferences" className="scroll-mt-24 rounded-2xl border border-bistro-border bg-white p-4">
+              <summary className="min-h-11 cursor-pointer font-semibold">Preferencias opcionales de cocina</summary>
+              <div className="mt-3 grid gap-4">
+            <PreferenceGroup
+              title="Cocinas favoritas"
+              description="Cocinas que CocinaCore debe priorizar al proponerte ideas."
+              terms={taxonomyGroups.cuisine}
+              selectedIds={selections.favoriteCuisineTermIds}
+              max={6}
+              onToggle={(termId) => toggleSelection('favoriteCuisineTermIds', termId, 6)}
+            />
+
+            <div className="grid gap-4 lg:grid-cols-2">
+              <PreferenceGroup
+                title="Técnicas que disfrutas"
+                description="Ayudan a orientar el estilo de las recetas cuando sean apropiadas."
+                terms={taxonomyGroups.technique}
+                selectedIds={selections.techniqueTermIds}
+                max={8}
+                onToggle={(termId) => toggleSelection('techniqueTermIds', termId, 8)}
+              />
+              <PreferenceGroup
+                title="Ingredientes que prefieres"
+                description="Tipos de ingredientes que suelen encajar mejor contigo."
+                terms={taxonomyGroups.ingredientType}
+                selectedIds={selections.ingredientTypeTermIds}
+                max={8}
+                onToggle={(termId) => toggleSelection('ingredientTypeTermIds', termId, 8)}
+              />
+            </div>
+
+            <PreferenceGroup
+              title="Objetivos"
+              description="Qué quieres optimizar en tu cocina cotidiana."
+              terms={taxonomyGroups.goal}
+              selectedIds={selections.goalTermIds}
+              max={6}
+              onToggle={(termId) => toggleSelection('goalTermIds', termId, 6)}
+            />
+
+              </div>
+            </details>
+            <div id="profile-save" className="flex scroll-mt-24 flex-wrap gap-2">
               <button
                 type="submit"
                 disabled={formDisabled}
@@ -590,6 +605,7 @@ export default function ProfilePage() {
             </div>
           </fieldset>
         </form>
+        <InstallCocinaCore />
 
         {loading ? (
           <p className="mt-3 text-sm text-bistro-text-secondary">Cargando perfil...</p>

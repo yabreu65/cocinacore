@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { AuthProvider } from '@/context/AuthContext';
 import { Suspense } from 'react';
@@ -23,9 +23,14 @@ const fraunces = localFont({
 
 export const metadata: Metadata = {
   title: 'CocinaCore | Tu cocina más organizada',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, title: 'CocinaCore', statusBarStyle: 'default' },
+  icons: { apple: '/pwa/icon-180.png' },
   description:
     'Organizá recetas, ingredientes, menús y listas de compras con ayuda inteligente para cocinar en casa.',
 };
+
+export const viewport: Viewport = { themeColor: '#234638' };
 
 export default function RootLayout({
   children,

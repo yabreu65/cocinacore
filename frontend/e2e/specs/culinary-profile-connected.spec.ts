@@ -60,7 +60,7 @@ test('persists culinary profile details for the authenticated synthetic user', a
     await expect(page.getByRole('link', { name: 'Gestionar miembros' })).toHaveCount(0);
     await page.getByRole('link', { name: 'Mis comensales' }).click();
     await expect(page).toHaveURL('/profile');
-    await expect(page.getByRole('heading', { name: 'Perfil', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
 
     const availableTime = page.getByLabel('Tiempo disponible (minutos)');
     const dislikedIngredients = page.getByLabel('Ingredientes que no te gustan');
@@ -97,7 +97,7 @@ test('persists culinary profile details for the authenticated synthetic user', a
       page.reload(),
     ]);
     expect(persisted.status()).toBe(200);
-    await expect(page.getByRole('heading', { name: 'Perfil', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
     await expect(page.getByLabel('Tiempo disponible (minutos)')).toHaveValue('45');
     await expect(page.getByLabel('Ingredientes que no te gustan')).toHaveValue('aceitunas\ncilantro');
     await expect(page.getByLabel('Alergias adicionales')).toHaveValue('alergia a la proteína de la leche\nmariscos');
