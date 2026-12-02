@@ -153,6 +153,7 @@ export interface UserCulinaryProfileRow {
   allergies: string[];
   household_members: HouseholdMember[];
   kitchen_equipment?: string[];
+  mobile_sections?: unknown;
   created_at: string;
   updated_at: string;
 }

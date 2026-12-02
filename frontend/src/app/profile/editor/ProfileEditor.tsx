@@ -3,8 +3,8 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Check, ChevronRight, Clock3, CookingPot, Heart, Minus, Plus, Settings, ShieldCheck, Target, Users, X, Smartphone, UserRound, CreditCard } from 'lucide-react';
 import { PROFILE_ALLERGEN_OPTIONS } from '@/lib/profile/culinary-profile-contract';
-import { diets, restrictions, allergenHelp, equipmentGroups, cuisineGroups, goals, levels, ingredients, type Choice } from './catalog';
-import { addLabel, changeCount, householdTotal, mergeSection, normalizedLabel, sectionChanged, validateSection, type HouseholdCounts, type ProfileDraft, type SectionId } from './model';
+import { diets, restrictions, allergenHelp, equipmentGroups, cuisineGroups, goals, levels, ingredients, type Choice } from '@/lib/profile/mobile/catalog';
+import { addLabel, changeCount, householdTotal, mergeSection, normalizedLabel, sectionChanged, validateSection, type HouseholdCounts, type ProfileDraft, type SectionId } from '@/lib/profile/mobile/model';
 import { ProfileHelp } from './ProfileHelp';
 import './profile-editor.css';
 

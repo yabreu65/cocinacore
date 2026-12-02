@@ -22,7 +22,7 @@ check_ci_lanes_gate() {
   workflow=$1
   [ -f "$workflow" ] || fail "CI workflow is missing: $workflow"
   awk '
-    /^      - name: Provision migrations 019–026, then run isolated E2E$/ {
+    /^      - name: Provision migrations 019–027, then run isolated E2E$/ {
       in_step = 1
       next
     }
@@ -73,13 +73,14 @@ check_standalone_first_admin_sequence() {
     fail 'standalone bootstrap must reject missing TTY before any setup work'
   grep -Fq 'network_mode: service:postgres' "$ROOT/docker-compose.standalone.yml" ||
     fail 'operations service must use the postgres network namespace for loopback-only installer access'
-  pending='MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql npm run db:migrate -- --stop-after 023'
+  pending='MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 023'
   prepare='psql "$BOOTSTRAP_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f /app/scripts/provision-first-platform-admin-roles.sql'
-  apply='MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql npm run db:migrate -- --stop-after 024'
-  apply_private='MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql npm run db:migrate -- --stop-after 025'
-  apply_equipment='MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql npm run db:migrate'
+  apply='MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 024'
+  apply_private='MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 025'
+  apply_equipment='MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 026'
+  apply_mobile='MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql npm run db:migrate'
   verify='npm run db:migrate:verify'
-  for command in "$pending" "$prepare" "$apply" "$apply_private" "$apply_equipment" "$verify"; do
+  for command in "$pending" "$prepare" "$apply" "$apply_private" "$apply_equipment" "$apply_mobile" "$verify"; do
     grep -Fq "$command" "$script" || fail "standalone first-admin sequence is missing: $command"
   done
   pending_line=$(grep -nF "$pending" "$script" | cut -d: -f1)
@@ -87,9 +88,10 @@ check_standalone_first_admin_sequence() {
   apply_line=$(grep -nF "$apply" "$script" | cut -d: -f1)
   private_line=$(grep -nF "$apply_private" "$script" | cut -d: -f1)
   equipment_line=$(grep -nF "$apply_equipment" "$script" | cut -d: -f1)
+  mobile_line=$(grep -nF "$apply_mobile" "$script" | cut -d: -f1)
   verify_line=$(grep -nF "$verify" "$script" | tail -n1 | cut -d: -f1)
-  [ "$pending_line" -lt "$prepare_line" ] && [ "$prepare_line" -lt "$apply_line" ] && [ "$apply_line" -lt "$private_line" ] && [ "$private_line" -lt "$equipment_line" ] && [ "$equipment_line" -lt "$verify_line" ] ||
-    fail 'standalone bootstrap must prepare roles, apply 024, apply 025 and 026, then verify'
+  [ "$pending_line" -lt "$prepare_line" ] && [ "$prepare_line" -lt "$apply_line" ] && [ "$apply_line" -lt "$private_line" ] && [ "$private_line" -lt "$equipment_line" ] && [ "$equipment_line" -lt "$mobile_line" ] && [ "$mobile_line" -lt "$verify_line" ] ||
+    fail 'standalone bootstrap must prepare roles, apply 024, apply 025, 026 and 027, then verify'
 }
 
 if [ "${1:-}" = '--check-ci-workflow' ]; then
@@ -156,7 +158,7 @@ const fs = require('fs');
 const path = require('path');
 const [manifestPath, directory, base] = process.argv.slice(2);
 const HISTORICAL_BASELINE_COUNT = 10;
-const CURRENT_MIGRATION_COUNT = 26;
+const CURRENT_MIGRATION_COUNT = 27;
 const manifestBytes = fs.readFileSync(manifestPath);
 const manifest = JSON.parse(manifestBytes.toString('utf8'));
 if (manifest.manifestVersion !== 1 || manifest.trustedBaseCommit !== base) process.exit(1);

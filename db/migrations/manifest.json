@@ -1374,6 +1374,22 @@
           "identity": "user_culinary_profiles.user_culinary_profiles_kitchen_equipment_check"
         }
       ]
+    },
+    {
+      "id": "027",
+      "filename": "027_mobile_culinary_profile.sql",
+      "lane": "migration",
+      "sha256": "135bf5adacce82a6d8acc1e5794ea6794bc63dbc52b511056cb79b476ead9cc2",
+      "byteLength": 558,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "user_culinary_profiles.user_culinary_profiles_mobile_sections_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

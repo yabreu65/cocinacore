@@ -194,15 +194,16 @@ function checkCandidate({ candidateRoot, releaseSha }) {
   );
   const entries = manifest.migrations;
   // Historical release authorization remains bound to exactly 001–020.
-  // CI may validate separately pinned successor artifacts through 026.
-  const successor = !releaseSha && [21, 22, 23, 24, 25, 26].includes(entries.length);
-  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26].includes(entries.length);
-  const retentionSuccessor = !releaseSha && [23, 24, 25, 26].includes(entries.length);
-  const firstAdminSuccessor = !releaseSha && [24, 25, 26].includes(entries.length);
-  const privatePdfSuccessor = !releaseSha && [25, 26].includes(entries.length);
-  const equipmentSuccessor = !releaseSha && entries.length === 26;
+  // CI may validate separately pinned successor artifacts through 027.
+  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27].includes(entries.length);
+  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27].includes(entries.length);
+  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27].includes(entries.length);
+  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27].includes(entries.length);
+  const privatePdfSuccessor = !releaseSha && [25, 26, 27].includes(entries.length);
+  const equipmentSuccessor = !releaseSha && [26, 27].includes(entries.length);
+  const mobileProfileSuccessor = !releaseSha && entries.length === 27;
   if (
-    entries.length !== (equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
+    entries.length !== (mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
     entries.slice(0, 20).some((entry, index) => entry.id !== expectedIds[index])
   )
     fail("manifest migration sequence must contain the exact 001 through 020 prefix");
@@ -310,6 +311,17 @@ function checkCandidate({ candidateRoot, releaseSha }) {
         sha256(file) !== expected.sha256 || sha256(inventory) !== '6f083f68e04a5e86fb4505c490686e208e86ae77a3f7ce3ce061b6246db46117')
       fail("unreviewed migration 026 successor");
     console.log("PASS exact 026 successor in working-tree artifact check only");
+  }
+
+  if (mobileProfileSuccessor) {
+    const entry = entries[26];
+    const file = readCandidate("db/migrations/027_mobile_culinary_profile.sql", candidateRoot, releaseSha);
+    const inventory = readCandidate("frontend/scripts/activated-capabilities-027-inventory.sql", candidateRoot, releaseSha);
+    const expected = {"id": "027", "filename": "027_mobile_culinary_profile.sql", "lane": "migration", "sha256": "135bf5adacce82a6d8acc1e5794ea6794bc63dbc52b511056cb79b476ead9cc2", "byteLength": 558, "transactional": "required", "legacyChecksumBackfillAllowed": false, "catalogAdditions": [{"kind": "constraint", "schema": "public", "identity": "user_culinary_profiles.user_culinary_profiles_mobile_sections_check"}]};
+    if (JSON.stringify(entry) !== JSON.stringify(expected) || file.length !== expected.byteLength ||
+        sha256(file) !== expected.sha256 || sha256(inventory) !== '39800c5449dfc74a0dd85cb1525f4420024a3e1da12c1aadbaba83f128ae7b2c')
+      fail("unreviewed migration 027 successor");
+    console.log("PASS exact 027 successor in working-tree artifact check only");
   }
 
   for (const id of expectedIds.slice(0, 19)) {

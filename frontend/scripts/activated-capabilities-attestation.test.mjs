@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '027'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '028'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -182,4 +182,15 @@ describe('activated PostgreSQL state attestation', () => {
     assert.match(sql, /ACTIVATED_CAPABILITIES_RUNTIME_COLUMN_ACL_MISMATCH/);
     assert.match(sql, /ACTIVATED_CAPABILITIES_RUNTIME_BOUNDARY_MISMATCH/);
   });
+});
+
+it('027 keeps table grants fixed and adds only the mobile section column grant', async () => {
+  const sql = loadActivationAttestation('027');
+  assert.match(sql, /count\(\*\)=55 FROM expected\),[\s\S]*?INTO valid,runtime_acl_diff/);
+  assert.match(sql, /count\(\*\)=56 FROM expected\),[\s\S]*?INTO valid,runtime_column_acl_diff/);
+  assert.match(sql, /'user_culinary_profiles','mobile_sections','UPDATE',false/);
+  assert.match(sql, /MOBILE_PROFILE_027_COLUMN_OR_CONSTRAINT_MISMATCH/);
+  assert.doesNotMatch(loadActivationAttestation('026'), /MOBILE_PROFILE_027_COLUMN_OR_CONSTRAINT_MISMATCH/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '027'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '027'), /ACTIVATION_PENDING/);
 });
