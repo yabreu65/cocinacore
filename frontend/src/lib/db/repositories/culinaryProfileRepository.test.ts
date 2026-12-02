@@ -439,8 +439,6 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
-      [],
-      false,
     ]);
     expect(queryCalls[2]?.sql).toContain('delete from public.user_culinary_profile_terms');
     expect(queryCalls[2]?.params).toEqual(['user-1', 'tenant-1']);
@@ -480,7 +478,6 @@ describe('saveCulinaryProfile transaction boundary', () => {
       true,
       true,
       ['oven', 'air_fryer'],
-      true,
     ]);
     expect(transactionEvents).toEqual(['BEGIN', 'COMMIT']);
   });
@@ -515,8 +512,6 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
-      [],
-      false,
     ]);
   });
 
@@ -527,6 +522,7 @@ describe('saveCulinaryProfile transaction boundary', () => {
 
     expect(queryCalls).toHaveLength(2);
     expect(queryCalls[1]?.sql).toContain('on conflict (user_id) do update');
+    expect(queryCalls[1]?.sql).not.toContain('kitchen_equipment');
     expect(queryCalls[1]?.params).toEqual([
       'user-1',
       'tenant-1',
@@ -540,12 +536,21 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
-      [],
-      false,
     ]);
     expect(
       queryCalls.some(({ sql }) => sql.includes('delete from public.user_culinary_profile_terms'))
     ).toBe(false);
+    expect(transactionEvents).toEqual(['BEGIN', 'COMMIT']);
+  });
+
+
+  it('explicitly clears equipment with a parameterized scoped update', async () => {
+    profileQueryMock.mockResolvedValueOnce(queryResult([{ ...savedProfile, kitchen_equipment: [] }]));
+    await saveCulinaryProfile({ userId: 'user-1', tenantId: 'tenant-1', kitchenEquipment: [] });
+    expect(queryCalls[1]?.sql).toContain('kitchen_equipment = excluded.kitchen_equipment');
+    expect(queryCalls[1]?.sql).toContain('$13::text[]');
+    expect(queryCalls[1]?.params).toHaveLength(13);
+    expect(queryCalls[1]?.params?.[12]).toEqual([]);
     expect(transactionEvents).toEqual(['BEGIN', 'COMMIT']);
   });
 
