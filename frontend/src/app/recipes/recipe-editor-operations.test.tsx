@@ -253,6 +253,88 @@ describe('recipe editor operation guards', () => {
     expect(button(page(), 'Agregar ingrediente').props.disabled).toBe(true);
   });
 
+  it('loads all pages and searches ingredients in the 101st recipe', async () => {
+    const page = () => render(RecipeLibraryClient);
+    const first = Array.from({ length: 100 }, (_, index) => ({ ...persisted, id: `recipe-${index}` }));
+    const last = { ...persisted, id: 'recipe-100', current_version: { ...persisted.current_version, title: 'Sopa', ingredients: [{ name: 'azafrán' }] } };
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce({ ok: true, data: { items: first } })
+      .mockResolvedValueOnce({ ok: true, data: { items: [last] } });
+    page();
+    const cleanup = hooks.effects[0]?.();
+    await vi.waitFor(() => expect(hooks.values[0]).toHaveLength(101));
+    expect(safeFetch).toHaveBeenLastCalledWith('/api/recipes?archived=active&limit=100&offset=100', expect.anything());
+    const search = find(page(), (element) => element.props.type === 'search');
+    (search?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'azafrán' } });
+    expect(find(page(), (element) => element.props.href === '/recipes/recipe-100')).toBeDefined();
+    expect(find(page(), (element) => element.props.href === '/recipes/recipe-0')).toBeUndefined();
+    if (typeof cleanup === 'function') cleanup();
+  });
+
+  it('does not publish a partial collection when a later page fails and retries from the start', async () => {
+    const page = () => render(RecipeLibraryClient);
+    const first = Array.from({ length: 100 }, (_, index) => ({ ...persisted, id: `recipe-${index}` }));
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce({ ok: true, data: { items: first } })
+      .mockRejectedValueOnce(new Error('Page failed'))
+      .mockResolvedValueOnce({ ok: true, data: { items: [persisted] } });
+    page();
+    const cleanup = hooks.effects[0]?.();
+    await vi.waitFor(() => expect(hooks.values[2]).toBe('Page failed'));
+    expect(hooks.values[0]).toEqual([]);
+    click(button(page(), 'Reintentar'));
+    await vi.waitFor(() => expect(hooks.values[0]).toEqual([persisted]));
+    expect(safeFetch).toHaveBeenLastCalledWith('/api/recipes?archived=active&limit=100&offset=0', expect.anything());
+    if (typeof cleanup === 'function') cleanup();
+  });
+
+  it('deduplicates overlapping pages without stopping before a short page', async () => {
+    const page = () => render(RecipeLibraryClient);
+    const first = Array.from({ length: 100 }, (_, index) => ({ ...persisted, id: `recipe-${index}` }));
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce({ ok: true, data: { items: first } })
+      .mockResolvedValueOnce({ ok: true, data: { items: [first[99], { ...persisted, id: 'new' }] } });
+    page();
+    const cleanup = hooks.effects[0]?.();
+    await vi.waitFor(() => expect(hooks.values[0]).toHaveLength(101));
+    expect((hooks.values[0] as Recipe[]).filter((item) => item.id === 'recipe-99')).toHaveLength(1);
+    if (typeof cleanup === 'function') cleanup();
+  });
+
+  it('discards an obsolete second page after changing archive state', async () => {
+    const page = () => render(RecipeLibraryClient);
+    const first = Array.from({ length: 100 }, (_, index) => ({ ...persisted, id: `recipe-${index}` }));
+    let resolvePage: ((result: { ok: true; data: { items: Recipe[] } }) => void) | undefined;
+    const archived = { ...persisted, id: 'archived', archived_at: '2026-11-15' };
+    vi.mocked(safeFetch)
+      .mockResolvedValueOnce({ ok: true, data: { items: first } })
+      .mockReturnValueOnce(new Promise((resolve) => { resolvePage = resolve; }))
+      .mockResolvedValueOnce({ ok: true, data: { items: [archived] } });
+    page();
+    const cleanup = hooks.effects[0]?.();
+    await vi.waitFor(() => expect(safeFetch).toHaveBeenCalledTimes(2));
+    const select = find(page(), (element) => element.props['aria-label'] === 'Estado de recetas');
+    (select?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'archived' } });
+    await vi.waitFor(() => expect(hooks.values[0]).toEqual([archived]));
+    resolvePage?.({ ok: true, data: { items: [persisted] } });
+    await Promise.resolve();
+    expect(hooks.values[0]).toEqual([archived]);
+    expect(hooks.values[1]).toBe(false);
+    if (typeof cleanup === 'function') cleanup();
+  });
+
+  it('fails closed when the final permitted offset returns a full page', async () => {
+    const page = () => render(RecipeLibraryClient);
+    const batch = Array.from({ length: 100 }, (_, index) => ({ ...persisted, id: `recipe-${index}` }));
+    vi.mocked(safeFetch).mockResolvedValue({ ok: true, data: { items: batch } });
+    page();
+    const cleanup = hooks.effects[0]?.();
+    await vi.waitFor(() => expect(hooks.values[2]).not.toBe(''));
+    expect(safeFetch).toHaveBeenCalledTimes(101);
+    expect(hooks.values[0]).toEqual([]);
+    if (typeof cleanup === 'function') cleanup();
+  });
+
   it.each(['old-first', 'new-first', 'old-error'])('only the current library request can change results and loading (%s)', async (order) => {
     const page = () => render(RecipeLibraryClient);
     const change = (value: string) => {

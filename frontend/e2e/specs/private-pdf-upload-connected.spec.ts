@@ -104,8 +104,14 @@ test('private PDF: real browser upload persists indexed text and remains isolate
     const denied = await foreign.request.delete(`/api/library/pdfs/${pdfId}`);
     expect(denied.status()).toBe(404);
 
-    const deleted = await page.request.delete(`/api/library/pdfs/${pdfId}`);
+    const deletionResponse = page.waitForResponse(
+      (response) => response.url().endsWith('/api/library/pdfs/' + pdfId) && response.request().method() === 'DELETE'
+    );
+    page.once('dialog', (dialog) => dialog.accept());
+    await page.getByRole('button', { name: 'Eliminar libro: ' + title, exact: true }).click();
+    const deleted = await deletionResponse;
     expect(deleted.status(), await deleted.text()).toBe(200);
+    await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
     pdfId = undefined;
     const missing = await db.query<{ count: string }>(
       'select count(*)::text as count from public.book_chunks where tenant_book_id=$1 and tenant_id=$2',

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/auth/server', () => ({ getCurrentUser: mocks.getCurrentUser }));
 vi.mock('@/lib/db', () => ({ scopedTransaction: mocks.scopedTransaction }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const { default: LibraryPage } = await import('./page');
 
@@ -17,7 +18,7 @@ describe('authenticated library page data access', () => {
     vi.clearAllMocks();
     mocks.getCurrentUser.mockResolvedValue({
       id: 'authenticated-user',
-      tenant: { tenantId: 'authenticated-tenant', tenantType: 'home' },
+      tenant: { tenantId: 'authenticated-tenant', tenantType: 'home', role: 'admin' },
     });
     mocks.clientQuery.mockResolvedValue({ rows: [] });
     mocks.scopedTransaction.mockImplementation(
@@ -41,7 +42,7 @@ describe('authenticated library page data access', () => {
     expect(params).toEqual(['authenticated-tenant']);
   });
 
-  it('loads the linked older book through the displayed PDF set and deduplicates it', async () => {
+  it('shows one titled card per private PDF without exposing storage paths', async () => {
     const pdf = {
       id: 'pdf-1',
       tenant_book_id: 'old-book',
@@ -53,6 +54,7 @@ describe('authenticated library page data access', () => {
       book_id: 'old-book',
       book_title: 'Older linked book',
       book_author: 'Author',
+      total_count: '3',
     };
     mocks.clientQuery.mockResolvedValueOnce({
       rows: [
@@ -75,9 +77,42 @@ describe('authenticated library page data access', () => {
       'left join public.tenant_books b on b.id = p.tenant_book_id and b.tenant_id = $1'
     );
     expect(sql.match(/limit 50/g)).toHaveLength(1);
-    expect(markup.match(/Older linked book/g)).toHaveLength(1);
+    expect(markup.match(/>Older linked book</g)).toHaveLength(2);
+    expect(markup).toContain('3 de 5 libros');
+    expect(markup).toContain('Disponible para recetas');
+    expect(markup).toContain('Eliminar libro');
+    expect(markup).not.toContain('private/book.pdf');
+    expect(markup).not.toContain('Libros vinculados');
     expect(markup).not.toContain('foreign');
   });
+  it('shows the actual quota and allows members to manage only their own books', async () => {
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'authenticated-user',
+      tenant: { tenantId: 'authenticated-tenant', tenantType: 'home', role: 'member' },
+    });
+    const base = {
+      id: 'pdf-own',
+      book_title: 'Libro mío',
+      book_author: null,
+      total_count: '5',
+      created_at: '2026-11-14T12:00:00Z',
+      processing_status: 'failed',
+      page_count: null,
+      uploaded_by: 'authenticated-user',
+    };
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [
+      base,
+      { ...base, id: 'pdf-other', book_title: 'Libro compartido', uploaded_by: 'other-member' },
+    ] });
+    const markup = renderToStaticMarkup(await LibraryPage());
+    expect(markup).toContain('5 de 5 libros');
+    expect(markup).toContain('No se pudo procesar');
+    expect(markup).toContain('Biblioteca completa');
+    expect(markup).not.toContain('href="/library/upload"');
+    expect(markup).toContain('Eliminar libro: Libro mío');
+    expect(markup).not.toContain('Eliminar libro: Libro compartido');
+  });
+
   it('renders only global PDF book metadata, without exposing storage paths', async () => {
     mocks.clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
       rows: [
@@ -106,12 +141,12 @@ describe('authenticated library page data access', () => {
     expect(markup).toContain('href="/library/upload"');
     expect(markup).toContain('Subir libro PDF');
     expect(markup).toContain('fuentes privadas de tu hogar');
-    expect(markup).toContain('límite 5 PDFs');
+    expect(markup).toContain('0 de 5 libros');
   });
 
   it('shows the professional plan quota', async () => {
     mocks.getCurrentUser.mockResolvedValue({ id: 'authenticated-user', tenant: { tenantId: 'authenticated-tenant', tenantType: 'professional' } });
-    expect(renderToStaticMarkup(await LibraryPage())).toContain('límite 15 PDFs');
+    expect(renderToStaticMarkup(await LibraryPage())).toContain('0 de 15 libros');
   });
 
   it('shows an empty global catalog', async () => {

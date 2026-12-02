@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
 import { ShoppingTransferControls, type ShoppingItem } from './ShoppingTransferControls';
 import { consolidateShoppingItems, type ConsolidatedShoppingProduct } from './consolidate-shopping';
-import { validateActualPurchaseQuantity } from './purchase-quantity';
+import { validateActualPurchaseQuantity, suggestedPurchaseDraft } from './purchase-quantity';
 
 function provenanceLabel(source: string): string {
   if (source === 'manual') return 'Agregado manualmente';
@@ -285,6 +285,7 @@ export default function ShoppingListPage() {
           : product.unit
             ? [product.unit]
             : [];
+    const suggestedDraft = suggestedPurchaseDraft(product);
     return (
       <form
         onSubmit={(event) => {
@@ -305,6 +306,20 @@ export default function ShoppingListPage() {
           Cantidad sugerida: <strong>{product.purchaseQuantity}</strong>. Ingresá la cantidad real
           con su unidad; la sugerencia no se registra automáticamente.
         </p>
+        {suggestedDraft && (
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setActualPurchaseQuantities((current) => ({ ...current, [product.key]: suggestedDraft.amount }));
+              setActualPurchaseUnits((current) => ({ ...current, [product.key]: suggestedDraft.unit }));
+              setMutationError(null);
+            }}
+            className="mb-3 min-h-11 rounded-xl border border-bistro-action-primary px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-50"
+          >
+            Compré lo sugerido
+          </button>
+        )}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <label className="grid min-w-40 flex-1 gap-1 text-sm font-semibold text-bistro-text-secondary">
             Cantidad realmente comprada

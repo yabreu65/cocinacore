@@ -245,7 +245,9 @@ test.describe('Shopping List UI', () => {
     ).toContainText('no cubre lo necesario');
     await expect(page.getByRole('heading', { name: 'Pendientes (1)' })).toBeVisible();
 
-    await grouped.getByLabel('Cantidad realmente comprada de Huevos').fill('30');
+    await grouped.getByRole('button', { name: 'Compré lo sugerido' }).click();
+    await expect(grouped.getByLabel('Cantidad realmente comprada de Huevos')).toHaveValue('30');
+    expect(api.requests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/purchase-group'))).toHaveLength(0);
     page.once('dialog', (d) => d.accept());
     await grouped.getByRole('button', { name: 'Confirmar compra e inventario' }).click();
     await expect(page.getByRole('heading', { name: 'Comprados (1)' })).toBeVisible();

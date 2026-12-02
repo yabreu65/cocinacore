@@ -279,22 +279,32 @@ export default function RecipeLibraryClient() {
     setLoading(true);
     setError('');
     try {
-      const response = await safeFetch<{ items: Recipe[] }>(
-        `/api/recipes?archived=${currentArchive}&limit=100&offset=0`,
-        { credentials: 'same-origin' }
-      );
-      if (!isCurrent()) return;
-      if (!response.ok) throw new Error(response.error);
-      setRecipes(response.data.items);
+      const items: Recipe[] = [];
+      const seenIds = new Set<string>();
+      for (let offset = 0; offset <= 10_000; offset += 100) {
+        const response = await safeFetch<{ items: Recipe[] }>(
+          `/api/recipes?archived=${currentArchive}&limit=100&offset=${offset}`,
+          { credentials: 'same-origin' }
+        );
+        if (!isCurrent()) return;
+        if (!response.ok) throw new Error(response.error);
+        for (const item of response.data.items) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            items.push(item);
+          }
+        }
+        if (response.data.items.length < 100) break;
+        if (offset === 10_000) {
+          throw new Error('No se pudo cargar la biblioteca completa: se alcanzó el límite de recetas.');
+        }
+      }
+      setRecipes(items);
       setCategory((current) =>
-        current === 'all' || response.data.items.some((item) => item.category === current)
-          ? current
-          : 'all'
+        current === 'all' || items.some((item) => item.category === current) ? current : 'all'
       );
       setTag((current) =>
-        current === 'all' || response.data.items.some((item) => item.tags.includes(current))
-          ? current
-          : 'all'
+        current === 'all' || items.some((item) => item.tags.includes(current)) ? current : 'all'
       );
     } catch (cause) {
       if (isCurrent())
