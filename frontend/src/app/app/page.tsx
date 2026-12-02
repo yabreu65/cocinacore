@@ -100,6 +100,21 @@ export default function DashboardPage() {
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
             <Link
+              href="/recipes/inventory"
+              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
+            >
+              <span className="text-sm font-bold text-white">Mi despensa</span>
+              <span className="text-xs">Ver lo que tengo</span>
+            </Link>
+            <Link
+              href="/recipes/search?source=books"
+              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
+            >
+              <span className="text-sm font-bold text-white">Recetas de libros</span>
+              <span className="text-xs">Consultar mi biblioteca</span>
+            </Link>
+
+            <Link
               href="/meal-planner"
               className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
             >

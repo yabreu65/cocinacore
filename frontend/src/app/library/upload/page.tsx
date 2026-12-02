@@ -46,7 +46,7 @@ export default function LibraryUploadPage() {
           <div role="status" className="rounded-2xl border border-bistro-action-secondary/30 bg-white p-5">
             <p>Libro PDF cargado e indexado correctamente.</p>
             <Link href="/library" className="mt-3 inline-block font-semibold text-bistro-action-secondary underline">Volver a la biblioteca</Link>
-            <Link href="/recipes/search" className="mt-3 ml-4 inline-block font-semibold text-bistro-action-secondary underline">Buscar recetas en el asistente</Link>
+            <Link href="/recipes/search?source=books" className="mt-3 ml-4 inline-block font-semibold text-bistro-action-secondary underline">Buscar recetas en el asistente</Link>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-5 rounded-2xl border border-bistro-border bg-white p-5 shadow-sm sm:p-7">

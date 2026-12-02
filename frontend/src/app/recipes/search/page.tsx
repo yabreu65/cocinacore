@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useRef, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ChevronRight, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Suspense } from 'react';
@@ -15,6 +15,7 @@ import {
   buildTodayRecipeRequestFields,
 } from '@/lib/recipes/today-handoff';
 import type { Citation } from '@/services/types';
+import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 import {
   RecipeEditor,
   draftFromImport,
@@ -49,7 +50,10 @@ function RecipeSearchContent() {
   const [ingredients, setIngredients] = useState(todayFields?.ingredients.join('\n') ?? '');
   const [recipeName, setRecipeName] = useState(todayFields?.recipeName ?? '');
   const [restrictions, setRestrictions] = useState('');
-  const [mode, setMode] = useState<'free' | 'rag'>('free');
+  const [mode, setMode] = useState<'free' | 'rag'>(() => searchParams.get('source') === 'books' ? 'rag' : 'free');
+  const [peopleCount, setPeopleCount] = useState(String(todayFields?.targetServings ?? 4));
+  const servingsEdited = useRef(false);
+  const handoffServings = todayFields?.targetServings;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecipeSearchResult | null>(null);
@@ -62,6 +66,24 @@ function RecipeSearchContent() {
   const generationLock = useRef(false);
   const [reviewing, setReviewing] = useState(false);
 
+  useEffect(() => {
+    if (handoffServings !== undefined || servingsEdited.current) return;
+    const controller = new AbortController();
+    void safeFetch<Pick<CulinaryProfileApiData, 'profile'>>('/api/profile', {
+      credentials: 'same-origin',
+      signal: controller.signal,
+    }).then((response) => {
+      if (!response.ok || controller.signal.aborted || servingsEdited.current) return;
+      const members = response.data.profile?.householdMembers;
+      if (Array.isArray(members) && members.length > 0 && members.length <= 12) {
+        setPeopleCount(String(members.length));
+      }
+    }).catch(() => {
+      // Profile lookup is a convenience, not a prerequisite for cooking.
+    });
+    return () => controller.abort();
+  }, [handoffServings]);
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (generationLock.current || importLock.current || reviewing) return;
@@ -71,13 +93,15 @@ function RecipeSearchContent() {
       recipeName,
       restrictions,
       todayFields,
+      peopleCount: Number(peopleCount),
     });
     if (!RecipeGenerateSchema.safeParse(payload).success) {
       setError(
-        'Revisa el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres.'
+        'Revisá los comensales (1 a 100), el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres.'
       );
       return;
     }
+    servingsEdited.current = true;
     generationLock.current = true;
     setLoading(true);
     setError(null);
@@ -110,7 +134,7 @@ function RecipeSearchContent() {
           mode === 'rag' &&
           getVisibleRecipeSources(mode, ragContextUsed, data.sources ?? []).length === 0,
         recipeHistoryId: data.recipeHistoryId,
-        servings: data.servings ?? 4,
+        servings: data.servings ?? Number(peopleCount),
       });
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Error desconocido.');
@@ -180,7 +204,7 @@ function RecipeSearchContent() {
             Buscar recetas
           </h1>
           <p className="mt-1 max-w-xl text-sm leading-relaxed text-bistro-cream sm:text-base">
-            Contame qué tenés o qué te gustaría cocinar.
+            Usamos tu despensa y perfil culinario. Elegí qué te gustaría cocinar.
           </p>
         </header>
 
@@ -188,9 +212,7 @@ function RecipeSearchContent() {
           aria-label="Crear una receta con IA"
           className="mt-4 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6"
         >
-          <p className="mb-3 text-sm leading-relaxed text-bistro-text-secondary">
-            Podés usar tus ingredientes o pedir una idea sin indicar ninguno.
-          </p>
+
           {todayFields?.recipeName ? (
             <p className="mb-3 rounded-lg bg-bistro-surface-warm px-3 py-2 text-sm font-semibold text-bistro-action-primary">
               Receta que elegiste: {todayFields.recipeName}
@@ -198,6 +220,27 @@ function RecipeSearchContent() {
           ) : null}
 
           <form onSubmit={onSubmit} className="grid gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="recipe-people-count" className="text-sm font-semibold text-bistro-text-primary">
+                Comensales
+              </label>
+              <input
+                id="recipe-people-count"
+                name="peopleCount"
+                type="number"
+                min={1}
+                max={100}
+                step={1}
+                required
+                value={peopleCount}
+                disabled={loading || importing || reviewing}
+                onChange={(event) => {
+                  servingsEdited.current = true;
+                  setPeopleCount(event.target.value);
+                }}
+                className="h-11 w-24 rounded-lg border border-bistro-border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+              />
+            </div>
             <label className="grid gap-2 text-sm font-semibold text-bistro-text-primary">
               Quiero cocinar con (opcional; uno por línea)
               <textarea

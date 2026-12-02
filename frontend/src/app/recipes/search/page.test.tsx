@@ -15,6 +15,9 @@ vi.mock('react', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react')>();
   return {
     ...actual,
+    useEffect(effect: Parameters<typeof actual.useEffect>[0], deps?: Parameters<typeof actual.useEffect>[1]) {
+      if (!hooks.active) actual.useEffect(effect, deps);
+    },
     useState<T>(initial: T | (() => T)): [T, (value: T | ((old: T) => T)) => void] {
       if (!hooks.active) return actual.useState(initial);
       const index = hooks.cursor++;
@@ -202,6 +205,43 @@ describe('RecipeSearchPage Today handoff', () => {
       expect(url).toBe('/api/recipe-generate');
       expect(JSON.parse(String(init?.body)) as unknown).toMatchObject({ recipeName: 'Risotto', culinaryProfile: { avoid: ['sin huevo'] } });
     } finally { hooks.active = false; }
+  });
+
+  it('opens the book search mode without sending a generation request', () => {
+    searchParams.current = 'source=books';
+    const markup = renderToStaticMarkup(createElement(RecipeSearchPage));
+    expect(markup).toContain('<option value="rag" selected="">');
+    expect(markup).toContain('name="peopleCount"');
+    expect(safeFetch).not.toHaveBeenCalled();
+  });
+
+  it('uses the chosen Today servings and permits an explicit adjustment without changing the meal', async () => {
+    searchParams.current = 'slot=lunch&title=Arroz&ingredient=arroz&servings=3';
+    hooks.active = true;
+    try {
+      const input = findNode(renderContent(), (node) => node.props.name === 'peopleCount');
+      expect(input?.props.value).toBe('3');
+      const change = input?.props.onChange as (event: { target: { value: string } }) => void;
+      const submit = async () => {
+        const form = findNode(renderContent(), (node) => node.type === 'form');
+        await (form?.props.onSubmit as (event: FormEvent) => Promise<void>)({ preventDefault: vi.fn() } as unknown as FormEvent);
+      };
+      for (const invalid of ['', '0', '2.5', '101']) {
+        change({ target: { value: invalid } });
+        await submit();
+      }
+      expect(safeFetch).not.toHaveBeenCalled();
+      change({ target: { value: '2' } });
+      vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, status: 502, error: 'provider error' });
+      await submit();
+      const [url, init] = vi.mocked(safeFetch).mock.calls[0] ?? [];
+      expect(url).toBe('/api/recipe-generate');
+      expect(JSON.parse(String(init?.body)) as unknown).toMatchObject({
+        peopleCount: 2, recipeName: 'Arroz', mealType: 'Almuerzo', ingredients: ['arroz'],
+      });
+    } finally {
+      hooks.active = false;
+    }
   });
 
 });

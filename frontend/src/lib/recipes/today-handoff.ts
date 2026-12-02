@@ -23,6 +23,7 @@ export interface RecipeGenerationRequestInput {
   recipeName: string;
   restrictions: string;
   todayFields: TodayRecipeRequestFields | null;
+  peopleCount?: number;
 }
 
 export function buildRecipeGenerationRequestPayload(
@@ -35,7 +36,7 @@ export function buildRecipeGenerationRequestPayload(
     ingredients: input.ingredients.split('\n').map((ingredient) => ingredient.trim()).filter(Boolean),
     ...(input.recipeName.trim() ? { recipeName: input.recipeName.trim() } : {}),
     ...(input.todayFields ? { mealType: input.todayFields.mealType } : {}),
-    peopleCount: input.todayFields?.targetServings ?? 4,
+    peopleCount: input.peopleCount ?? input.todayFields?.targetServings ?? 4,
     culinaryProfile: {
       level: 'Intermedio',
       identity: [],
