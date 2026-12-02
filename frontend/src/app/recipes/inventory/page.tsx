@@ -50,6 +50,7 @@ import {
   validateInventoryFields,
   type InventoryUnit,
 } from '@/lib/inventory/inventory-input';
+import { ingredientSuggestions, suggestedIngredientUnit } from '@/lib/inventory/quick-entry';
 import { planInventoryStockChange } from '@/lib/inventory/inventory-adjustment';
 import {
   conflictAfter409,
@@ -230,6 +231,8 @@ export default function RecipeInventoryPage() {
   const addRef = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const [name, setName] = useState('');
+  const [keepAdding, setKeepAdding] = useState(false);
+  const addInProgress = useRef(false);
   const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState('');
   const [category, setCategory] = useState('');
@@ -594,7 +597,7 @@ export default function RecipeInventoryPage() {
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     const value = name.trim();
-    if (!value || working || loading || loadError || editingId) return;
+    if (!value || working || loading || loadError || editingId || addInProgress.current) return;
     const duplicates = matchingDuplicateNames(
       rows,
       value,
@@ -626,6 +629,7 @@ export default function RecipeInventoryPage() {
       setError(validatedPrice.error);
       return;
     }
+    addInProgress.current = true;
     setWorking(true);
     setError(null);
     setNotice(null);
@@ -660,15 +664,17 @@ export default function RecipeInventoryPage() {
       setPurchaseLocation('');
       setLowStockThreshold('');
       setDuplicateChoice(false);
-      setFormOpen(false);
+      setFormOpen(keepAdding);
       setOptionalOpen(false);
       setFilters(EMPTY_INVENTORY_FILTERS);
-      setNotice('Ingrediente agregado correctamente.');
-      returnFocus.current = true;
+      setNotice(keepAdding ? 'Ingrediente agregado. Podés añadir el siguiente.' : 'Ingrediente agregado correctamente.');
+      returnFocus.current = !keepAdding;
       await load();
+      if (keepAdding) nameRef.current?.focus();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo guardar ingrediente.');
     } finally {
+      addInProgress.current = false;
       setWorking(false);
     }
   };
@@ -716,6 +722,7 @@ export default function RecipeInventoryPage() {
     filters.search || filters.category || filters.stock !== 'all' || filters.expiry !== 'all'
   );
   const dataReady = !loading && !loadError;
+  const suggestedUnit = suggestedIngredientUnit(rows, name);
   return (
     <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6">
       <div className="mx-auto w-full max-w-6xl space-y-5">
@@ -757,6 +764,13 @@ export default function RecipeInventoryPage() {
           </button>
         </header>
         <InventorySummary summary={summary} loading={loading} dataReady={dataReady} />
+        {dataReady && summary.expiring > 0 && (
+          <div className="flex flex-wrap gap-2 rounded-xl border border-bistro-warning/30 bg-bistro-surface p-3">
+            <p className="w-full text-sm font-semibold">Revisá los alimentos próximos a vencer o vencidos</p>
+            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'soon' })} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Próximos a vencer</button>
+            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'expired' })} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Vencidos</button>
+          </div>
+        )}
         <section
           aria-labelledby="inventory-currency-heading"
           className="rounded-2xl border border-bistro-border bg-white p-4 shadow-sm"
@@ -862,6 +876,8 @@ export default function RecipeInventoryPage() {
               <input
                 required
                 ref={nameRef}
+                list="inventory-ingredient-suggestions"
+                maxLength={200}
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -870,6 +886,11 @@ export default function RecipeInventoryPage() {
                 placeholder="Ej. Harina"
                 className={fieldClass}
               />
+              <datalist id="inventory-ingredient-suggestions">
+                {ingredientSuggestions(rows, name).map((suggestion) => (
+                  <option key={suggestion} value={suggestion} />
+                ))}
+              </datalist>
             </label>
             {name.trim() &&
               matchingDuplicateNames(
@@ -925,6 +946,16 @@ export default function RecipeInventoryPage() {
                   </option>
                 ))}
               </select>
+              {!unit && suggestedUnit && (
+                <button
+                  type="button"
+                  disabled={working}
+                  onClick={() => setUnit(suggestedUnit)}
+                  className="min-h-11 text-left text-sm font-semibold text-bistro-action-primary underline"
+                >
+                  Usar unidad sugerida: {suggestedUnit}
+                </button>
+              )}
             </label>
             <label className="grid gap-1 text-sm font-semibold">
               Categoría
@@ -1015,6 +1046,10 @@ export default function RecipeInventoryPage() {
                 </div>
               </div>
             </div>
+            <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
+              <input type="checkbox" checked={keepAdding} disabled={working} onChange={(event) => setKeepAdding(event.target.checked)} />
+              Seguir agregando ingredientes después de guardar
+            </label>
             <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-4">
               <button
                 type="submit"

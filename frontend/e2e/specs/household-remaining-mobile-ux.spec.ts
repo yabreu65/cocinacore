@@ -93,4 +93,50 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     await page.goto('/recipes/rating');
     await expect(page).toHaveURL(/\/recipes\/history$/);
   });
+  test('Inventario sugiere unidades, conserva protección de lotes y permite seguir agregando', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await injectAuth(page);
+    const items = [{ id: 'rice', ingredient_name: 'Arroz', quantity: '1', unit: 'kg', category: 'Granos', expiration_date: '2020-01-01', purchase_location: null, low_stock_threshold: null, revision: 'rev-demo' }];
+    const writes: Array<Record<string, unknown>> = [];
+    await page.route('**/api/inventory', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() as Record<string, unknown>;
+        writes.push(body);
+        const item = { id: 'new-' + writes.length, ingredient_name: String(body.ingredientName), quantity: String(body.quantity), unit: String(body.unit), category: String(body.category), expiration_date: '2020-01-01', purchase_location: null, low_stock_threshold: null, revision: 'rev-new' };
+        items.push(item);
+        await route.fulfill({ status: 201, json: { item } });
+        return;
+      }
+      await route.fulfill({ json: { items } });
+    });
+    await page.route('**/api/inventory/currency', (route) => route.fulfill({ json: { currency: 'ARS', canManageCurrency: false } }));
+    await page.goto('/recipes/inventory');
+    await expect(page.getByRole('button', { name: 'Vencidos', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Agregar ingrediente' }).click();
+    const name = page.getByLabel('Ingrediente', { exact: true });
+    await name.fill('Arroz');
+    await page.getByLabel('Cantidad disponible').fill('2');
+    await page.getByRole('button', { name: 'Usar unidad sugerida: kg' }).click();
+    await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
+    await expect(page.getByText('Ya existe', { exact: false })).toBeVisible();
+    expect(writes).toHaveLength(0);
+    await name.fill('Huevos');
+    await page.getByLabel('Unidad', { exact: true }).selectOption('');
+    await page.getByRole('button', { name: 'Usar unidad sugerida: unidad' }).click();
+    await page.getByLabel('Cantidad disponible').fill('12');
+    await page.getByLabel('Seguir agregando ingredientes después de guardar').check();
+    await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
+    await expect(page.getByText('Ingrediente agregado. Podés añadir el siguiente.')).toBeVisible();
+    await expect(name).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Guardar ingrediente' })).toBeEnabled();
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toMatchObject({ ingredientName: 'Huevos', quantity: '12', unit: 'unidad' });
+    await name.fill('Leche');
+    await page.getByRole('button', { name: 'Usar unidad sugerida: l' }).click();
+    await page.getByLabel('Cantidad disponible').fill('2');
+    await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
+    await expect(name).toHaveValue('');
+    expect(writes).toHaveLength(2);
+  });
+
 });

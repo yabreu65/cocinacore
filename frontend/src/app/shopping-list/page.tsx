@@ -6,6 +6,8 @@ import { safeFetch } from '@/lib/api';
 import { ShoppingTransferControls, type ShoppingItem } from './ShoppingTransferControls';
 import { consolidateShoppingItems, type ConsolidatedShoppingProduct } from './consolidate-shopping';
 import { validateActualPurchaseQuantity, suggestedPurchaseDraft } from './purchase-quantity';
+import { SupermarketMode } from './SupermarketMode';
+import { buildSupermarketBatch, type BatchPurchase } from './supermarket';
 
 function provenanceLabel(source: string): string {
   if (source === 'manual') return 'Agregado manualmente';
@@ -14,6 +16,9 @@ function provenanceLabel(source: string): string {
 }
 
 export default function ShoppingListPage() {
+  const [supermarketMode, setSupermarketMode] = useState(false);
+  const [reloadRequired, setReloadRequired] = useState(false);
+  const reloadRequiredRef = useRef(false);
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [ingredientName, setIngredientName] = useState('');
   const [quantity, setQuantity] = useState('');
@@ -65,7 +70,7 @@ export default function ShoppingListPage() {
   const onCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = ingredientName.trim();
-    if (!name || createInProgressRef.current) return;
+    if (!name || supermarketMode || createInProgressRef.current || purchaseBusyRef.current || reloadRequiredRef.current) return;
 
     createInProgressRef.current = true;
     setIsCreating(true);
@@ -99,7 +104,7 @@ export default function ShoppingListPage() {
   };
 
   const onToggleStatus = async (item: ShoppingItem) => {
-    if (busyItemIdsRef.current.has(item.id)) return;
+    if (supermarketMode || busyItemIdsRef.current.has(item.id) || purchaseBusyRef.current || reloadRequiredRef.current) return;
     busyItemIdsRef.current.add(item.id);
     setBusyItemIds(new Set(busyItemIdsRef.current));
     setMutationError(null);
@@ -130,7 +135,7 @@ export default function ShoppingListPage() {
   };
 
   const onTransfer = async (item: ShoppingItem) => {
-    if (busyItemIdsRef.current.has(item.id)) return;
+    if (supermarketMode || busyItemIdsRef.current.has(item.id) || purchaseBusyRef.current || reloadRequiredRef.current) return;
     if (!window.confirm(`¿Querés agregar ${item.ingredient_name} al inventario?`)) return;
 
     busyItemIdsRef.current.add(item.id);
@@ -160,7 +165,7 @@ export default function ShoppingListPage() {
   };
 
   const onDelete = async (item: ShoppingItem) => {
-    if (busyItemIdsRef.current.has(item.id)) return;
+    if (supermarketMode || busyItemIdsRef.current.has(item.id) || purchaseBusyRef.current || reloadRequiredRef.current) return;
     if (!window.confirm(`¿Querés eliminar ${item.ingredient_name} de tu lista?`)) return;
 
     busyItemIdsRef.current.add(item.id);
@@ -189,9 +194,45 @@ export default function ShoppingListPage() {
     }
   };
 
+  const registerPurchase = async (product: ConsolidatedShoppingProduct, actualQuantity: string) => {
+    const result = await safeFetch<{
+      items: ShoppingItem[];
+      inventoryItem: { id: string; quantity: string; unit: string };
+    }>('/api/shopping-list/purchase-group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        groupKey: product.key,
+        actualQuantity,
+        rows: product.rows.map((row) => ({
+          id: row.id,
+          ingredientName: row.ingredient_name,
+          quantity: row.quantity,
+        })),
+      }),
+    });
+    if (!result.ok) throw new Error(result.error || 'No se pudo registrar la compra.');
+    if (!componentActiveRef.current) return result.data.inventoryItem;
+    const updated = new Map(result.data.items.map((row) => [row.id, row]));
+    setItems((current) => current.map((row) => updated.get(row.id) ?? row));
+    // Never prefill a future purchase from a previous confirmation.
+    setActualPurchaseQuantities((current) => {
+      const next = { ...current };
+      delete next[product.key];
+      return next;
+    });
+    setActualPurchaseUnits((current) => {
+      const next = { ...current };
+      delete next[product.key];
+      return next;
+    });
+    return result.data.inventoryItem;
+  };
+
   const onConfirmPurchase = async (product: ConsolidatedShoppingProduct) => {
     if (
-      purchaseBusyRef.current ||
+      purchaseBusyRef.current || reloadRequiredRef.current || createInProgressRef.current || busyItemIdsRef.current.size > 0 ||
       product.status !== 'pending' ||
       !product.purchaseQuantity ||
       product.needsReview ||
@@ -222,40 +263,10 @@ export default function ShoppingListPage() {
     setMutationError(null);
     setPurchaseMessage(null);
     try {
-      const result = await safeFetch<{
-        items: ShoppingItem[];
-        inventoryItem: { id: string; quantity: string; unit: string };
-      }>('/api/shopping-list/purchase-group', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          groupKey: product.key,
-          actualQuantity,
-          rows: product.rows.map((row) => ({
-            id: row.id,
-            ingredientName: row.ingredient_name,
-            quantity: row.quantity,
-          })),
-        }),
-      });
-      if (!result.ok) throw new Error(result.error || 'No se pudo registrar la compra.');
+      const inventoryItem = await registerPurchase(product, actualQuantity);
       if (!componentActiveRef.current) return;
-      const updated = new Map(result.data.items.map((row) => [row.id, row]));
-      setItems((current) => current.map((row) => updated.get(row.id) ?? row));
-      // Never prefill a future purchase from a previous confirmation.
-      setActualPurchaseQuantities((current) => {
-        const next = { ...current };
-        delete next[product.key];
-        return next;
-      });
-      setActualPurchaseUnits((current) => {
-        const next = { ...current };
-        delete next[product.key];
-        return next;
-      });
       setPurchaseMessage(
-        `${product.name}: ${result.data.inventoryItem.quantity} ${result.data.inventoryItem.unit} registrados en el inventario.`
+        `${product.name}: ${inventoryItem.quantity} ${inventoryItem.unit} registrados en el inventario.`
       );
     } catch (error) {
       if (componentActiveRef.current)
@@ -273,9 +284,47 @@ export default function ShoppingListPage() {
   const pendingProducts = consolidateShoppingItems(pendingItems);
   const purchasedProducts = consolidateShoppingItems(purchasedItems);
 
+  const onConfirmBatch = async (entries: BatchPurchase[]) => {
+    if (!supermarketMode || purchaseBusyRef.current || reloadRequiredRef.current || createInProgressRef.current || busyItemIdsRef.current.size > 0) return;
+    const drafts = Object.fromEntries(entries.map(({ product, actualQuantity }) => {
+      const split = actualQuantity.lastIndexOf(' ');
+      return [product.key, { amount: actualQuantity.slice(0, split), unit: actualQuantity.slice(split + 1) }];
+    }));
+    const plan = buildSupermarketBatch(pendingProducts, drafts);
+    if (!plan.ok || plan.entries.length !== entries.length) {
+      setMutationError(plan.ok ? 'Revisá los productos seleccionados.' : plan.error);
+      return;
+    }
+    if (!window.confirm('¿Registrar estas cantidades reales en tu inventario?\n' + plan.entries.map(({ product, actualQuantity }) => product.name + ': ' + actualQuantity).join('\n'))) return;
+    purchaseBusyRef.current = true;
+    setPurchaseBusy('supermarket-batch');
+    setMutationError(null);
+    setPurchaseMessage(null);
+    let confirmed = 0;
+    let failedName = '';
+    try {
+      for (const entry of plan.entries) {
+        if (!componentActiveRef.current) return;
+        failedName = entry.product.name;
+        await registerPurchase(entry.product, entry.actualQuantity);
+        confirmed++;
+      }
+      if (componentActiveRef.current) setPurchaseMessage(confirmed + ' productos registrados en el inventario.');
+    } catch {
+      reloadRequiredRef.current = true;
+      if (componentActiveRef.current) {
+        setReloadRequired(true);
+        setMutationError(confirmed + ' de ' + plan.entries.length + ' productos confirmados. No se pudo comprobar ' + failedName + '. El resto no se envió. Actualizá la lista antes de reintentar.');
+      }
+    } finally {
+      purchaseBusyRef.current = false;
+      if (componentActiveRef.current) setPurchaseBusy(null);
+    }
+  };
+
   const renderPurchaseForm = (product: ConsolidatedShoppingProduct) => {
     if (product.status !== 'pending' || product.purchaseQuantity === null) return null;
-    const busy = purchaseBusy !== null || product.rows.some((row) => busyItemIds.has(row.id));
+    const busy = reloadRequired || purchaseBusy !== null || product.rows.some((row) => busyItemIds.has(row.id));
     const selectedUnit = actualPurchaseUnits[product.key] ?? product.unit ?? '';
     const unitOptions =
       product.unit === 'g'
@@ -380,7 +429,7 @@ export default function ShoppingListPage() {
 
   const renderItems = (sectionItems: ShoppingItem[], product?: ConsolidatedShoppingProduct) =>
     sectionItems.map((item) => {
-      const busy = busyItemIds.has(item.id);
+      const busy = reloadRequired || purchaseBusy !== null || busyItemIds.has(item.id);
       const alreadyTransferred = Boolean(item.transfer_inventory_item_id || item.transferred_at);
       const nextStatusLabel =
         item.status === 'pending' ? 'Marcar como comprado' : 'Marcar como pendiente';
@@ -588,6 +637,17 @@ export default function ShoppingListPage() {
           </section>
         ) : null}
 
+        {!isLoading && !loadError && (
+          <div className="mb-4 flex flex-wrap gap-2">
+            <button type="button" aria-pressed={supermarketMode} disabled={purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired} onClick={() => {
+              if (!supermarketMode || window.confirm('¿Volver a la lista detallada? Las selecciones sin confirmar no se guardarán.')) setSupermarketMode((current) => !current);
+            }} className="min-h-11 rounded-xl border border-bistro-action-primary px-4 font-semibold text-bistro-action-primary disabled:opacity-50">
+              {supermarketMode ? 'Volver a lista detallada' : 'Abrir modo supermercado'}
+            </button>
+            {reloadRequired && <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white">Actualizar lista</button>}
+          </div>
+        )}
+        {!supermarketMode && (<>
         <form
           onSubmit={(event) => void onCreate(event)}
           className="mb-5 grid gap-3 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-5"
@@ -612,7 +672,7 @@ export default function ShoppingListPage() {
           </label>
           <button
             type="submit"
-            disabled={isCreating}
+            disabled={isCreating || purchaseBusy !== null || reloadRequired}
             className="h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white hover:bg-bistro-action-primary-hover disabled:cursor-wait disabled:opacity-60"
           >
             {isCreating ? 'Agregando...' : 'Agregar'}
@@ -642,7 +702,11 @@ export default function ShoppingListPage() {
           </div>
         </details>
 
+        </>)}
         <div className="grid gap-6">
+          {supermarketMode ? (
+            <SupermarketMode products={pendingProducts} busy={purchaseBusy !== null || isCreating || busyItemIds.size > 0} reloadRequired={reloadRequired} onConfirm={onConfirmBatch} />
+          ) : (
           <section aria-labelledby="pending-heading" className="grid gap-3">
             <h2 id="pending-heading" className="text-xl font-semibold">
               Pendientes ({pendingProducts.length})
@@ -655,7 +719,9 @@ export default function ShoppingListPage() {
               </p>
             )}
           </section>
+          )}
 
+          {!supermarketMode && (
           <section aria-labelledby="purchased-heading" className="grid gap-3">
             <h2 id="purchased-heading" className="text-xl font-semibold">
               Comprados ({purchasedProducts.length})
@@ -668,6 +734,7 @@ export default function ShoppingListPage() {
               </p>
             )}
           </section>
+          )}
         </div>
       </section>
     </main>
