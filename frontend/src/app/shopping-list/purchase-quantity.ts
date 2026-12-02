@@ -1,5 +1,5 @@
 import { parseExplicitQuantity } from '@/lib/inventory/quantity-normalization';
-import { baseShoppingAmount, type BaseUnit } from './consolidate-shopping';
+import { baseShoppingAmount, type BaseUnit, type ConsolidatedShoppingProduct } from './consolidate-shopping';
 
 export function validateActualPurchaseQuantity(
   text: string,
@@ -24,4 +24,25 @@ export function validateActualPurchaseQuantity(
   if (minimum !== null && normalized.amount < minimum)
     return 'La cantidad comprada no cubre lo necesario. Revisá el valor.';
   return null;
+}
+
+/** A draft for the user to accept explicitly; this function never persists a purchase. */
+export function suggestedPurchaseDraft(
+  product: Pick<ConsolidatedShoppingProduct, 'purchaseQuantity' | 'unit' | 'requiredAmount' | 'needsReview' | 'status'>
+): { amount: string; unit: string } | null {
+  if (product.status !== 'pending' || product.needsReview || !product.purchaseQuantity || product.requiredAmount === null) return null;
+  const parsed = parseExplicitQuantity(product.purchaseQuantity);
+  if (!parsed || validateActualPurchaseQuantity(product.purchaseQuantity, product.unit, product.requiredAmount)) return null;
+  const base = baseShoppingAmount(parsed.unit, parsed.value);
+  if (!base) return null;
+  const largerUnit = base.unit === 'g' ? 'kg' : base.unit === 'ml' ? 'l' : null;
+  if (largerUnit && base.amount >= 1000) {
+    const largerAmount = String(base.amount / 1000);
+    const normalized = parseExplicitQuantity(largerAmount + ' ' + largerUnit);
+    const converted = normalized && baseShoppingAmount(normalized.unit, normalized.value);
+    if (converted?.amount === base.amount && !validateActualPurchaseQuantity(largerAmount + ' ' + largerUnit, product.unit, product.requiredAmount)) {
+      return { amount: largerAmount, unit: largerUnit };
+    }
+  }
+  return { amount: String(base.amount), unit: base.unit };
 }

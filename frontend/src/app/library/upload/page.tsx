@@ -27,7 +27,7 @@ export default function LibraryUploadPage() {
       setSuccess(true);
     } catch (caught) {
       setError(caught instanceof Error && (caught.name === 'TimeoutError' || caught.name === 'AbortError')
-        ? 'La generación de embeddings tardó demasiado. No se guardó el PDF; intentá nuevamente.'
+        ? 'La preparación del libro tardó demasiado. Revisá tu biblioteca antes de volver a intentarlo.'
         : caught instanceof Error ? caught.message : 'No se pudo procesar el PDF.');
     } finally {
       setWorking(false);
@@ -46,10 +46,11 @@ export default function LibraryUploadPage() {
           <div role="status" className="rounded-2xl border border-bistro-action-secondary/30 bg-white p-5">
             <p>Libro PDF cargado e indexado correctamente.</p>
             <Link href="/library" className="mt-3 inline-block font-semibold text-bistro-action-secondary underline">Volver a la biblioteca</Link>
+            <Link href="/recipes/search" className="mt-3 ml-4 inline-block font-semibold text-bistro-action-secondary underline">Buscar recetas en el asistente</Link>
           </div>
         ) : (
           <form onSubmit={submit} className="space-y-5 rounded-2xl border border-bistro-border bg-white p-5 shadow-sm sm:p-7">
-            <p className="text-sm text-bistro-text-secondary">Límite por plan: Home 5 PDF · Professional 15 PDF. El servidor comprueba el límite al guardar.</p>
+            <p className="text-sm text-bistro-text-secondary">Podés guardar libros PDF privados según tu plan: Home: hasta 5 PDF · Professional: hasta 15 PDF. El límite se comprueba al guardar.</p>
             <label className="block space-y-1.5 text-sm font-semibold">Título (obligatorio)
               <input required maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} disabled={working} className="min-h-11 w-full rounded-xl border border-bistro-border px-3" />
             </label>
@@ -57,11 +58,15 @@ export default function LibraryUploadPage() {
               <input maxLength={160} value={author} onChange={(event) => setAuthor(event.target.value)} disabled={working} className="min-h-11 w-full rounded-xl border border-bistro-border px-3" />
             </label>
             <label className="block space-y-1.5 text-sm font-semibold">Archivo PDF
-              <input required type="file" accept="application/pdf" onChange={(event) => setFile(event.target.files?.[0] ?? null)} disabled={working} aria-describedby="pdf-requirements" className="block w-full text-sm" />
+              <input required type="file" accept="application/pdf" onChange={(event) => {
+                const selected = event.target.files?.[0] ?? null;
+                setFile(selected);
+                if (selected) setTitle((current) => current.trim() ? current : selected.name.replace(/\.pdf$/i, '').replace(/[_-]+/g, ' ').trim().slice(0, 160));
+              }} disabled={working} aria-describedby="pdf-requirements" className="block w-full text-sm" />
             </label>
             <p id="pdf-requirements" className="text-sm text-bistro-text-secondary">Máximo 10 MiB, 500 páginas y 1000 fragmentos. El PDF debe contener texto extraíble; no se aplica OCR.</p>
             {progress ? <div role="status" aria-live="polite" className="rounded-xl bg-bistro-page p-4 text-sm">
-              <p>{progress.stage === 'extract' ? `Extrayendo texto: ${progress.completed} de ${progress.total || '…'} páginas` : progress.stage === 'embed' ? `Generando embeddings por lotes: ${progress.completed} de ${progress.total} fragmentos` : progress.stage === 'wait' ? `Pausa por cuota: ${progress.seconds} segundos. ${progress.completed} de ${progress.total} fragmentos.` : 'Guardando el PDF y su índice en el servidor…'}</p>
+              <p>{progress.stage === 'extract' ? `Extrayendo texto: ${progress.completed} de ${progress.total || '…'} páginas` : progress.stage === 'embed' ? `Preparando tu libro: ${progress.completed} de ${progress.total} fragmentos` : progress.stage === 'wait' ? `Pausa temporal: ${progress.seconds} segundos. ${progress.completed} de ${progress.total} fragmentos.` : 'Guardando el PDF y su índice en el servidor…'}</p>
               {progress.total > 0 ? <progress aria-label="Progreso de procesamiento" value={progress.completed} max={progress.total} className="mt-2 w-full" /> : null}
               <p className="mt-2">Mantené esta página abierta hasta que termine el proceso.</p>
             </div> : null}
