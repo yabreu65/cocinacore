@@ -1,6 +1,6 @@
+import { effectiveHardRestrictions } from '@/lib/profile/mobile/effective-profile';
 import { query, mapSingleRow, scopedTransaction, type DbOperationOptions } from '@/lib/db';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
-import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import {
   CulinaryDimensionRow,
   CulinaryTermRow,
@@ -198,9 +198,7 @@ export async function readHardRestrictionContextInTransaction(
   if ((profile && (profile.user_id !== userId || profile.tenant_id !== tenantId)) ||
       (!profile && terms.length > 0) || terms.some((term) => term.user_id !== userId ||
         !['identity', 'prefer', 'avoid', 'goal'].includes(term.preference_type))) return null;
-  const allergies = readHardRestrictionList(profile ? profile.allergies : []);
-  const avoid = readHardRestrictionList(terms.filter((term) => term.preference_type === 'avoid').map((term) => term.term_label));
-  return allergies && avoid ? { allergies, avoid } : null;
+  return effectiveHardRestrictions(profile, terms);
 }
 
 export async function findCulinaryProfileTermsByUserId(

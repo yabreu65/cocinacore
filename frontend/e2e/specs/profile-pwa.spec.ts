@@ -23,12 +23,11 @@ test('profile keeps dietary safety visible and the PWA never caches private page
   await injectAuth(page);
   await page.goto('/profile');
   await expect(page.getByRole('navigation', { name: 'Secciones del perfil' })).toBeVisible();
+  await page.getByRole('button',{name:/^Alimentación y salud/}).click();
+  await page.locator('summary').filter({hasText:'Alergias alimentarias'}).click();
   await expect(page.getByRole('button', { name: 'Maní (cacahuate)', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Frutos secos de árbol', exact: true })).toBeVisible();
-  const optional = page.locator('#profile-preferences');
-  await expect(optional).not.toHaveAttribute('open', '');
-  await optional.locator('summary').click();
-  await expect(optional).toHaveAttribute('open', '');
+  await page.getByRole('button',{name:'Configuración',exact:true}).click();
   await expect(page.getByRole('heading', { name: 'CocinaCore en tu teléfono' })).toBeVisible();
   await expect(page.getByText('Acceso de aplicación preparado.')).toBeVisible();
   await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);

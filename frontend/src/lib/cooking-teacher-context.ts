@@ -1,3 +1,5 @@
+import { assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
+import { mobileSectionsForProfile, effectiveHardRestrictions, mobileSoftPreferences } from '@/lib/profile/mobile/effective-profile';
 import {
   findCulinaryProfileByUserAndTenant,
   findCulinaryProfileTermsByUserId,
@@ -73,6 +75,7 @@ export interface CookingTeacherContext {
     reasons: string[];
     evidence: CookingTeacherEvidence;
   };
+  culinaryPreferences?: {level?:string;equipment:string[];goals:string[]};
   knowledgeReferences: CookingTeacherKnowledgeReference[];
   limitations: string[];
 }
@@ -213,13 +216,13 @@ function profileRestrictions(
   evidence: CookingTeacherEvidence;
 } {
   if (!profile) return { allergies: [], avoids: [], evidence: 'unknown' };
-  const persistedAvoids = profileTerms
-    .filter((term) => term.preference_type === 'avoid')
-    .map((term) => term.term_label);
+  const hard = effectiveHardRestrictions(profile, profileTerms);
+  if (!hard) return { allergies: [], avoids: [], evidence: 'unknown' };
+  const persistedAvoids = hard.avoid;
   return {
-    allergies: uniqueRestrictionValues(profile.allergies),
+    allergies: uniqueRestrictionValues(hard.allergies),
     avoids: uniqueRestrictionValues([
-      ...(Array.isArray(profile.disliked_ingredients) ? profile.disliked_ingredients : []),
+      ...(mobileSectionsForProfile(profile)?.tastes ? [] : Array.isArray(profile.disliked_ingredients) ? profile.disliked_ingredients : []),
       ...persistedAvoids,
     ]),
     evidence: 'supported',
@@ -255,6 +258,11 @@ export function buildCookingTeacherContext(
       ? [`La receta contiene un ingrediente marcado para evitar: ${restriction}.`]
       : []
   );
+  const mobile = mobileSectionsForProfile(source.profile);
+  const soft = mobile ? mobileSoftPreferences(mobile) : null;
+  const assessed = mobile?.safety ? assessIngredientRestrictions(recipeIngredients.map(i=>i.name), [...restrictions.allergies,...restrictions.avoids]) : null;
+  if (assessed && assessed.status !== 'clear') avoidReasons.push('La preparación requiere revisión de las restricciones alimentarias declaradas.');
+  if (source.profile && restrictions.evidence === 'unknown') avoidReasons.push('No se pudo verificar el perfil culinario guardado.');
   const restrictionStatus: CookingTeacherRestrictionStatus = !source.profile
     ? 'unknown'
     : reasons.length > 0 || avoidReasons.length > 0
@@ -306,6 +314,7 @@ export function buildCookingTeacherContext(
       reasons: [...reasons, ...avoidReasons],
       evidence: restrictions.evidence,
     },
+    ...(mobile?.kitchen || mobile?.goals ? { culinaryPreferences: {level:soft?.level,equipment:soft?.equipment??[],goals:soft?.goals??[]} } : {}),
     knowledgeReferences: [],
     limitations,
   };

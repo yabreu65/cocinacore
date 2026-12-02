@@ -386,8 +386,9 @@ export default function MealPlannerPage() {
           }).then((response) => {
             if (!response.ok || !active || generationStartedRef.current || userEditedRef.current || planRef.current) return;
             const members = response.data.profile?.householdMembers;
-            if (Array.isArray(members) && members.length > 0 && members.length <= 12) {
-              setPeopleCount(members.length);
+            const total = response.data.profile?.householdCount ?? (Array.isArray(members) ? members.length : 0);
+            if (Number.isInteger(total) && total > 0 && total <= 12) {
+              setPeopleCount(total);
               setHouseholdDefault(true);
             }
           }).catch(() => { /* Profile is an optional default, not a prerequisite. */ });

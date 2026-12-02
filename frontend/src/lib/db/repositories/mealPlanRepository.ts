@@ -1,3 +1,4 @@
+import { effectiveHardRestrictions } from '@/lib/profile/mobile/effective-profile';
 import { isDeepStrictEqual } from 'node:util';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
 import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
@@ -231,11 +232,9 @@ async function readLockedHardRestrictions(
   )
     return null;
 
-  const restrictions = [
-    ...requested,
-    ...(profile?.allergies ?? []),
-    ...terms.filter((term) => term.preference_type === 'avoid').map((term) => term.term_label),
-  ];
+  const hard = effectiveHardRestrictions(profile, terms);
+  if (!hard) return null;
+  const restrictions = [...requested, ...hard.allergies, ...hard.avoid];
   return readHardRestrictionList(restrictions);
 }
 

@@ -45,6 +45,7 @@ export interface CulinaryProfileApiData {
     dislikedIngredients: string[];
     allergies: string[];
     householdMembers: CulinaryHouseholdMember[];
+    householdCount?: number;
     kitchenEquipment?: KitchenEquipmentId[];
   } | null;
   taxonomy: {

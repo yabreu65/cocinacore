@@ -77,7 +77,7 @@ function Labels({label,values,onChange,suggestions=[],excluded=[]}:{label:string
     {text.trim()&&<p className="ccp-muted">Pulsá + para incorporar el texto a la lista.</p>}
   </div>;
 }
-export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDraft;onSave:(section:SectionId,draft:ProfileDraft)=>Promise<ProfileDraft>;preview?:boolean}){
+export function ProfileEditor({initial,onSave,preview=false,configured=[],settings}:{initial:ProfileDraft;onSave:(section:SectionId,draft:ProfileDraft)=>Promise<ProfileDraft>;preview?:boolean;configured?:SectionId[];settings?:ReactNode}){
   const [saved,setSaved]=useState(initial);
   const [draft,setDraft]=useState(initial);
   const [active,setActive]=useState<SectionId|'settings'|null>(null);
@@ -102,6 +102,7 @@ export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDra
   },[confirmLeave]);
   const isSection=active!==null&&active!=='settings';
   const dirty=isSection&&sectionChanged(active,saved,draft);
+  const needsSafetyConfirmation=active==='safety'&&!configured.includes('safety')&&!preview;
   useEffect(()=>{
     if(!dirty)return;
     const handler=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};
@@ -127,7 +128,7 @@ export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDra
     try{
       const persisted=await onSave(active,mergeSection(active,saved,draft));
       setSaved(persisted);setDraft(persisted);setNotice(preview?'Cambios guardados en esta demostración.':'Cambios guardados.');
-    }catch{setError('No se pudieron guardar los cambios. Volvé a intentarlo.');}
+    }catch(error){setError(error instanceof Error?error.message:'No se pudieron guardar los cambios. Volvé a intentarlo.');}
     finally{setSaving(false);}
   }
   const current=sections.find(s=>s.id===active);
@@ -144,15 +145,14 @@ export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDra
     <div className="ccp-layout">
       <nav ref={navRef} className={'ccp-section-nav'+(active!==null?' ccp-detail-nav':'')} aria-label="Secciones del perfil">
         {sections.map(({id,title,subtitle,Icon})=><button key={id} type="button" className={'ccp-nav-item'+(active===id?' is-active':'')} aria-current={active===id?'page':undefined} onClick={()=>navigate(id)} disabled={saving}>
-          <span className="ccp-nav-icon"><Icon size={22} aria-hidden="true"/></span><span className="ccp-nav-copy"><strong>{title}</strong><span>{subtitle}</span><small>{summary(id,saved)}</small></span><ChevronRight size={19} aria-hidden="true"/>
+          <span className="ccp-nav-icon"><Icon size={22} aria-hidden="true"/></span><span className="ccp-nav-copy"><strong>{title}</strong><span>{subtitle}</span><small>{id==='safety'&&!configured.includes('safety')&&!preview?'Revisar · '+summary(id,saved):summary(id,saved)}</small></span><ChevronRight size={19} aria-hidden="true"/>
         </button>)}
       </nav>
       {active===null&&<div className="ccp-overview-note"><ShieldCheck size={21}/><p>Las alergias y restricciones se aplicarán al hogar. Podés volver a configurar tu perfil cuando quieras.</p></div>}
-      {active==='settings'&&<div className="ccp-content">
-        <Group title="Configuración de cuenta" description="Separada de tus preferencias culinarias.">
+      {active==='settings'&&<div className="ccp-content">{settings??<Group title="Configuración de cuenta" description="Separada de tus preferencias culinarias.">
           {[{Icon:UserRound,title:'Mi cuenta',desc:'Nombre y correo electrónico'},{Icon:ShieldCheck,title:'Seguridad',desc:'Contraseña y MFA'},{Icon:Smartphone,title:'Instalar CocinaCore',desc:'Acceso desde tu teléfono'},{Icon:CreditCard,title:'Mi suscripción',desc:'Plan contratado'}].map(({Icon,title,desc})=><div key={title} className="ccp-settings-row"><Icon size={22}/><span><strong>{title}</strong><small>{desc}</small></span></div>)}
           <p className="ccp-muted">Accesos ilustrativos. No se gestionan credenciales ni se instala la aplicación desde esta vista previa.</p>
-        </Group>
+        </Group>}
       </div>}
       {isSection&&<div className="ccp-content">
         <fieldset disabled={saving} className="ccp-fieldset">
@@ -167,6 +167,7 @@ export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDra
           <p className="ccp-muted">Hasta 12 comensales. Cero significa sin configurar. Podés ajustar las porciones al solicitar una receta.</p>
         </Group>}
         {active==='safety'&&<>
+          {needsSafetyConfirmation&&<p className="ccp-warning">Revisá y confirmá las restricciones y alergias de tu hogar, incluso si no tenés ninguna. Las anteriores se conservan hasta que guardes esta sección.</p>}
           <Group title="Tipo de alimentación" foldable status={draft.diet==='other'?draft.otherDiet||'Sin indicar':labelFor(diets,draft.diet)} description="Elegí el patrón habitual principal. Las restricciones y alergias se indican por separado.">
             <Options options={diets} selected={[draft.diet]} single onChange={v=>update('diet',v[0])}/>
             {draft.diet==='other'&&<label className="ccp-labels">Otra alimentación<input maxLength={80} value={draft.otherDiet} onChange={e=>update('otherDiet',e.target.value)}/></label>}
@@ -209,8 +210,8 @@ export function ProfileEditor({initial,onSave,preview=false}:{initial:ProfileDra
         {error&&<p className="ccp-error" role="alert">{error}</p>}
         {notice&&<p className="ccp-notice" role="status">{notice}</p>}
         <div className="ccp-savebar">
-          <span>{dirty?'Cambios sin guardar':'Sin cambios pendientes'}</span>
-          <button type="button" className="ccp-save" disabled={saving||!dirty} onClick={()=>void save()}>{saving?'Guardando…':'Guardar cambios'}</button>
+          <span>{dirty?'Cambios sin guardar':needsSafetyConfirmation?'Confirmación pendiente':'Sin cambios pendientes'}</span>
+          <button type="button" className="ccp-save" disabled={saving||(!dirty&&!needsSafetyConfirmation)} onClick={()=>void save()}>{saving?'Guardando…':'Guardar cambios'}</button>
         </div>
       </div>}
     </div>

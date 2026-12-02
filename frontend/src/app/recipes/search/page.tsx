@@ -75,8 +75,9 @@ function RecipeSearchContent() {
     }).then((response) => {
       if (!response.ok || controller.signal.aborted || servingsEdited.current) return;
       const members = response.data.profile?.householdMembers;
-      if (Array.isArray(members) && members.length > 0 && members.length <= 12) {
-        setPeopleCount(String(members.length));
+      const total = response.data.profile?.householdCount ?? (Array.isArray(members) ? members.length : 0);
+      if (Number.isInteger(total) && total > 0 && total <= 12) {
+        setPeopleCount(String(total));
       }
     }).catch(() => {
       // Profile lookup is a convenience, not a prerequisite for cooking.

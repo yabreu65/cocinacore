@@ -41,34 +41,28 @@ test('connects saved culinary context to safe Today recommendations and recipe h
   });
   expect(signupResponse.ok()).toBe(true);
 
+  // Save historical name data without exposing it to the provider.
   await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
-  await page.getByLabel('Nombre completo').fill(profileFullName);
-  await page.getByLabel('Tiempo disponible (minutos)').fill('240');
-  await page.getByLabel('Alergias adicionales').fill('peanut');
-  await page.getByRole('button', { name: 'Añadir comensal' }).click();
-  await page.getByLabel('Nombre', { exact: true }).fill(memberName);
-  await page.getByLabel('Grupo de edad').selectOption('child');
-  await page.getByRole('button', { name: 'Añadir comensal' }).click();
-  const householdNames = page.getByLabel('Nombre', { exact: true });
-  await householdNames.nth(1).fill(adultMemberName);
-  await page.getByLabel('Grupo de edad').nth(1).selectOption('adult');
-  await page.getByRole('button', { name: 'Horno', exact: true }).click();
-  await page.getByRole('button', { name: 'Freidora de aire', exact: true }).click();
-  await page.getByRole('button', { name: 'Guardar perfil culinario' }).click();
-  await expect(
-    page.getByText('Perfil culinario guardado. CocinaCore ya usará estas preferencias.')
-  ).toBeVisible();
-
+  const legacy=await page.evaluate(async data=>{const r=await fetch('/api/profile',{method:'PUT',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(data)});return {status:r.status,body:await r.text()};},{fullName:profileFullName,householdMembers:[{name:memberName,ageGroup:'child'},{name:adultMemberName,ageGroup:'adult'}]});
+  expect(legacy.status,legacy.body).toBe(200);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
-  await expect(page.getByLabel('Nombre completo')).toHaveValue(profileFullName);
-  await expect(page.getByLabel('Alergias adicionales')).toHaveValue('peanut');
-  await expect(page.getByLabel('Tiempo disponible (minutos)')).toHaveValue('240');
-  await expect(householdNames.nth(0)).toHaveValue(memberName);
-  await expect(householdNames.nth(1)).toHaveValue(adultMemberName);
-  await expect(page.getByLabel('Grupo de edad').nth(0)).toHaveValue('child');
-  await expect(page.getByLabel('Grupo de edad').nth(1)).toHaveValue('adult');
+  const nav=page.getByRole('navigation',{name:'Secciones del perfil'});
+  const open=async(title:string)=>{await nav.getByRole('button',{name:new RegExp('^'+title)}).click();};
+  const save=async()=>{await page.getByRole('button',{name:'Guardar cambios',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Cambios guardados.'})).toBeVisible();await page.getByRole('button',{name:'Perfil',exact:true}).click();};
+  await open('Alimentación y salud');
+  await page.locator('summary').filter({hasText:'Alergias alimentarias'}).click();
+  await page.getByLabel('Otras alergias',{exact:true}).fill('peanut');
+  await page.getByRole('button',{name:'Añadir a Otras alergias',exact:true}).click();await save();
+  await open('Mi hogar');await page.getByRole('button',{name:'Añadir Adultos mayores',exact:true}).click();await page.getByRole('button',{name:'Quitar Adultos mayores',exact:true}).click();
+  // Explicitly change a count to store the mobile section.
+  await page.getByRole('button',{name:'Añadir Adultos mayores',exact:true}).click();await save();
+  await open('Tiempo para cocinar');await page.getByRole('button',{name:'Personalizado',exact:true}).click();await page.getByLabel('Minutos (5–240)').fill('240');await save();
+  await open('Mi cocina');await page.locator('summary').filter({hasText:'Cocción'}).first().click();await page.getByRole('button',{name:'Horno',exact:true}).click();await page.getByRole('button',{name:'Freidora de aire',exact:true}).click();await save();
+  await page.reload();
+  await expect(page.getByRole('heading',{name:'Mi perfil culinario',exact:true})).toBeVisible();
+  await expect(nav.getByRole('button',{name:/Mi hogar/})).toContainText('3 comensales');
+  await expect(nav.getByRole('button',{name:/Alimentación y salud/})).toContainText('1 alergias');
+  await expect(nav.getByRole('button',{name:/Tiempo para cocinar/})).toContainText('240 minutos');
 
   // Complete the first-run prerequisites from the authenticated browser context.
   // Keep the same session used to save and reload the culinary preferences.
@@ -129,7 +123,7 @@ test('connects saved culinary context to safe Today recommendations and recipe h
     maxPrepMinutes?: number;
     allergies?: string[];
     kitchenEquipment?: string[];
-    householdCounts?: { adult: number; teen: number; child: number };
+    householdCounts?: { adult: number; teen: number; child: number; older?:number };
   };
   try {
     context = JSON.parse(contextText) as typeof context;
@@ -143,6 +137,7 @@ test('connects saved culinary context to safe Today recommendations and recipe h
   expect(context.householdCounts?.adult === 1).toBe(true);
   expect(context.householdCounts?.teen === 0).toBe(true);
   expect(context.householdCounts?.child === 1).toBe(true);
+  expect(context.householdCounts?.older === 1).toBe(true);
   expect(prompt.includes(fullName)).toBe(false);
   expect(prompt.includes(profileFullName)).toBe(false);
   expect(prompt.includes(email)).toBe(false);

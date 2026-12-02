@@ -9,6 +9,7 @@ import type { UserCulinaryProfileTermWithLabel } from '@/lib/db/repositories/cul
 import { buildPersistedMealPlanProfileContext } from '@/lib/meal-planner/profile-context';
 import { parseMealConsumptionPayload, mealConsumptionKey } from '@/lib/meal-planner/consumption';
 import { mealPlanRestrictionsChanged, parseStructuredMealPlanValue, type StructuredMealType } from '@/lib/meal-planner/structured-plan';
+import { mobileSectionsForProfile } from '@/lib/profile/mobile/effective-profile';
 import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import { assessLocalRecipeRestrictions } from '@/lib/recipes/structured-ingredients';
 import { MAX_TODAY_TITLE_LENGTH, type TodayOptionSource, type TodaySlot } from './one-slot';
@@ -41,7 +42,9 @@ export interface TodayProviderContext {
   goals: string[];
   profileConfigured: boolean;
   kitchenEquipment?: string[];
-  householdCounts?: { adult: number; teen: number; child: number };
+  householdCounts?: { adult: number; teen: number; child: number; older?: number };
+  culinaryIdentity?: string[];
+  culinaryLevel?: string;
 }
 
 export type TodayQuantityProvenance = 'ai_estimate' | 'unknown';
@@ -205,6 +208,7 @@ export function buildTodayContext(input: BuildTodayContextInput): TodayContextRe
     : { identity: [], preferred: [], avoid: [], goals: [] };
   if (!profile) return { status: 'invalid', reason: 'invalid-input' };
 
+  const mobile = mobileSectionsForProfile(input.profile);
   const providerContext: TodayProviderContext = {
     asOf: input.asOf,
     slot: input.slot,
@@ -213,6 +217,8 @@ export function buildTodayContext(input: BuildTodayContextInput): TodayContextRe
     hardAvoid: profile.avoid,
     dislikedIngredients: boundedStrings(profile.dislikedIngredients),
     preferred: boundedStrings(profile.preferred),
+    ...((mobile?.safety || mobile?.tastes) && profile.identity.length ? { culinaryIdentity: profile.identity } : {}),
+    ...(mobile?.kitchen && profile.level ? { culinaryLevel: profile.level } : {}),
     goals: boundedStrings(profile.goals),
     profileConfigured: input.profile !== null,
     ...(profile.availableTimeMinutes === undefined ? {} : { maxPrepMinutes: profile.availableTimeMinutes }),

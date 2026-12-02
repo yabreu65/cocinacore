@@ -1,3 +1,5 @@
+import { mobileSectionsForProfile } from '@/lib/profile/mobile/effective-profile';
+import { householdTotal } from '@/lib/profile/mobile/model';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { KITCHEN_EQUIPMENT, readKitchenEquipment, type KitchenEquipmentId } from '@/lib/profile/kitchen-equipment';
@@ -179,7 +181,10 @@ function publicProfile(
 ) {
   if (!profile || !tenantId || profile.user_id !== userId || profile.tenant_id !== tenantId)
     return null;
+  const mobile = mobileSectionsForProfile(profile);
+  if (!mobile) throw new Error('Invalid mobile profile');
   return {
+    ...(mobile.household ? { householdCount: householdTotal(mobile.household.household) } : {}),
     level: profile.level,
     availableTimeMinutes: profile.available_time_minutes,
     dislikedIngredients: profile.disliked_ingredients,
