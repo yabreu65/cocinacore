@@ -42,7 +42,7 @@ test('connects saved culinary context to safe Today recommendations and recipe h
   expect(signupResponse.ok()).toBe(true);
 
   await page.goto('/profile');
-  await expect(page.getByRole('heading', { name: 'Perfil', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
   await page.getByLabel('Nombre completo').fill(profileFullName);
   await page.getByLabel('Tiempo disponible (minutos)').fill('240');
   await page.getByLabel('Alergias adicionales').fill('peanut');
@@ -53,13 +53,15 @@ test('connects saved culinary context to safe Today recommendations and recipe h
   const householdNames = page.getByLabel('Nombre', { exact: true });
   await householdNames.nth(1).fill(adultMemberName);
   await page.getByLabel('Grupo de edad').nth(1).selectOption('adult');
+  await page.getByRole('button', { name: 'Horno', exact: true }).click();
+  await page.getByRole('button', { name: 'Freidora de aire', exact: true }).click();
   await page.getByRole('button', { name: 'Guardar perfil culinario' }).click();
   await expect(
     page.getByText('Perfil culinario guardado. CocinaCore ya usará estas preferencias.')
   ).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Perfil', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mi perfil culinario', exact: true })).toBeVisible();
   await expect(page.getByLabel('Nombre completo')).toHaveValue(profileFullName);
   await expect(page.getByLabel('Alergias adicionales')).toHaveValue('peanut');
   await expect(page.getByLabel('Tiempo disponible (minutos)')).toHaveValue('240');
@@ -126,6 +128,7 @@ test('connects saved culinary context to safe Today recommendations and recipe h
     slot?: string;
     maxPrepMinutes?: number;
     allergies?: string[];
+    kitchenEquipment?: string[];
     householdCounts?: { adult: number; teen: number; child: number };
   };
   try {
@@ -133,6 +136,7 @@ test('connects saved culinary context to safe Today recommendations and recipe h
   } catch {
     throw new Error('Provider meal context was missing or invalid.');
   }
+  expect(context.kitchenEquipment).toEqual(['Horno', 'Freidora de aire']);
   expect(context.slot === 'lunch').toBe(true);
   expect(context.maxPrepMinutes === 240).toBe(true);
   expect(context.allergies?.some((allergy) => allergy.toLowerCase() === 'peanut')).toBe(true);

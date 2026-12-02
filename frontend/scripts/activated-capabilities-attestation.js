@@ -18,8 +18,10 @@ const FIRST_ADMIN_024_INVENTORY_ATTESTATION_SHA256 = 'a4de388c8f60fd4bc735bf75ed
 
 const PRIVATE_PDF_025_INVENTORY_ATTESTATION_SHA256 = '71793cce59481043e7fe53a067b9c59768e8d0dd3b988d588cde12fd778fe455';
 
+const KITCHEN_EQUIPMENT_026_INVENTORY_ATTESTATION_SHA256 = '6f083f68e04a5e86fb4505c490686e208e86ae77a3f7ce3ce061b6246db46117';
+
 function loadActivationAttestation(version = '020') {
-  if (!['020','021','022','023','024','025'].includes(version)) {
+  if (!['020','021','022','023','024','025','026'].includes(version)) {
     throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: unsupported catalog version.');
   }
   const filename = version !== '020'
@@ -35,13 +37,15 @@ function loadActivationAttestation(version = '020') {
     if (crypto.createHash('sha256').update(extra).digest('hex') !== RETENTION_023_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 023 attestation SQL.');
     return extra.toString('utf8') + '\n' + loadActivationAttestation('022');
   }
-  if (version === '024' || version === '025') {
+  if (version === '024' || version === '025' || version === '026') {
     const extra = fs.readFileSync(path.join(__dirname, 'activated-capabilities-024-first-admin.sql'));
     if (crypto.createHash('sha256').update(extra).digest('hex') !== FIRST_ADMIN_024_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 024 attestation SQL.');
     const files = [
       ['activated-capabilities-023-retention.sql', RETENTION_023_ATTESTATION_SHA256],
       ['activated-capabilities-022-occurrences.sql', OCCURRENCE_022_ATTESTATION_SHA256],
-      version === '025'
+      version === '026'
+        ? ['activated-capabilities-026-inventory.sql', KITCHEN_EQUIPMENT_026_INVENTORY_ATTESTATION_SHA256]
+        : version === '025'
         ? ['activated-capabilities-025-inventory.sql', PRIVATE_PDF_025_INVENTORY_ATTESTATION_SHA256]
         : ['activated-capabilities-024-inventory.sql', FIRST_ADMIN_024_INVENTORY_ATTESTATION_SHA256],
     ];

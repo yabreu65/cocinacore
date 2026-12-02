@@ -262,7 +262,7 @@ describe('/api/profile culinary contract', () => {
     };
 
     expect(body.user).toEqual(user);
-    expect(body.profile).toEqual({ level: 'Intermedio' });
+    expect(body.profile).toEqual({ level: 'Intermedio', kitchenEquipment: [] });
     expect(body.taxonomy.dimensions).toEqual(
       dimensions.map((dimension) => ({
         id: dimension.id,
@@ -486,6 +486,18 @@ describe('/api/profile culinary contract', () => {
     expect(response.status).toBe(400);
     expect(updateUserMock).not.toHaveBeenCalled();
     expect(saveProfileMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts only bounded equipment IDs and deduplicates them', async () => {
+    const response = await PUT(request({ kitchenEquipment: ['air_fryer', 'oven', 'oven'] }));
+    expect(response.status).toBe(200);
+    expect(saveProfileInTransactionMock).toHaveBeenCalledWith(transactionClient, expect.objectContaining({ kitchenEquipment: ['oven', 'air_fryer'] }));
+  });
+
+  it.each([['unknown'], [null], Array.from({ length: 11 }, () => 'oven')])('rejects invalid equipment without mutation: %j', async (...equipment) => {
+    const response = await PUT(request({ kitchenEquipment: equipment }));
+    expect(response.status).toBe(400);
+    expect(saveProfileInTransactionMock).not.toHaveBeenCalled();
   });
 
   it('persists bounded household, habitual-time, allergy, and normalized free-text profile fields', async () => {

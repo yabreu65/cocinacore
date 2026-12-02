@@ -1,3 +1,5 @@
+import type { KitchenEquipmentId } from './kitchen-equipment';
+
 export type CulinarySelectionKey =
   | 'favoriteCuisineTermIds'
   | 'dietaryAvoidTermIds'
@@ -43,6 +45,7 @@ export interface CulinaryProfileApiData {
     dislikedIngredients: string[];
     allergies: string[];
     householdMembers: CulinaryHouseholdMember[];
+    kitchenEquipment?: KitchenEquipmentId[];
   } | null;
   taxonomy: {
     dimensions: CulinaryProfileDimension[];

@@ -194,14 +194,15 @@ function checkCandidate({ candidateRoot, releaseSha }) {
   );
   const entries = manifest.migrations;
   // Historical release authorization remains bound to exactly 001–020.
-  // CI may validate separately pinned successor artifacts through 025.
-  const successor = !releaseSha && [21, 22, 23, 24, 25].includes(entries.length);
-  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25].includes(entries.length);
-  const retentionSuccessor = !releaseSha && [23, 24, 25].includes(entries.length);
-  const firstAdminSuccessor = !releaseSha && [24, 25].includes(entries.length);
-  const privatePdfSuccessor = !releaseSha && entries.length === 25;
+  // CI may validate separately pinned successor artifacts through 026.
+  const successor = !releaseSha && [21, 22, 23, 24, 25, 26].includes(entries.length);
+  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26].includes(entries.length);
+  const retentionSuccessor = !releaseSha && [23, 24, 25, 26].includes(entries.length);
+  const firstAdminSuccessor = !releaseSha && [24, 25, 26].includes(entries.length);
+  const privatePdfSuccessor = !releaseSha && [25, 26].includes(entries.length);
+  const equipmentSuccessor = !releaseSha && entries.length === 26;
   if (
-    entries.length !== (privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
+    entries.length !== (equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
     entries.slice(0, 20).some((entry, index) => entry.id !== expectedIds[index])
   )
     fail("manifest migration sequence must contain the exact 001 through 020 prefix");
@@ -283,6 +284,32 @@ function checkCandidate({ candidateRoot, releaseSha }) {
         file.length !== expected.byteLength || sha256(file) !== expected.sha256)
       fail("unreviewed migration 025 successor");
     console.log("PASS exact 025 successor in working-tree artifact check only");
+  }
+
+  if (equipmentSuccessor) {
+    const entry = entries[25];
+    const file = readCandidate("db/migrations/026_kitchen_equipment.sql", candidateRoot, releaseSha);
+    const expected = {
+    "id": "026",
+    "filename": "026_kitchen_equipment.sql",
+    "lane": "migration",
+    "sha256": "48b11d361287edf21e3192cbb4196dad9b5dff862db10a472e91c625dc073791",
+    "byteLength": 710,
+    "transactional": "required",
+    "legacyChecksumBackfillAllowed": false,
+    "catalogAdditions": [
+        {
+            "kind": "constraint",
+            "schema": "public",
+            "identity": "user_culinary_profiles.user_culinary_profiles_kitchen_equipment_check"
+        }
+    ]
+};
+    const inventory = readCandidate("frontend/scripts/activated-capabilities-026-inventory.sql", candidateRoot, releaseSha);
+    if (JSON.stringify(entry) !== JSON.stringify(expected) || file.length !== expected.byteLength ||
+        sha256(file) !== expected.sha256 || sha256(inventory) !== '6f083f68e04a5e86fb4505c490686e208e86ae77a3f7ce3ce061b6246db46117')
+      fail("unreviewed migration 026 successor");
+    console.log("PASS exact 026 successor in working-tree artifact check only");
   }
 
   for (const id of expectedIds.slice(0, 19)) {

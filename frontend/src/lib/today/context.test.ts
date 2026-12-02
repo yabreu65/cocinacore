@@ -39,6 +39,15 @@ function plan(): UserMealPlanRow {
 }
 
 describe('buildTodayContext', () => {
+  it('passes only declared equipment labels alongside unchanged hard exclusions', () => {
+    const result = buildTodayContext({ ...base, profile: { ...profile, kitchen_equipment: ['oven', 'air_fryer', 'private text'] } });
+    expect(result.status).toBe('ready');
+    if (result.status !== 'ready') return;
+    expect(result.providerContext.kitchenEquipment).toEqual(['Horno', 'Freidora de aire']);
+    expect(result.providerContext.allergies).toEqual(['peanuts']);
+    expect(result.providerContext.hardAvoid).toEqual(['cilantro']);
+    expect(JSON.stringify(result.providerContext)).not.toContain('private text');
+  });
   it('allows only a missing profile with no terms and exposes no inferred restrictions', () => {
     const result = buildTodayContext({ ...base, profile: null, terms: [] });
     expect(result.status).toBe('ready');

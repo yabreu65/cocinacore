@@ -334,6 +334,7 @@ export interface SaveCulinaryProfileInput extends UpsertProfileInput {
   dislikedIngredients?: string[];
   allergies?: string[];
   householdMembers?: HouseholdMember[];
+  kitchenEquipment?: string[];
   terms?: Array<{ termId: string; preferenceType: PreferenceType; weight?: number }>;
 }
 
@@ -351,18 +352,22 @@ export async function saveCulinaryProfileInTransaction(
 ): Promise<UserCulinaryProfileRow> {
   const typedClient = queryClient(client);
   await lockCulinaryProfileUpdateInTransaction(typedClient, input.userId, input.tenantId);
+  // Omitted equipment must not be part of the write at all. This preserves
+  // existing values and the repository's legacy profile-write contract.
+  const equipmentProvided = input.kitchenEquipment !== undefined;
   let result: { rows: UserCulinaryProfileRow[] };
   try {
     result = await typedClient.queryProfile(
       `insert into public.user_culinary_profiles
-         (user_id, tenant_id, level, available_time_minutes, disliked_ingredients, allergies, household_members)
-       values ($1, $2, $3, $4, $5, $6, $7::jsonb)
+         (user_id, tenant_id, level, available_time_minutes, disliked_ingredients, allergies, household_members${equipmentProvided ? ', kitchen_equipment' : ''})
+       values ($1, $2, $3, $4, $5, $6, $7::jsonb${equipmentProvided ? ', $13::text[]' : ''})
        on conflict (user_id) do update set
          level = case when $8 then excluded.level else user_culinary_profiles.level end,
          available_time_minutes = case when $9 then excluded.available_time_minutes else user_culinary_profiles.available_time_minutes end,
          disliked_ingredients = case when $10 then excluded.disliked_ingredients else user_culinary_profiles.disliked_ingredients end,
          allergies = case when $11 then excluded.allergies else user_culinary_profiles.allergies end,
          household_members = case when $12 then excluded.household_members else user_culinary_profiles.household_members end,
+         ${equipmentProvided ? 'kitchen_equipment = excluded.kitchen_equipment,' : ''}
          updated_at = now()
        where user_culinary_profiles.tenant_id = excluded.tenant_id
        returning *`,
@@ -379,6 +384,7 @@ export async function saveCulinaryProfileInTransaction(
         input.dislikedIngredients !== undefined,
         input.allergies !== undefined,
         input.householdMembers !== undefined,
+        ...(equipmentProvided ? [input.kitchenEquipment] : []),
       ]
     );
   } catch (error) {

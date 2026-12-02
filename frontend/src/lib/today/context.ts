@@ -40,6 +40,7 @@ export interface TodayProviderContext {
   preferred: string[];
   goals: string[];
   profileConfigured: boolean;
+  kitchenEquipment?: string[];
   householdCounts?: { adult: number; teen: number; child: number };
 }
 
@@ -215,6 +216,7 @@ export function buildTodayContext(input: BuildTodayContextInput): TodayContextRe
     goals: boundedStrings(profile.goals),
     profileConfigured: input.profile !== null,
     ...(profile.availableTimeMinutes === undefined ? {} : { maxPrepMinutes: profile.availableTimeMinutes }),
+    ...(profile.kitchenEquipment?.length ? { kitchenEquipment: profile.kitchenEquipment } : {}),
     ...(profile.householdCounts ? { householdCounts: { ...profile.householdCounts } } : {}),
   };
 

@@ -38,6 +38,15 @@ function term(
 }
 
 describe('persisted meal planner profile context', () => {
+  it('uses only catalog equipment labels without weakening hard restrictions', () => {
+    const context = buildPersistedMealPlanProfileContext(profile({ kitchen_equipment: ['oven', 'air_fryer', 'oven', 'unknown instruction'], allergies: ['Maní'] }), [term('avoid', 'Sin TACC')], 'user-1', 'tenant-1');
+    expect(context?.kitchenEquipment).toEqual(['Horno', 'Freidora de aire']);
+    expect(context?.allergies).toEqual(['Maní']);
+    expect(context?.avoid).toEqual(['Sin TACC']);
+    expect(formatPersistedMealPlanProfileContext(context)).toContain('Equipos declarados disponibles: Horno, Freidora de aire');
+    expect(formatPersistedMealPlanProfileContext(context)).not.toContain('unknown instruction');
+    expect(buildPersistedMealPlanProfileContext(profile({ kitchen_equipment: [] }), [], 'user-1', 'tenant-1')?.kitchenEquipment).toBeUndefined();
+  });
   it('formats persisted level and mapped culinary terms', () => {
     const context = buildPersistedMealPlanProfileContext(
       profile(),

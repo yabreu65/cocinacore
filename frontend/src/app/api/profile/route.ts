@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { KITCHEN_EQUIPMENT, readKitchenEquipment, type KitchenEquipmentId } from '@/lib/profile/kitchen-equipment';
 import { requireUser } from '@/lib/auth/server';
 import { scopedTransaction } from '@/lib/db';
 import { updateUserInTransaction } from '@/lib/db/repositories/userRepository';
@@ -71,6 +72,7 @@ const ProfileUpdateSchema = z
     dislikedIngredients: TextListSchema.optional(),
     allergies: TextListSchema.optional(),
     householdMembers: z.array(HouseholdMemberSchema).max(12).optional(),
+    kitchenEquipment: z.array(z.custom<KitchenEquipmentId>((value) => KITCHEN_EQUIPMENT.some(({ id }) => id === value))).max(KITCHEN_EQUIPMENT.length).transform(readKitchenEquipment).optional(),
     selections: SelectionsSchema.optional(),
     onboardingCompleted: z.literal(true).optional(),
     // Accepted only to avoid trusting client identity; session identity always wins.
@@ -183,6 +185,7 @@ function publicProfile(
     dislikedIngredients: profile.disliked_ingredients,
     allergies: profile.allergies,
     householdMembers: profile.household_members,
+    kitchenEquipment: readKitchenEquipment(profile.kitchen_equipment),
   };
 }
 
@@ -294,6 +297,7 @@ export async function PUT(request: Request) {
           ...(parsed.data.householdMembers !== undefined
             ? { householdMembers: parsed.data.householdMembers }
             : {}),
+          ...(parsed.data.kitchenEquipment !== undefined ? { kitchenEquipment: parsed.data.kitchenEquipment } : {}),
           ...(canonicalTerms !== undefined ? { terms: canonicalTerms } : {}),
         };
         const updatedUser =

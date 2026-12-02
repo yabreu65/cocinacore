@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '026'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '027'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -94,6 +94,18 @@ describe('activated PostgreSQL state attestation', () => {
     assert.match(text, /count\(\*\)=55 FROM expected/);
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '025'), /ACTIVATION_PENDING/);
+  });
+
+  it('pins 026 inventory and rejects pending capabilities without changing 025', async () => {
+    const inventory = readFileSync(new URL('./activated-capabilities-026-inventory.sql', import.meta.url));
+    assert.equal(createHash('sha256').update(inventory).digest('hex'), '6f083f68e04a5e86fb4505c490686e208e86ae77a3f7ce3ce061b6246db46117');
+    const sql = loadActivationAttestation('026');
+    assert.ok(sql.includes(inventory.toString()));
+    assert.ok(!sql.includes(readFileSync(new URL('./activated-capabilities-025-inventory.sql', import.meta.url), 'utf8')));
+    assert.match(sql, /KITCHEN_EQUIPMENT_026_COLUMN_OR_CONSTRAINT_MISMATCH/);
+    assert.match(sql, /count\(\*\)=55 FROM expected/);
+    assert.equal(await attestActivatedCapabilities(mockClient('active'), '026'), 'active');
+    await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '026'), /ACTIVATION_PENDING/);
   });
 
   it('rejects modified 025 inventory without changing the 024 attestation', () => {
