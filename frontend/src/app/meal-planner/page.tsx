@@ -13,6 +13,7 @@ import type { StructuredMealPlan, StructuredMealType } from '@/lib/meal-planner/
 import type { AdaptivePlanProposal } from '@/lib/meal-planner/adaptive-planning';
 import { mapMealPlanLoadError } from '@/lib/meal-planner/meal-plan-load-error';
 import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
+import { normalizeExplicitUnit } from '@/lib/inventory/quantity-normalization';
 import {
   mealConsumptionKey,
   type MealConsumptionPayload,
@@ -23,6 +24,10 @@ import LoadErrorNotice from './load-error-notice';
 import MealPreparationAction from './MealPreparationAction';
 import ScheduleConfirmation from './ScheduleConfirmation';
 import QuantityReview, { isQuantityReviewCurrent } from './QuantityReview';
+import { WeeklyOverview } from './WeeklyOverview';
+import { MealExchange } from './MealExchange';
+import { swapPlannedMeals } from '@/lib/meal-planner/weekly-view';
+import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 
 type ShoppingSuggestion = {
   normalizedName: string;
@@ -53,6 +58,13 @@ const mealTypeLabels: Record<StructuredMealType, string> = {
 
 export default function MealPlannerPage() {
   const [peopleCount, setPeopleCount] = useState(4);
+  const [householdDefault, setHouseholdDefault] = useState(false);
+  const [isSwapping, setIsSwapping] = useState(false);
+  const [swapError, setSwapError] = useState<string | null>(null);
+  const [swapMessage, setSwapMessage] = useState<string | null>(null);
+  const [swapNeedsReload, setSwapNeedsReload] = useState(false);
+  const swapLock = useRef(false);
+  const swapReloadRef = useRef(false);
   const [planPeopleCount, setPlanPeopleCount] = useState(4);
   const [period, setPeriod] = useState<'week' | 'fortnight' | 'month'>('week');
   const [baseCuisine, setBaseCuisine] = useState('');
@@ -216,7 +228,7 @@ export default function MealPlannerPage() {
   }, []);
 
   const onRequestAdaptiveProposal = async () => {
-    if (!activePlanId || isLoadingAdaptive || isConfirmingAdaptive) return;
+    if (!activePlanId || isLoadingAdaptive || isConfirmingAdaptive || swapLock.current || swapReloadRef.current) return;
     const mealPlanId = activePlanId;
     const requestVersion = ++adaptiveRequestVersionRef.current;
     setIsLoadingAdaptive(true);
@@ -266,6 +278,7 @@ export default function MealPlannerPage() {
       !adaptiveProposal ||
       !adaptiveExpectedUpdatedAt ||
       !adaptiveSourceFingerprint ||
+      swapLock.current || swapReloadRef.current ||
       isConfirmingAdaptive ||
       isLoadingAdaptive
     )
@@ -355,6 +368,7 @@ export default function MealPlannerPage() {
           restored.plan && typeof result.data.id === 'string' ? result.data.id : null;
         activePlanIdRef.current = restoredPlanId;
         setActivePlanId(restoredPlanId);
+        setHouseholdDefault(false);
         setPeopleCount(restored.peopleCount);
         setPlanPeopleCount(restored.peopleCount);
         setPeriod(restored.period);
@@ -365,6 +379,18 @@ export default function MealPlannerPage() {
         if (restoredPlanId) {
           void loadSuggestions(restoredPlanId);
           void loadConsumptions(restoredPlanId);
+        } else if (!restored.plan) {
+          // The saved plan always wins. A late optional profile lookup must not overwrite edits.
+          void safeFetch<Pick<CulinaryProfileApiData, 'profile'>>('/api/profile', {
+            credentials: 'same-origin',
+          }).then((response) => {
+            if (!response.ok || !active || generationStartedRef.current || userEditedRef.current || planRef.current) return;
+            const members = response.data.profile?.householdMembers;
+            if (Array.isArray(members) && members.length > 0 && members.length <= 12) {
+              setPeopleCount(members.length);
+              setHouseholdDefault(true);
+            }
+          }).catch(() => { /* Profile is an optional default, not a prerequisite. */ });
         }
       } catch (error) {
         if (active && !generationStartedRef.current) {
@@ -388,7 +414,14 @@ export default function MealPlannerPage() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if (generationInFlightRef.current || swapLock.current || swapReloadRef.current || isConfirmingAdaptive || isConfirming || consumingMealKeys.size > 0) return;
+    if (!Number.isInteger(peopleCount) || peopleCount < 1 || peopleCount > 100) {
+      setGenerationError('Elegí entre 1 y 100 comensales.');
+      return;
+    }
     generationStartedRef.current = true;
+    setSwapMessage(null);
+    setSwapError(null);
     generationInFlightRef.current = true;
     adaptiveRequestVersionRef.current += 1;
     suggestionRequestVersionRef.current += 1;
@@ -478,6 +511,7 @@ export default function MealPlannerPage() {
     if (
       !activePlanId ||
       selectedItems.size === 0 ||
+      swapLock.current || swapReloadRef.current ||
       isConfirming ||
       !shoppingExpectedUpdatedAt ||
       !shoppingFingerprint
@@ -553,7 +587,7 @@ export default function MealPlannerPage() {
   };
 
   const onConfirmMealConsumed = async (dayIndex: number, mealType: StructuredMealType) => {
-    if (!activePlanId) return;
+    if (!activePlanId || swapLock.current || swapReloadRef.current) return;
     const mealPlanId = activePlanId;
     const key = mealConsumptionKey(dayIndex, mealType);
     if (consumptions[key] || consumingMealKeys.has(key)) return;
@@ -611,6 +645,79 @@ export default function MealPlannerPage() {
     }
   };
 
+  const onExchange = async (mealType: StructuredMealType, first: number, second: number) => {
+    if (!activePlanId || !plan || swapLock.current || swapReloadRef.current || generationInFlightRef.current ||
+      isLoadingConsumptions || !!consumptionError || consumingMealKeys.size > 0 ||
+      isConfirming || isLoadingAdaptive || isConfirmingAdaptive || isLoadingSuggestions) return;
+    const source = plan;
+    const id = activePlanId;
+    if (!swapPlannedMeals(source, consumptions, mealType, first, second, new Date())) return;
+    const a = source.days.find((day) => day.dayIndex === first)?.meals.find((meal) => meal.mealType === mealType);
+    const b = source.days.find((day) => day.dayIndex === second)?.meals.find((meal) => meal.mealType === mealType);
+    if (!window.confirm('¿Intercambiar día ' + first + ': ' + a?.title + ' con día ' + second + ': ' + b?.title + '?')) return;
+    swapLock.current = true;
+    setIsSwapping(true);
+    setSwapError(null);
+    setSwapMessage(null);
+    setAdaptiveProposal(null);
+    setAdaptiveExpectedUpdatedAt(null);
+    setAdaptiveSourceFingerprint(null);
+    setAdaptiveMessage(null);
+    setAdaptiveError(null);
+    const current = () => componentActiveRef.current && activePlanIdRef.current === id && planRef.current === source;
+    let writeStarted = false;
+    try {
+      // Obtain current version/evidence from the existing reorder preview. No new recipes or provider call.
+      const evidence = await safeFetch<{ mealPlanId: string; expectedUpdatedAt: string; sourceFingerprint: string; proposal: AdaptivePlanProposal }>('/api/meal-plan/adaptive-proposal', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ mealPlanId: id }),
+      });
+      if (!current()) return;
+      if (!evidence.ok) throw new Error(evidence.error || 'No se pudo verificar el menú.');
+      if (evidence.data.mealPlanId !== id || !evidence.data.expectedUpdatedAt ||
+          evidence.data.sourceFingerprint !== JSON.stringify(source)) {
+        swapReloadRef.current = true;
+        setSwapNeedsReload(true);
+        throw new Error('El menú cambió. Actualizá antes de intercambiar comidas.');
+      }
+      const proposedPlan = swapPlannedMeals(source, consumptions, mealType, first, second, new Date(), evidence.data.proposal.lockedSlotKeys);
+      if (!proposedPlan) throw new Error('Una de las comidas ya no está disponible para intercambiar.');
+      writeStarted = true;
+      const result = await safeFetch<{ id: string; plan: StructuredMealPlan }>('/api/meal-plan/adaptive-proposal/confirm', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+        body: JSON.stringify({ mealPlanId: id, expectedUpdatedAt: evidence.data.expectedUpdatedAt, sourceFingerprint: evidence.data.sourceFingerprint, proposedPlan }),
+      });
+      if (!current()) {
+        if (componentActiveRef.current && activePlanIdRef.current === id) {
+          swapReloadRef.current = true;
+          setSwapNeedsReload(true);
+          setSwapError('El menú cambió mientras guardábamos. Actualizá antes de continuar.');
+        }
+        return;
+      }
+      if (!result.ok || result.data.id !== id || JSON.stringify(result.data.plan) !== JSON.stringify(proposedPlan)) {
+        throw new Error(!result.ok ? result.error : 'No se pudo verificar el intercambio guardado.');
+      }
+      setCurrentPlan(result.data.plan);
+      setSwapMessage('Comidas intercambiadas. Revisá las compras actualizadas; no se descontó inventario ni se eliminaron compras anteriores.');
+      void loadSuggestions(id);
+      void loadConsumptions(id);
+    } catch (error) {
+      if (componentActiveRef.current && activePlanIdRef.current === id) {
+        if (writeStarted) {
+          swapReloadRef.current = true;
+          setSwapNeedsReload(true);
+        }
+        setSwapError(error instanceof Error ? error.message : 'No se pudo comprobar el intercambio.');
+      }
+    } finally {
+      swapLock.current = false;
+      if (componentActiveRef.current) setIsSwapping(false);
+    }
+  };
+  const swapBlocked = isSwapping || swapNeedsReload;
+  const unresolvedQuantities = plan?.days.some((day) => day.meals.some((meal) => meal.ingredients.some((ingredient) => ingredient.quantity == null || normalizeExplicitUnit(ingredient.unit) === 'unknown'))) ?? false;
+
   return (
     <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6">
       <section className="mx-auto w-full max-w-5xl">
@@ -659,13 +766,18 @@ export default function MealPlannerPage() {
             <input
               type="number"
               min={1}
+              max={100}
+              step={1}
+              required
               value={peopleCount}
               onChange={(event) => {
                 userEditedRef.current = true;
+                setHouseholdDefault(false);
                 setPeopleCount(Number(event.target.value));
               }}
               className="h-11 rounded-xl border border-bistro-border bg-white px-3 outline-none"
             />
+            {householdDefault && <span className="text-xs font-normal">Sugerido según los integrantes de tu hogar. Podés cambiarlo.</span>}
           </label>
 
           <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
@@ -711,7 +823,7 @@ export default function MealPlannerPage() {
 
           <button
             type="submit"
-            disabled={isGenerating}
+            disabled={isGenerating || swapBlocked || isConfirmingAdaptive || isConfirming || consumingMealKeys.size > 0}
             className="min-h-12 w-full rounded-xl bg-bistro-action-primary px-5 py-3 font-semibold text-white disabled:opacity-60 sm:col-span-2 sm:w-fit"
           >
             {isGenerating ? 'Preparando propuesta…' : 'Generar menú'}
@@ -754,13 +866,26 @@ export default function MealPlannerPage() {
         {plan ? (
           <div className="mt-5 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
             <h2 className="font-bistro-heading text-2xl font-semibold">Menú generado</h2>
+            <p className="mt-1 text-sm text-bistro-text-secondary">{plan.dayCount} días · {planPeopleCount} comensales · según los datos disponibles del perfil e inventario.</p>
+            {activePlanId && <nav aria-label="Revisión del menú" className="mt-3 grid gap-2 rounded-xl bg-bistro-page p-3 text-sm sm:grid-cols-3">
+              <a href="#schedule-title" className="min-h-11 font-semibold text-bistro-action-primary underline">{plan.schedule?.portionConfirmation ? '1. Agenda confirmada' : '1. Confirmar agenda'}</a>
+              {plan.schedule?.portionConfirmation && unresolvedQuantities ? <a href="#quantity-review-title" className="min-h-11 font-semibold text-bistro-action-primary underline">2. Revisar cantidades</a> : <span className="min-h-11">{unresolvedQuantities ? '2. Cantidades: después de confirmar agenda' : '2. Cantidades declaradas'}</span>}
+              <a href="#planner-shopping" className="min-h-11 font-semibold text-bistro-action-primary underline">3. Preparar compras</a>
+            </nav>}
+            <WeeklyOverview key={activePlanId ?? 'unsaved'} plan={plan} consumptions={consumptions} />
+            {activePlanId && <MealExchange key={activePlanId} plan={plan} consumptions={consumptions} disabled={swapBlocked || isGenerating || isLoadingConsumptions || !!consumptionError || consumingMealKeys.size > 0 || isConfirming || isLoadingAdaptive || isConfirmingAdaptive || isLoadingSuggestions} onExchange={onExchange} />}
+            {isSwapping && <p role="status" className="mt-2 text-sm">Verificando y guardando el intercambio…</p>}
+            {swapMessage && <p role="status" className="mt-2 text-sm font-semibold text-bistro-success">{swapMessage}</p>}
+            {swapError && <p role="alert" className="mt-2 text-sm text-bistro-danger">{swapError}</p>}
+            {swapNeedsReload && <button type="button" onClick={() => window.location.reload()} className="mt-2 min-h-11 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white">Actualizar menú</button>}
+            <p className="mt-3 text-sm text-bistro-text-secondary">¿Querés utilizar una receta guardada? <Link href="/recipes" className="font-semibold text-bistro-action-primary underline">Abrí Mis recetas</Link> y elegí «Añadir a una comida del menú».</p>
             {activePlanId ? (
               <ScheduleConfirmation
                 key={`${activePlanId}:${JSON.stringify(plan.days)}`}
                 plan={plan}
                 mealPlanId={activePlanId}
                 peopleCount={planPeopleCount}
-                disabled={isGenerating || isConfirmingAdaptive}
+                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
                 onConfirmed={(mealPlanId, confirmedPlan, schedule) => {
                   if (
                     !componentActiveRef.current ||
@@ -779,7 +904,7 @@ export default function MealPlannerPage() {
                 key={`${activePlanId}:${JSON.stringify(plan)}`}
                 plan={plan}
                 mealPlanId={activePlanId}
-                disabled={isGenerating || isConfirmingAdaptive}
+                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
                 isCurrent={(sourcePlan, id) =>
                   isQuantityReviewCurrent(
                     componentActiveRef.current,
@@ -844,7 +969,7 @@ export default function MealPlannerPage() {
                 <button
                   type="button"
                   onClick={() => void onRequestAdaptiveProposal()}
-                  disabled={isLoadingAdaptive || isConfirmingAdaptive}
+                  disabled={isLoadingAdaptive || isConfirmingAdaptive || swapBlocked}
                   className="h-10 rounded-lg border border-bistro-action-primary px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-60"
                 >
                   {isLoadingAdaptive ? 'Analizando...' : 'Preparar propuesta'}
@@ -905,6 +1030,7 @@ export default function MealPlannerPage() {
                       type="button"
                       onClick={() => void onConfirmAdaptiveProposal()}
                       disabled={
+                        swapBlocked ||
                         isConfirmingAdaptive ||
                         isLoadingAdaptive ||
                         isLoadingConsumptions ||
@@ -922,7 +1048,8 @@ export default function MealPlannerPage() {
               {plan.days.map((day) => (
                 <section
                   key={day.dayIndex}
-                  className="rounded-xl border border-bistro-border bg-white p-3"
+                  id={'planner-day-' + day.dayIndex}
+                  className="scroll-mt-24 rounded-xl border border-bistro-border bg-white p-3"
                 >
                   <h3 className="font-semibold">{day.label}</h3>
                   <div className="mt-2 grid gap-2 text-sm">
@@ -998,6 +1125,7 @@ export default function MealPlannerPage() {
                                     void onConfirmMealConsumed(day.dayIndex, meal.mealType)
                                   }
                                   disabled={
+                                    swapBlocked ||
                                     isLoadingConsumptions ||
                                     isGenerating ||
                                     isConsuming ||
@@ -1023,7 +1151,8 @@ export default function MealPlannerPage() {
 
         {activePlanId ? (
           <section
-            className="mt-6 rounded-xl border border-bistro-border bg-white p-4"
+            id="planner-shopping"
+            className="mt-6 scroll-mt-24 rounded-xl border border-bistro-border bg-white p-4"
             aria-busy={isLoadingSuggestions || isConfirming}
           >
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
@@ -1049,7 +1178,7 @@ export default function MealPlannerPage() {
                       void loadSuggestions(activePlanIdRef.current, false, nextHorizon);
                     }
                   }}
-                  disabled={isLoadingSuggestions || isConfirming || isGenerating}
+                  disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked}
                   className="h-10 rounded-lg border border-bistro-border bg-white px-2 font-normal"
                 >
                   <option value="7">7 días</option>
@@ -1111,7 +1240,7 @@ export default function MealPlannerPage() {
                         <input
                           type="checkbox"
                           checked={selectedItems.has(item.normalizedName)}
-                          disabled={isLoadingSuggestions || isConfirming || isGenerating}
+                          disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked}
                           onChange={(event) =>
                             setSelectedItems((current) => {
                               const next = new Set(current);
@@ -1186,6 +1315,7 @@ export default function MealPlannerPage() {
               type="button"
               onClick={() => void onConfirmSelected()}
               disabled={
+                swapBlocked ||
                 isLoadingSuggestions ||
                 isConfirming ||
                 isGenerating ||

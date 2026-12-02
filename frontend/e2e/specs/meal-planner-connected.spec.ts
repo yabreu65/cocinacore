@@ -232,4 +232,53 @@ test.describe('Connected meal planner', () => {
     }
   });
 
+  test('exchanges two meals on the saved plan without generation, inventory writes or shopping deletion', async ({ page }) => {
+    if (!seed) throw new Error('Connected meal planner seed was not initialized.');
+    const generated = await page.request.post('/api/meal-plan', { data: { mode: 'balanced_ai', period: 'week', restrictions: [], peopleCount: 3 } });
+    expect(generated.ok(), await generated.text()).toBeTruthy();
+    const { id } = (await generated.json()) as { id: string };
+    const { userId, tenantId } = seed.identity;
+    const database = new Pool({ connectionString: validateE2ETargets(process.env).databaseUrl });
+    try {
+      await assertE2EDisposableIsolation(database);
+      // Deterministic provider fixture repeats titles. Distinguish one lunch only on this synthetic plan.
+      const changed = await database.query(
+        "update public.user_meal_plans set calendar_payload = jsonb_set(calendar_payload, '{days,1,meals,1,title}', to_jsonb($4::text)), updated_at = now() where id = $1 and user_id = $2 and tenant_id = $3",
+        [id, userId, tenantId, 'Arroz alternativo de prueba']
+      );
+      expect(changed.rowCount).toBe(1);
+      const start = new Date();
+      start.setUTCDate(start.getUTCDate() + 2);
+      const date = start.toISOString().slice(0, 10);
+      const schedule = await page.request.post('/api/meal-plan/schedule', { data: { mealPlanId: id, startDate: date, timeZone: 'UTC', confirmed: true, portionBasisConfirmed: true } });
+      expect(schedule.ok(), await schedule.text()).toBeTruthy();
+      const before = await latestMealPlan(seed.identity);
+      const inventoryBefore = await (await page.request.get('/api/inventory')).json() as unknown;
+      const shoppingBefore = await (await page.request.get('/api/shopping-list')).json() as unknown;
+      const callsBefore = (await inspectProvider(page)).generationCallCount;
+      await page.goto('/meal-planner');
+      await expect(page.getByRole('heading', { name: 'Agenda confirmada' })).toBeVisible();
+      await page.getByRole('button', { name: 'Intercambiar dos comidas del menú' }).click();
+      await page.getByLabel('Primera comida').selectOption('1');
+      await page.getByLabel('Segunda comida').selectOption('2');
+      page.once('dialog', (dialog) => dialog.dismiss());
+      await page.getByRole('button', { name: 'Confirmar intercambio' }).click();
+      expect(await latestMealPlan(seed.identity)).toEqual(before);
+      page.once('dialog', (dialog) => dialog.accept());
+      await page.getByRole('button', { name: 'Confirmar intercambio' }).click();
+      await expect(page.getByText('Comidas intercambiadas.', { exact: false })).toBeVisible();
+      await expect(page.locator('#planner-day-1')).toContainText('Almuerzo: Arroz alternativo de prueba');
+      await expect(page.locator('#planner-day-2')).toContainText('Almuerzo: Arroz conectado');
+      await page.reload();
+      await expect(page.locator('#planner-day-1')).toContainText('Almuerzo: Arroz alternativo de prueba');
+      await expect(page.locator('#planner-day-2')).toContainText('Almuerzo: Arroz conectado');
+      const after = await latestMealPlan(seed.identity);
+      expect(after?.calendar_payload).not.toEqual(before?.calendar_payload);
+      expect(after?.people_count).toBe(3);
+      expect((await inspectProvider(page)).generationCallCount).toBe(callsBefore);
+      expect(await (await page.request.get('/api/inventory')).json() as unknown).toEqual(inventoryBefore);
+      expect(await (await page.request.get('/api/shopping-list')).json() as unknown).toEqual(shoppingBefore);
+    } finally { await database.end(); }
+  });
+
 });
