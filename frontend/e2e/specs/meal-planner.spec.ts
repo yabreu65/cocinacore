@@ -279,4 +279,53 @@ test.describe('Meal Planner', () => {
     await expect(page.getByRole('link', { name: 'Ver mi lista del supermercado' })).toBeVisible();
     expect(confirmations).toEqual([['arroz']]);
   });
+  test('suggests household diners only for a new menu and keeps the saved plan authoritative', async ({ page }) => {
+    await injectAuth(page);
+    let saved = false;
+    await page.route('**/api/profile', (route) => route.fulfill({ json: { profile: { householdMembers: [{ name: 'A' }, { name: 'B' }, { name: 'C' }] } } }));
+    await page.route('**/api/meal-plan', (route) => route.fulfill({ json: saved ? { ...STUB_MEAL_PLAN_RESPONSE, peopleCount: 5 } : { plan: null, content: null } }));
+    await page.goto('/meal-planner');
+    await expect(page.getByLabel('Comensales')).toHaveValue('3');
+    await page.getByLabel('Comensales').fill('2');
+    await expect(page.getByLabel('Comensales')).toHaveValue('2');
+    saved = true;
+    await page.reload();
+    await expect(page.getByLabel('Comensales')).toHaveValue('5');
+  });
+
+  test('a late household lookup does not overwrite a manual edit', async ({ page }) => {
+    await injectAuth(page);
+    await page.route('**/api/meal-plan', (route) => route.fulfill({ json: { plan: null, content: null } }));
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/profile', async (route) => { await held; await route.fulfill({ json: { profile: { householdMembers: [{ name: 'A' }] } } }); });
+    try {
+      const requested = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/profile');
+      await page.goto('/meal-planner');
+      await requested;
+      await page.getByLabel('Comensales').fill('6');
+      const response = page.waitForResponse((result) => new URL(result.url()).pathname === '/api/profile');
+      release();
+      await response;
+      await expect(page.getByLabel('Comensales')).toHaveValue('6');
+    } finally { release(); }
+  });
+
+  test('weekly overview shows all days of a long menu and links to the original details on mobile', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await injectAuth(page);
+    const plan = { ...STUB_MEAL_PLAN_RESPONSE.plan, period: 'month', dayCount: 30,
+      days: Array.from({ length: 30 }, (_, index) => ({ ...STUB_MEAL_PLAN_RESPONSE.plan.days[index % 7], dayIndex: index + 1, label: 'Día ' + (index + 1) })) };
+    await page.route('**/api/meal-plan', (route) => route.fulfill({ json: { plan, peopleCount: 4, period: 'month' } }));
+    await page.goto('/meal-planner');
+    const weekly = page.getByRole('region', { name: 'Vista semanal del menú' });
+    await expect(weekly.getByRole('link')).toHaveCount(7);
+    await weekly.getByLabel('Semana del menú').selectOption('4');
+    await expect(weekly.getByRole('link')).toHaveCount(2);
+    await expect(weekly.getByRole('link', { name: /Día 30/ })).toHaveAttribute('href', '#planner-day-30');
+    await weekly.getByRole('link', { name: /Día 30/ }).click();
+    await expect(page.locator('#planner-day-30')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  });
+
 });
