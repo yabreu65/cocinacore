@@ -32,7 +32,7 @@ export async function requestCookingTeacher(
     );
     return result.ok ? result.data : { error: result.error };
   } catch {
-    return { error: 'No se pudo consultar al profesor. Intentá nuevamente.' };
+    return { error: 'No se pudo consultar al tutor. Intentá nuevamente.' };
   }
 }
 
@@ -63,22 +63,24 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
 
   const ask = async (value = question) => {
     const trimmed = value.trim();
-    if (!trimmed || loading) return;
+    if (!trimmed || loading || requestController.current) return;
     setQuestion(trimmed);
     setLoading(true);
     setError('');
     setResponse(null);
     setFeedback(null);
     const controller = new AbortController();
-    requestController.current?.abort();
     requestController.current = controller;
     try {
       const result = await requestCookingTeacher(sessionId, trimmed, controller.signal);
+      if (controller.signal.aborted || requestController.current !== controller) return;
       if ('response' in result) setResponse(result.response);
       else if (!controller.signal.aborted) setError(result.error);
     } finally {
-      if (requestController.current === controller) requestController.current = null;
-      setLoading(false);
+      if (requestController.current === controller) {
+        requestController.current = null;
+        if (!controller.signal.aborted) setLoading(false);
+      }
     }
   };
 
@@ -91,7 +93,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
         className="rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm font-semibold"
         onClick={() => setHidden(false)}
       >
-        Mostrar profesor
+        Mostrar tutor
       </button>
     );
   }
@@ -104,7 +106,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 id={headingId} className="font-semibold">
-            Profesor de cocina
+            Tutor de cocina
           </h3>
           <p className="text-sm text-bistro-text-secondary">
             Explicaciones sobre el paso actual. No modifica tu sesión, inventario ni receta.
@@ -114,7 +116,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
           type="button"
           className="rounded-lg border px-2 py-1 text-xs"
           onClick={() => setHidden(true)}
-          aria-label="Ocultar profesor de cocina"
+          aria-label="Ocultar tutor de cocina"
         >
           Ocultar
         </button>
@@ -124,7 +126,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
           <button
             key={suggestion}
             type="button"
-            className="rounded-full border border-bistro-border px-3 py-1 text-left text-xs"
+            className="min-h-11 rounded-full border border-bistro-border px-3 py-2 text-left text-sm"
             disabled={loading}
             onClick={() => void ask(suggestion)}
           >

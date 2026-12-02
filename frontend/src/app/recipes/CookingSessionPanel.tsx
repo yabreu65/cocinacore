@@ -7,6 +7,7 @@ import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
 import type { MealPlanPublicResponse } from '@/lib/meal-planner/rehydration';
 import type { StructuredMealType } from '@/lib/meal-planner/structured-plan';
 import CookingTeacherPanel from './CookingTeacherPanel';
+import CookingTools from './CookingTools';
 import {
   ReconciliationSchema,
   type ReconciliationRequest,
@@ -563,7 +564,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
               </p>
               <p className="mt-2">
                 Para usar el seguimiento de preparación, primero asociá esta receta a un menú. Si
-                solo querés cocinarla ahora, podés consultar sus ingredientes y pasos.
+                solo querés cocinarla ahora, usá el modo cocina paso a paso sin crear un menú.
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
                 <Link
@@ -573,10 +574,10 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                   Ir al planificador
                 </Link>
                 <Link
-                  href={`/recipes/${encodeURIComponent(recipeId)}`}
+                  href={'/app/cooking-intent?source=recipe&recipeId=' + encodeURIComponent(recipeId)}
                   className="inline-flex min-h-11 items-center rounded-xl border border-bistro-border px-4 py-2 font-semibold text-bistro-action-primary"
                 >
-                  Ver receta y pasos
+                  Abrir modo cocina
                 </Link>
               </div>
             </div>
@@ -639,18 +640,19 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                 <h3 className="font-semibold">
                   {session.instructionSnapshot.steps[session.currentStep - 1]?.title}
                 </h3>
-                <p className="mt-1 text-sm">
+                <p className="mt-1 whitespace-pre-wrap break-words text-lg leading-relaxed">
                   {session.instructionSnapshot.steps[session.currentStep - 1]?.instruction}
                 </p>
               </div>
-              <CookingTeacherPanel sessionId={session.id} />
+              <CookingTeacherPanel key={session.id + ':' + session.currentStep} sessionId={session.id} />
+              {(session.status === 'active' || session.status === 'paused') && <CookingTools key={session.id} />}
               <div className="flex flex-wrap gap-2">
                 {session.status === 'active' && (
                   <button
                     type="button"
                     disabled={working}
                     onClick={() => void transition('pause')}
-                    className="rounded-xl border px-3 py-2 text-sm"
+                    className="min-h-11 rounded-xl border px-3 py-2 text-sm"
                   >
                     Pausar
                   </button>
@@ -660,7 +662,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                     type="button"
                     disabled={working}
                     onClick={() => void transition('resume')}
-                    className="rounded-xl border px-3 py-2 text-sm"
+                    className="min-h-11 rounded-xl border px-3 py-2 text-sm"
                   >
                     Reanudar
                   </button>
@@ -670,7 +672,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                     type="button"
                     disabled={working || session.currentStep === 1}
                     onClick={() => void transition('back')}
-                    className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
+                    className="min-h-11 rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
                   >
                     Anterior
                   </button>
@@ -680,7 +682,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                     type="button"
                     disabled={working}
                     onClick={() => void transition('advance')}
-                    className="rounded-xl border px-3 py-2 text-sm"
+                    className="min-h-11 rounded-xl border px-3 py-2 text-sm"
                   >
                     Siguiente
                   </button>
@@ -690,7 +692,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                     type="button"
                     disabled={working}
                     onClick={() => void transition('complete')}
-                    className="rounded-xl bg-bistro-action-secondary px-3 py-2 text-sm font-semibold text-white"
+                    className="min-h-11 rounded-xl bg-bistro-action-secondary px-3 py-2 text-sm font-semibold text-white"
                   >
                     Finalizar
                   </button>
@@ -700,7 +702,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
                     type="button"
                     disabled={working}
                     onClick={() => void transition('cancel')}
-                    className="rounded-xl border border-bistro-danger/30 px-3 py-2 text-sm text-bistro-danger"
+                    className="min-h-11 rounded-xl border border-bistro-danger/30 px-3 py-2 text-sm text-bistro-danger"
                   >
                     Cancelar
                   </button>
