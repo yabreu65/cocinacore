@@ -1358,6 +1358,22 @@
       "transactional": "required",
       "legacyChecksumBackfillAllowed": false,
       "catalogAdditions": []
+    },
+    {
+      "id": "026",
+      "filename": "026_kitchen_equipment.sql",
+      "lane": "migration",
+      "sha256": "48b11d361287edf21e3192cbb4196dad9b5dff862db10a472e91c625dc073791",
+      "byteLength": 710,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "user_culinary_profiles.user_culinary_profiles_kitchen_equipment_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

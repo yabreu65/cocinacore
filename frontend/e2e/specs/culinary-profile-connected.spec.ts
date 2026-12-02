@@ -84,6 +84,12 @@ test('persists culinary profile details for the authenticated synthetic user', a
     await page.getByLabel('Nombre', { exact: true }).fill('E2E Household Member');
     await page.getByLabel('Grupo de edad').selectOption('child');
 
+    const oven = page.getByRole('button', { name: 'Horno', exact: true });
+    const fryer = page.getByRole('button', { name: 'Freidora de aire', exact: true });
+    await oven.click();
+    await fryer.click();
+    await expect(oven).toHaveAttribute('aria-pressed', 'true');
+    await expect(fryer).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('button', { name: 'Guardar perfil culinario' }).click();
     await expect(
       page.getByText('Perfil culinario guardado. CocinaCore ya usará estas preferencias.')
@@ -113,6 +119,26 @@ test('persists culinary profile details for the authenticated synthetic user', a
     expect(profile.profile?.householdMembers).toEqual([
       { name: 'E2E Household Member', ageGroup: 'child' },
     ]);
+    expect(profile.profile?.kitchenEquipment).toEqual(['oven', 'air_fryer']);
+    await expect(oven).toHaveAttribute('aria-pressed', 'true');
+    await expect(fryer).toHaveAttribute('aria-pressed', 'true');
+    const updateProfile = (data: Record<string, unknown>) => page.evaluate(async (body) => {
+      const response = await fetch('/api/profile', { method: 'PUT', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: response.status, body: await response.json() as Pick<CulinaryProfileApiData, 'profile'> };
+    }, data);
+    const unrelated = await updateProfile({ availableTimeMinutes: 50 });
+    expect(unrelated.status).toBe(200);
+    expect(unrelated.body.profile?.kitchenEquipment).toEqual(['oven', 'air_fryer']);
+    const badEquipment = await updateProfile({ kitchenEquipment: ['unsupported'] });
+    expect(badEquipment.status).toBe(400);
+    const stored = await database.query<{ kitchen_equipment: string[]; allergies: string[] }>("select kitchen_equipment, allergies from public.user_culinary_profiles where user_id=$1 and tenant_id=$2", [identity.id, tenantId]);
+    expect(stored.rows[0].kitchen_equipment).toEqual(['oven', 'air_fryer']);
+    expect(stored.rows[0].allergies).toContain('Frutos secos');
+    await expect(database.query("update public.user_culinary_profiles set kitchen_equipment=ARRAY['unsupported'] where user_id=$1 and tenant_id=$2", [identity.id, tenantId])).rejects.toMatchObject({ code: '23514' });
+    const clear = await updateProfile({ kitchenEquipment: [] });
+    expect(clear.status).toBe(200);
+    expect(clear.body.profile?.kitchenEquipment).toEqual([]);
     // Historical data only: do not hide previously created accounts or invite new ones.
     const legacyId = randomUUID();
     try {

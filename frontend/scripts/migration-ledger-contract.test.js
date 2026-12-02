@@ -170,7 +170,7 @@ test('requires active 023 capabilities before applying or verifying migration 02
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Inspect the CommonJS migration runner source as a static contract.
   const runner = require('node:fs').readFileSync(require.resolve('./run-migrations.js'), 'utf8');
   assert.ok(runner.includes("const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql'"));
-  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION].includes(migration.filename)'));
+  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION].includes(migration.filename)'));
   assert.ok(runner.includes('migration.filename === FIRST_ADMIN_MIGRATION && post020Applied'));
   assert.ok(runner.includes("attestActivatedCapabilities(client, '023')"));
 });
@@ -180,7 +180,7 @@ test('pins migration 025 bytes and its narrow transactional manifest contract', 
   const fs = require('node:fs'); // eslint-disable-line @typescript-eslint/no-require-imports
   const crypto = require('node:crypto'); // eslint-disable-line @typescript-eslint/no-require-imports
   const path = require('node:path'); // eslint-disable-line @typescript-eslint/no-require-imports
-  const migration = manifest.migrations.at(-1);
+  const migration = manifest.migrations.find((entry) => entry.id === '025');
   const bytes = fs.readFileSync(path.join(__dirname, '../../db/migrations/025_private_tenant_pdf_creation.sql'));
   assert.deepEqual(migration, {
     id: '025', filename: '025_private_tenant_pdf_creation.sql', lane: 'migration',
@@ -208,5 +208,21 @@ test('routes 025 through the previous and current attestations', () => {
   assert.match(runner, /migration\.filename === PRIVATE_PDF_MIGRATION && post020Applied[\s\S]*?attestActivatedCapabilities\(client, '024'\)/);
   assert.match(runner, /attestActivatedCapabilities\(client, capabilityVersion\(new Set\(\[migration\.filename\]\)\)\)/);
   assert.match(runner, /attestActivatedCapabilities\(client, capabilityVersion\(applied\)\)/);
-  assert.match(runner, /'024', '025'\]\.includes\(stopAfter\)/);
+  assert.match(runner, /'024', '025', '026'\]\.includes\(stopAfter\)/);
+});
+
+test('pins migration 026 and routes it through exact previous/current capabilities', () => {
+  const fs = require('node:fs'); // eslint-disable-line @typescript-eslint/no-require-imports
+  const crypto = require('node:crypto'); // eslint-disable-line @typescript-eslint/no-require-imports
+  const path = require('node:path'); // eslint-disable-line @typescript-eslint/no-require-imports
+  const migration = manifest.migrations.find((entry) => entry.id === '026');
+  const bytes = fs.readFileSync(path.join(__dirname, '../../db/migrations/026_kitchen_equipment.sql'));
+  assert.equal(migration.sha256, '48b11d361287edf21e3192cbb4196dad9b5dff862db10a472e91c625dc073791');
+  assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), migration.sha256);
+  assert.equal(bytes.length, migration.byteLength);
+  assert.match(bytes.toString(), /GRANT UPDATE \(kitchen_equipment\) ON public.user_culinary_profiles TO cocinacore_runtime_rls/);
+  assert.doesNotMatch(bytes.toString(), /DROP|DISABLE ROW LEVEL SECURITY|SECURITY DEFINER|CREATE ROLE/i);
+  const runner = fs.readFileSync(require.resolve('./run-migrations.js'), 'utf8');
+  assert.match(runner, /applied\.has\(KITCHEN_EQUIPMENT_MIGRATION\) \? '026'/);
+  assert.match(runner, /migration\.filename === KITCHEN_EQUIPMENT_MIGRATION && post020Applied[\s\S]*?attestActivatedCapabilities\(client, '025'\)/);
 });

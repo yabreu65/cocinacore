@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import InstallCocinaCore from '@/app/components/InstallCocinaCore';
+import { KITCHEN_EQUIPMENT, readKitchenEquipment, type KitchenEquipmentId } from '@/lib/profile/kitchen-equipment';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { safeFetch } from '@/lib/api';
 import {
@@ -108,6 +109,9 @@ export default function ProfilePage() {
     profileFormFromApi(null)
   );
 
+  const [equipment, setEquipment] = useState<KitchenEquipmentId[]>([]);
+  const [equipmentEdited, setEquipmentEdited] = useState(false);
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
@@ -123,6 +127,8 @@ export default function ProfilePage() {
         setLevel(result.data.profile?.level ?? '');
         setSelections(result.data.selections);
         setDetailedForm(profileFormFromApi(result.data.profile));
+        setEquipment(readKitchenEquipment(result.data.profile?.kitchenEquipment));
+        setEquipmentEdited(false);
         setProfileData(result.data);
       } catch (caughtError) {
         setProfileData(null);
@@ -201,7 +207,7 @@ export default function ProfilePage() {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, ...(equipmentEdited ? { kitchenEquipment: equipment } : {}) }),
       });
 
       if (!result.ok) throw new Error(result.error ?? 'No se pudo guardar perfil.');
@@ -210,6 +216,8 @@ export default function ProfilePage() {
       setLevel(result.data.profile?.level ?? '');
       setSelections(result.data.selections);
       setDetailedForm(profileFormFromApi(result.data.profile));
+      setEquipment(readKitchenEquipment(result.data.profile?.kitchenEquipment));
+      setEquipmentEdited(false);
       setMessage('Perfil culinario guardado. CocinaCore ya usará estas preferencias.');
     } catch (caughtError) {
       setError(caughtError instanceof Error ? caughtError.message : 'No se pudo guardar perfil.');
@@ -258,6 +266,7 @@ export default function ProfilePage() {
         <nav aria-label="Secciones del perfil" className="mb-4 flex flex-wrap gap-2 rounded-xl border border-bistro-border bg-white p-3 text-sm">
           <a href="#profile-safety" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Alergias y dietas</a>
           <a href="#profile-household" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Comensales y tiempo</a>
+          <a href="#profile-equipment" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Equipos</a>
           <a href="#profile-preferences" className="inline-flex min-h-11 items-center rounded-lg border border-bistro-border px-3 font-semibold">Preferencias</a>
           <a href="#profile-save" className="inline-flex min-h-11 items-center rounded-lg bg-bistro-action-primary px-3 font-semibold text-white">Guardar cambios</a>
         </nav>
@@ -546,6 +555,16 @@ export default function ProfilePage() {
               </div>
             </section>
 
+            <fieldset id="profile-equipment" className="grid scroll-mt-24 gap-3 rounded-2xl border border-bistro-border bg-white p-4">
+              <legend className="px-1 text-lg font-semibold">Equipos de cocina disponibles</legend>
+              <p className="text-sm text-bistro-text-secondary">Elegí los aparatos que tenés. CocinaCore los tendrá en cuenta al generar recetas y menús. Si no elegís ninguno, no se supone qué equipos tenés.</p>
+              <div className="flex flex-wrap gap-2">
+                {KITCHEN_EQUIPMENT.map(({ id, label }) => <button key={id} type="button" aria-pressed={equipment.includes(id)} onClick={() => {
+                  setEquipmentEdited(true);
+                  setEquipment((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+                }} className={'min-h-11 rounded-full border px-3 py-2 text-sm font-semibold ' + (equipment.includes(id) ? 'border-bistro-action-primary bg-bistro-action-primary/10 text-bistro-action-primary' : 'border-bistro-border bg-white')}>{label}</button>)}
+              </div>
+            </fieldset>
             <details id="profile-preferences" className="scroll-mt-24 rounded-2xl border border-bistro-border bg-white p-4">
               <summary className="min-h-11 cursor-pointer font-semibold">Preferencias opcionales de cocina</summary>
               <div className="mt-3 grid gap-4">

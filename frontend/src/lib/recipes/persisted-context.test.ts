@@ -78,6 +78,12 @@ describe('loadPersistedRecipeContext', () => {
     findCulinaryProfileTermsByUserIdMock.mockResolvedValue([]);
   });
 
+  it('passes declared equipment to the recipe generation context', async () => {
+    findCulinaryProfileByUserIdMock.mockResolvedValue(profile({ kitchen_equipment: ['pressure_cooker', 'microwave'] }));
+    const context = await loadPersistedRecipeContext('user-1', 'tenant-1');
+    expect(context.profileContext).toContain('Equipos declarados disponibles: Microondas, Olla a presión');
+  });
+
   it('loads only exact tenant inventory and preserves quantity, unit, and retrieval names', async () => {
     listInventoryItemsByTenantMock.mockResolvedValue([
       inventory({ user_id: 'user-2' }),

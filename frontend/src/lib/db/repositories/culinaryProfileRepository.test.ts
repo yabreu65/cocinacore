@@ -439,6 +439,8 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
+      [],
+      false,
     ]);
     expect(queryCalls[2]?.sql).toContain('delete from public.user_culinary_profile_terms');
     expect(queryCalls[2]?.params).toEqual(['user-1', 'tenant-1']);
@@ -458,6 +460,7 @@ describe('saveCulinaryProfile transaction boundary', () => {
       dislikedIngredients: ['cilantro'],
       allergies: ['maní'],
       householdMembers: [{ name: 'Ana', ageGroup: 'adult' }],
+      kitchenEquipment: ['oven', 'air_fryer'],
       terms: [{ termId: 'term-1', preferenceType: 'avoid' }],
     });
 
@@ -475,6 +478,8 @@ describe('saveCulinaryProfile transaction boundary', () => {
       true,
       true,
       true,
+      true,
+      ['oven', 'air_fryer'],
       true,
     ]);
     expect(transactionEvents).toEqual(['BEGIN', 'COMMIT']);
@@ -510,6 +515,8 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
+      [],
+      false,
     ]);
   });
 
@@ -532,6 +539,8 @@ describe('saveCulinaryProfile transaction boundary', () => {
       false,
       false,
       false,
+      false,
+      [],
       false,
     ]);
     expect(

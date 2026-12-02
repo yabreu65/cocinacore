@@ -1,3 +1,4 @@
+import { kitchenEquipmentLabels } from '@/lib/profile/kitchen-equipment';
 import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import type { UserCulinaryProfileRow } from '@/lib/db/types';
 import type { UserCulinaryProfileTermWithLabel } from '@/lib/db/repositories/culinaryProfileRepository';
@@ -21,6 +22,7 @@ export interface PersistedMealPlanProfileContext {
   availableTimeMinutes?: number;
   allergies?: string[];
   dislikedIngredients?: string[];
+  kitchenEquipment?: string[];
   householdCounts?: { adult: number; teen: number; child: number };
 }
 
@@ -117,6 +119,9 @@ export function buildPersistedMealPlanProfileContext(
     : [];
   if (dislikedIngredients.length > 0) context.dislikedIngredients = dislikedIngredients;
 
+  const equipment = kitchenEquipmentLabels(profile.kitchen_equipment);
+  if (equipment.length) context.kitchenEquipment = equipment;
+
   const householdCounts = { adult: 0, teen: 0, child: 0 };
   if (Array.isArray(profile.household_members)) {
     for (const member of profile.household_members.slice(0, MAX_HOUSEHOLD_MEMBERS)) {
@@ -162,6 +167,9 @@ export function formatPersistedMealPlanProfileContext(
   }
   if (context.dislikedIngredients?.length) {
     lines.push(`No me gusta: ${context.dislikedIngredients.join(', ')}`);
+  }
+  if (context.kitchenEquipment?.length) {
+    lines.push('Equipos declarados disponibles: ' + context.kitchenEquipment.join(', ') + '. Prioriza métodos que puedan realizarse con ellos; no supongas equipos especializados no declarados.');
   }
   if (context.householdCounts) {
     const { adult, teen, child } = context.householdCounts;
