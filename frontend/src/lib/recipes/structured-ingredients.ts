@@ -58,9 +58,15 @@ export type IngredientRestrictionAssessment = {
   status: 'clear' | 'conflict' | 'review';
 };
 
-type DietaryCategory = 'vegan' | 'gluten-free' | 'lactose-free';
+type DietaryCategory = 'vegan' | 'vegetarian' | 'pescatarian' | 'pork-free' | 'alcohol-free' | 'caffeine-free' | 'no-added-sugar' | 'gluten-free' | 'lactose-free';
 
 const DIETARY_CATEGORY_ALIASES: Record<DietaryCategory, readonly string[]> = {
+  vegetarian: ['vegetariana','vegetariano','vegetarian'],
+  pescatarian: ['pescetariana','pescetariano','pescatarian'],
+  'pork-free': ['sin cerdo'],
+  'alcohol-free': ['sin alcohol'],
+  'caffeine-free': ['sin cafeína'],
+  'no-added-sugar': ['sin azúcares añadidos'],
   vegan: ['vegano', 'vegana', 'veganos', 'veganas', 'vegan', 'dieta vegana', 'veganismo'],
   'gluten-free': [
     'gluten',
@@ -201,11 +207,25 @@ function assessDietaryCategory(
   category: DietaryCategory,
   ingredientNames: readonly string[]
 ): IngredientRestrictionAssessment['status'] {
+  const landMeat = ['pollo','gallina','chicken','carne','carnes','meat','jamon','res','vacuno','beef','cerdo','puerco','pork','cordero','lamb','pavo','turkey','pato','duck','chorizo','tocino','panceta','bacon','salchicha','gelatina','gelatin'];
+  const explicitCategory = (name:string):IngredientRestrictionAssessment['status'] => {
+    const remaining = removeRecognizedPhrases(name, RECOGNIZED_PLANT_BASED_ALTERNATIVES);
+    if(category === 'vegetarian' || category === 'pescatarian') {
+      if(containsAnyPhrase(remaining, landMeat)) return 'conflict';
+      if(category === 'vegetarian' && (['fish','crustaceans','molluscs'] as const).some(id=>profileAllergenConflict(remaining,id))) return 'conflict';
+      if(containsAnyPhrase(remaining,['caldo','stock','gelatina','saborizante'])) return 'review';
+    }
+    if(category === 'pork-free' && containsAnyPhrase(remaining,['cerdo','puerco','pork','jamon','tocino','panceta','bacon','manteca de cerdo'])) return 'conflict';
+    if(category === 'alcohol-free' && containsAnyPhrase(remaining,['vino','wine','cerveza','beer','ron','rum','brandy','coñac','cognac','whisky','whiskey','vodka','licor','tequila','jerez','sake'])) return 'conflict';
+    if(category === 'caffeine-free' && containsAnyPhrase(remaining,['cafe','coffee','cafeina','caffeine','yerba mate','guarana','te negro','te verde','matcha','cacao','chocolate'])) return 'conflict';
+    if(category === 'no-added-sugar' && containsAnyPhrase(remaining,['azucar','sugar','miel','honey','jarabe','syrup','melaza','dextrosa','glucosa','fructosa'])) return 'conflict';
+    return 'clear';
+  };
   const assess = category === 'vegan'
     ? assessVeganIngredient
     : category === 'gluten-free'
       ? assessGlutenIngredient
-      : assessLactoseIngredient;
+      : category === 'lactose-free' ? assessLactoseIngredient : explicitCategory;
   const statuses = ingredientNames.map(assess);
   if (statuses.includes('conflict')) return 'conflict';
   return statuses.includes('review') ? 'review' : 'clear';
@@ -292,7 +312,7 @@ export function assessLocalIngredientRestrictions(
   if (assessment.status !== 'clear') return assessment;
   const needsModel = restrictions.some((restriction) => {
     const ids = profileAllergenIdsForRestriction(restriction);
-    return ids.length > 0 || normalizeIngredientName(restriction) === 'mani' ||
+    return ids.length > 0 || ['mani','paleolitica','cetogenica keto','keto','bajo en sodio','baja en carbohidratos','sin cerdo','sin alcohol','sin cafeina','sin azucares anadidos','vegetariana','pescetariana'].includes(normalizeIngredientName(restriction)) ||
       (!dietaryCategoryForRestriction(restriction) && (normalizeIngredientName(restriction) === 'keto' || normalizeIngredientTokens(restriction).length > 1));
   });
   return { status: needsModel ? 'review' : 'clear' };

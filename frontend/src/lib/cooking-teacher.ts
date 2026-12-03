@@ -166,11 +166,12 @@ function buildModelContext(context: CookingTeacherContext) {
     })),
     restrictions: {
       status: context.restrictions.status,
-      allergies: sanitizeUntrustedList(context.restrictions.allergies, 20, 100),
-      avoids: sanitizeUntrustedList(context.restrictions.avoids, 20, 100),
+      allergies: sanitizeUntrustedList(context.restrictions.allergies, context.restrictions.allergies.length, 100),
+      avoids: sanitizeUntrustedList(context.restrictions.avoids, context.restrictions.avoids.length, 100),
       reasons: sanitizeUntrustedList(context.restrictions.reasons, 20, 300),
       evidence: context.restrictions.evidence,
     },
+    ...(context.culinaryPreferences ? {culinaryPreferences: {level:context.culinaryPreferences.level, equipment:sanitizeUntrustedList(context.culinaryPreferences.equipment,36,100),goals:sanitizeUntrustedList(context.culinaryPreferences.goals,10,100)}} : {}),
     limitations: sanitizeUntrustedList(context.limitations, 20, 300),
   };
 }

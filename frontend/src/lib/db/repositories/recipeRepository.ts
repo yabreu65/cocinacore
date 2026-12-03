@@ -1,3 +1,4 @@
+import { effectiveHardRestrictions } from '@/lib/profile/mobile/effective-profile';
 import {
   mapSingleRow,
   transaction,
@@ -126,10 +127,9 @@ export async function createRecipeHistory(
         if ((profile && (profile.user_id !== input.userId || profile.tenant_id !== input.tenantId)) ||
           (!profile && terms.length > 0) || terms.some((term) => term.user_id !== input.userId ||
             !['identity', 'prefer', 'avoid', 'goal'].includes(term.preference_type))) return null;
-        const allergies = readHardRestrictionList(profile ? profile.allergies : []);
-        const avoid = readHardRestrictionList(terms.filter((term) => term.preference_type === 'avoid').map((term) => term.term_label));
+        const hard = effectiveHardRestrictions(profile, terms);
         const expected = readHardRestrictionList(input.expectedHardRestrictions);
-        if (!allergies || !avoid || !expected || [...allergies, ...avoid].some((term) => !expected.includes(term))) return null;
+        if (!hard || !expected || [...hard.allergies, ...hard.avoid].some((term) => !expected.includes(term))) return null;
       }
       return client.query<RecipeAiHistoryRow>(
         `insert into public.recipe_ai_history

@@ -35,8 +35,9 @@ const RETENTION_MIGRATION = '023_inventory_movement_retention.sql';
 const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql';
 const PRIVATE_PDF_MIGRATION = '025_private_tenant_pdf_creation.sql';
 const KITCHEN_EQUIPMENT_MIGRATION = '026_kitchen_equipment.sql';
+const MOBILE_PROFILE_MIGRATION = '027_mobile_culinary_profile.sql';
 function capabilityVersion(applied) {
-  return applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
+  return applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
 }
 const MIGRATION_NAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*(\.bootstrap)?\.sql$/;
 const LANES = new Set(['migration', 'bootstrap']);
@@ -69,8 +70,8 @@ function getOptions() {
   if (!LANES.has(lane)) throw new Error('--lane must be exactly migration or bootstrap.');
   const stopAfter = values.get('--stop-after');
   const verifyBoundary = values.get('--verify-boundary');
-  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
-    throw new Error('Supported stop boundaries are 019–026; verification boundary is 019.');
+  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026', '027'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
+    throw new Error('Supported stop boundaries are 019–027; verification boundary is 019.');
   if ((stopAfter || verifyBoundary) && (lane !== 'migration' || flags.has('--verify-complete') || (verifyBoundary && (flags.size || stopAfter))))
     throw new Error('Boundary options cannot be combined with another mode or bootstrap lane.');
   return { lane, dryRun: flags.has('--dry-run'), verifyComplete: flags.has('--verify-complete'), stopAfter, verifyBoundary };
@@ -1019,7 +1020,7 @@ async function assertAndAssumeMigrationIdentity(client, manifest, migrations, se
     assertGlobalOrder(migrations, applied);
   }
 
-  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
+  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
     throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog attestation.');
   }
 
@@ -1532,6 +1533,8 @@ async function runMigration(client, migration, ledgerMode, { post020Applied = fa
         if (await attestActivatedCapabilities(client, '024') !== 'active') throw new Error('ACTIVATION_PENDING: 025 requires active 024 capabilities.');
       } else if (migration.filename === KITCHEN_EQUIPMENT_MIGRATION && post020Applied) {
         if (await attestActivatedCapabilities(client, '025') !== 'active') throw new Error('ACTIVATION_PENDING: 026 requires active 025 capabilities.');
+      } else if (migration.filename === MOBILE_PROFILE_MIGRATION && post020Applied) {
+        if (await attestActivatedCapabilities(client, '026') !== 'active') throw new Error('ACTIVATION_PENDING: 027 requires active 026 capabilities.');
       } else {
         throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog transition.');
       }

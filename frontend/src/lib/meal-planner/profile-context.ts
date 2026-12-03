@@ -1,3 +1,4 @@
+import { effectiveHardRestrictions, mobileSectionsForProfile, mobileSoftPreferences } from '@/lib/profile/mobile/effective-profile';
 import { kitchenEquipmentLabels } from '@/lib/profile/kitchen-equipment';
 import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import type { UserCulinaryProfileRow } from '@/lib/db/types';
@@ -23,7 +24,7 @@ export interface PersistedMealPlanProfileContext {
   allergies?: string[];
   dislikedIngredients?: string[];
   kitchenEquipment?: string[];
-  householdCounts?: { adult: number; teen: number; child: number };
+  householdCounts?: { adult: number; teen: number; child: number; older?: number };
 }
 
 function normalizeValue(value: string, maxLength: number): string {
@@ -56,6 +57,10 @@ export function buildPersistedMealPlanProfileContext(
     return null;
   }
 
+  const mobile = mobileSectionsForProfile(profile);
+  const hard = effectiveHardRestrictions(profile, terms.filter(term=>term.user_id===userId));
+  if (!mobile || !hard) return null;
+  const soft = mobileSoftPreferences(mobile);
   const context: PersistedMealPlanProfileContext = {
     identity: [],
     preferred: [],
@@ -107,9 +112,15 @@ export function buildPersistedMealPlanProfileContext(
     context.availableTimeMinutes = profile.available_time_minutes;
   }
 
-  const allergies = readHardRestrictionList(profile.allergies);
-  if (!allergies) return null;
-  if (allergies.length > 0) context.allergies = allergies;
+  context.avoid = hard.avoid;
+  if (hard.allergies.length > 0) context.allergies = hard.allergies;
+  if (mobile.tastes) {
+    context.identity = soft.identity;
+    context.preferred = soft.preferred;
+  } else context.identity = [...new Set([...context.identity, ...soft.identity])];
+  if (mobile.goals) context.goals = soft.goals;
+  if (mobile.kitchen) { delete context.level; if (soft.level) context.level = soft.level; }
+  if (mobile.time) { delete context.availableTimeMinutes; if (mobile.time.timeMinutes !== null) context.availableTimeMinutes = mobile.time.timeMinutes; }
 
   const dislikedIngredients = Array.isArray(profile.disliked_ingredients)
     ? normalizeStringList(
@@ -117,9 +128,10 @@ export function buildPersistedMealPlanProfileContext(
         MAX_PROFILE_ALLERGY_AND_DISLIKE_VALUES
       )
     : [];
-  if (dislikedIngredients.length > 0) context.dislikedIngredients = dislikedIngredients;
+  const effectiveDislikes = mobile.tastes?.dislikes ?? dislikedIngredients;
+  if (effectiveDislikes.length > 0) context.dislikedIngredients = effectiveDislikes;
 
-  const equipment = kitchenEquipmentLabels(profile.kitchen_equipment);
+  const equipment = mobile.kitchen ? soft.equipment : kitchenEquipmentLabels(profile.kitchen_equipment);
   if (equipment.length) context.kitchenEquipment = equipment;
 
   const householdCounts = { adult: 0, teen: 0, child: 0 };
@@ -131,9 +143,8 @@ export function buildPersistedMealPlanProfileContext(
       }
     }
   }
-  if (Object.values(householdCounts).some((count) => count > 0)) {
-    context.householdCounts = householdCounts;
-  }
+  const effectiveCounts = mobile.household?.household ?? householdCounts;
+  if (Object.values(effectiveCounts).some((count) => count > 0)) context.householdCounts = effectiveCounts;
 
   return context;
 }
@@ -172,9 +183,9 @@ export function formatPersistedMealPlanProfileContext(
     lines.push('Equipos declarados disponibles: ' + context.kitchenEquipment.join(', ') + '. Prioriza métodos que puedan realizarse con ellos; no supongas equipos especializados no declarados.');
   }
   if (context.householdCounts) {
-    const { adult, teen, child } = context.householdCounts;
+    const { adult, teen, child, older } = context.householdCounts;
     lines.push(
-      `Hogar: ${adult} ${adult === 1 ? 'adulto' : 'adultos'}, ${teen} ${teen === 1 ? 'adolescente' : 'adolescentes'}, ${child} ${child === 1 ? 'niño' : 'niños'}`
+      `Hogar: ${adult} ${adult === 1 ? 'adulto' : 'adultos'}, ${teen} ${teen === 1 ? 'adolescente' : 'adolescentes'}, ${child} ${child === 1 ? 'niño' : 'niños'}${older === undefined ? '' : ', '+older+' '+(older===1?'adulto mayor':'adultos mayores')}`
     );
   }
 

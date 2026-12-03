@@ -1,4 +1,4 @@
-import { readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
+import { effectiveHardRestrictions } from '@/lib/profile/mobile/effective-profile';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
@@ -193,10 +193,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unable to load preview data' }, { status: 409 });
     }
 
-    const allergies = readHardRestrictionList(profile ? profile.allergies : []);
-    const hardAvoid = readHardRestrictionList(terms.filter((term) => term.preference_type === 'avoid').map((term) => term.term_label));
-    if (!allergies || !hardAvoid || (!profile && terms.length > 0) || terms.some((term) => term.user_id !== loadedUser.id))
+    const hard = effectiveHardRestrictions(profile, terms);
+    if (!hard || (!profile && terms.length > 0) || terms.some((term) => term.user_id !== loadedUser.id))
       return NextResponse.json({ error: 'Unable to load preview data' }, { status: 409 });
+    const { allergies, avoid: hardAvoid } = hard;
     const preview = buildCookingIntentPreview({
       source,
       recipe: recipe as Exclude<typeof recipe, null>,
