@@ -110,7 +110,7 @@ test('persists culinary profile details for the authenticated synthetic user', a
     await page.getByLabel('Minutos (5–240)').fill('37');
     await save();await back();
     await open('Mis objetivos');await page.getByRole('button',{name:'Ahorrar dinero',exact:true}).click();await save();await back();
-    const browserApi=async(path:string,method='GET',data?:unknown)=>page.evaluate(async({path,method,data})=>{const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});return {status:r.status,body:await r.json()};},{path,method,data});
+    const browserApi=async(path:string,method='GET',data?:unknown)=>page.evaluate(async({path,method,data})=>{const r=await fetch(path,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});const body: unknown = await r.json(); return {status:r.status,body};},{path,method,data});
     const persisted=await browserApi('/api/profile/mobile');
     expect(persisted.status).toBe(200);
     const snapshot=persisted.body as import('../../src/lib/db/repositories/mobileProfileRepository').MobileProfileSnapshot;
