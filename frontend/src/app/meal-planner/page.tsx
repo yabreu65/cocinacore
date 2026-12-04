@@ -2,6 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { Plus, Minus, Sunrise, Sun, Moon, CalendarDays } from 'lucide-react';
 import { safeFetch } from '@/lib/api';
 import {
   rehydrateMealPlanner,
@@ -26,7 +27,7 @@ import ScheduleConfirmation from './ScheduleConfirmation';
 import QuantityReview, { isQuantityReviewCurrent } from './QuantityReview';
 import { WeeklyOverview } from './WeeklyOverview';
 import { MealExchange } from './MealExchange';
-import { swapPlannedMeals } from '@/lib/meal-planner/weekly-view';
+import { swapPlannedMeals, plannedCalendarDate, weeklyGroups } from '@/lib/meal-planner/weekly-view';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 
 type ShoppingSuggestion = {
@@ -58,6 +59,8 @@ const mealTypeLabels: Record<StructuredMealType, string> = {
 
 export default function MealPlannerPage() {
   const [peopleCount, setPeopleCount] = useState(4);
+  const [selectedDay,setSelectedDay]=useState(1);
+  const [selectedWeek,setSelectedWeek]=useState(0);
   const [householdDefault, setHouseholdDefault] = useState(false);
   const [isSwapping, setIsSwapping] = useState(false);
   const [swapError, setSwapError] = useState<string | null>(null);
@@ -375,6 +378,7 @@ export default function MealPlannerPage() {
         setBaseCuisine(restored.baseCuisine);
         setRestrictions(restored.restrictions);
         setPlanHardRestrictions(result.data.restrictions ?? []);
+        setSelectedDay(1);setSelectedWeek(0);
         setCurrentPlan(restored.plan);
         if (restoredPlanId) {
           void loadSuggestions(restoredPlanId);
@@ -454,6 +458,7 @@ export default function MealPlannerPage() {
     setIsConfirmingAdaptive(false);
     setIsGenerating(true);
     setGenerationError(null);
+    setSelectedDay(1);setSelectedWeek(0);
     setCurrentPlan(null);
 
     try {
@@ -483,7 +488,7 @@ export default function MealPlannerPage() {
       }
 
       if (!result.data.plan) {
-        throw new Error('El proveedor IA no devolvió un menú estructurado.');
+        throw new Error('CocinaCore no devolvió un menú estructurado.');
       }
       setCurrentPlan(result.data.plan);
       setPlanPeopleCount(peopleCount);
@@ -764,6 +769,8 @@ export default function MealPlannerPage() {
         >
           <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
             Comensales
+            <span className="flex items-center gap-2">
+              <button type="button" aria-label="Quitar comensal" disabled={peopleCount<=1||isGenerating} onClick={()=>{userEditedRef.current=true;setHouseholdDefault(false);setPeopleCount(n=>Math.max(1,n-1))}} className="grid size-11 place-items-center rounded-lg border border-bistro-border disabled:opacity-50"><Minus size={18}/></button>
             <input
               type="number"
               min={1}
@@ -776,8 +783,11 @@ export default function MealPlannerPage() {
                 setHouseholdDefault(false);
                 setPeopleCount(Number(event.target.value));
               }}
-              className="h-11 rounded-xl border border-bistro-border bg-white px-3 outline-none"
+              aria-label="Comensales"
+              className="h-11 w-20 min-w-0 rounded-xl border border-bistro-border bg-white px-2 text-center text-base outline-none"
             />
+              <button type="button" aria-label="Añadir comensal" disabled={peopleCount>=100||isGenerating} onClick={()=>{userEditedRef.current=true;setHouseholdDefault(false);setPeopleCount(n=>Math.min(100,n+1))}} className="grid size-11 place-items-center rounded-lg border border-bistro-border disabled:opacity-50"><Plus size={18}/></button>
+            </span>
             {householdDefault && <span className="text-xs font-normal">Sugerido según los integrantes de tu hogar. Podés cambiarlo.</span>}
           </label>
 
@@ -789,11 +799,11 @@ export default function MealPlannerPage() {
                 userEditedRef.current = true;
                 setPeriod(event.target.value as 'week' | 'fortnight' | 'month');
               }}
-              className="h-11 rounded-xl border border-bistro-border bg-white px-3 outline-none"
+              className="h-11 min-w-0 rounded-xl border border-bistro-border bg-white px-3 text-base outline-none"
             >
-              <option value="week">Semana</option>
-              <option value="fortnight">Quincena</option>
-              <option value="month">Mes</option>
+              <option value="week">Semana · 7 días</option>
+              <option value="fortnight">Quincena · 14 días</option>
+              <option value="month">Mes · 30 días</option>
             </select>
           </label>
 
@@ -806,7 +816,7 @@ export default function MealPlannerPage() {
                 setBaseCuisine(event.target.value);
               }}
               placeholder="Latinoamericana"
-              className="h-11 rounded-xl border border-bistro-border bg-white px-3 outline-none"
+              className="h-11 min-w-0 rounded-xl border border-bistro-border bg-white px-3 text-base outline-none"
             />
           </label>
 
@@ -818,7 +828,7 @@ export default function MealPlannerPage() {
                 userEditedRef.current = true;
                 setRestrictions(event.target.value);
               }}
-              className="h-11 rounded-xl border border-bistro-border bg-white px-3 outline-none"
+              className="h-11 min-w-0 rounded-xl border border-bistro-border bg-white px-3 text-base outline-none"
             />
           </label>
 
@@ -847,7 +857,7 @@ export default function MealPlannerPage() {
               <div>
                 <h2 className="font-bistro-heading text-xl font-semibold">Preparando tu menú</h2>
                 <p className="mt-1 text-sm leading-relaxed text-bistro-text-secondary">
-                  Estamos solicitando una propuesta al proveedor de IA. Todavía no tenemos un
+                  Estamos solicitando una propuesta a CocinaCore. Todavía no tenemos un
                   porcentaje de avance ni un resultado confirmado.
                 </p>
                 <p className="mt-2 text-xs text-bistro-text-secondary">
@@ -860,7 +870,7 @@ export default function MealPlannerPage() {
 
         {generationError ? (
           <p className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
-            {generationError}
+            {generationError} <button type="button" onClick={()=>window.location.reload()} className="ml-2 min-h-11 font-semibold underline">Consultar menú guardado</button>
           </p>
         ) : null}
 
@@ -873,13 +883,12 @@ export default function MealPlannerPage() {
               {plan.schedule?.portionConfirmation && unresolvedQuantities ? <a href="#quantity-review-title" className="min-h-11 font-semibold text-bistro-action-primary underline">2. Revisar cantidades</a> : <span className="min-h-11">{unresolvedQuantities ? '2. Cantidades: después de confirmar agenda' : '2. Cantidades declaradas'}</span>}
               <a href="#planner-shopping" className="min-h-11 font-semibold text-bistro-action-primary underline">3. Preparar compras</a>
             </nav>}
-            <WeeklyOverview key={activePlanId ?? 'unsaved'} plan={plan} consumptions={consumptions} />
             {activePlanId && <MealExchange key={activePlanId} plan={plan} consumptions={consumptions} disabled={swapBlocked || isGenerating || isLoadingConsumptions || !!consumptionError || consumingMealKeys.size > 0 || isConfirming || isLoadingAdaptive || isConfirmingAdaptive || isLoadingSuggestions} onExchange={onExchange} />}
             {isSwapping && <p role="status" className="mt-2 text-sm">Verificando y guardando el intercambio…</p>}
             {swapMessage && <p role="status" className="mt-2 text-sm font-semibold text-bistro-success">{swapMessage}</p>}
             {swapError && <p role="alert" className="mt-2 text-sm text-bistro-danger">{swapError}</p>}
             {swapNeedsReload && <button type="button" onClick={() => window.location.reload()} className="mt-2 min-h-11 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white">Actualizar menú</button>}
-            <p className="mt-3 text-sm text-bistro-text-secondary">¿Querés utilizar una receta guardada? <Link href="/recipes" className="font-semibold text-bistro-action-primary underline">Abrí Mis recetas</Link> y elegí «Añadir a una comida del menú».</p>
+            <p className="mt-3 text-sm text-bistro-text-secondary">¿Querés utilizar una receta guardada? <Link href="/recipes" className="font-semibold text-bistro-action-primary underline">Abrí Mi recetario</Link> y elegí «Añadir a una comida del menú».</p>
             {activePlanId ? (
               <ScheduleConfirmation
                 key={`${activePlanId}:${JSON.stringify(plan.days)}`}
@@ -937,7 +946,7 @@ export default function MealPlannerPage() {
             ) : null}
 
             <p className="mt-1 text-sm text-bistro-text-secondary">
-              Los tiempos son estimaciones de IA, no una garantía de duración real.
+              Los tiempos son estimaciones de CocinaCore, no una garantía de duración real.
             </p>
             {isLoadingConsumptions ? (
               <p className="mt-2 text-sm text-bistro-text-secondary">
@@ -1045,27 +1054,32 @@ export default function MealPlannerPage() {
                 </div>
               ) : null}
             </section>
+
+            <WeeklyOverview key={activePlanId ?? 'unsaved'} plan={plan} consumptions={consumptions} selectedDay={selectedDay} selectedWeek={selectedWeek}
+              disabled={swapBlocked || consumingMealKeys.size>0 || isGenerating || isConfirmingAdaptive}
+              onSelectDay={setSelectedDay}
+              onSelectWeek={week=>{setSelectedWeek(week);setSelectedDay(weeklyGroups(plan)[week]?.[0]?.dayIndex??1)}} />
             <div className="mt-3 grid gap-3">
               {plan.days.map((day) => (
                 <section
                   key={day.dayIndex}
                   id={'planner-day-' + day.dayIndex}
+                  hidden={day.dayIndex!==selectedDay}
                   className="scroll-mt-24 rounded-xl border border-bistro-border bg-white p-3"
                 >
-                  <h3 className="font-semibold">{day.label}</h3>
-                  <div className="mt-2 grid gap-2 text-sm">
+                  <h3 className="flex items-center gap-2 font-semibold"><CalendarDays size={18} aria-hidden="true"/>{plannedCalendarDate(plan,day.dayIndex)?new Intl.DateTimeFormat('es-AR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(plannedCalendarDate(plan,day.dayIndex)+'T00:00:00Z')):day.label}</h3>
+                  <div className="mt-2 grid gap-2 text-sm lg:grid-cols-3">
                     {day.meals.map((meal) => {
                       const consumptionKey = mealConsumptionKey(day.dayIndex, meal.mealType);
                       const consumed = consumptions[consumptionKey];
                       const isConsuming = consumingMealKeys.has(consumptionKey);
+                      const MealIcon = meal.mealType==='breakfast'?Sunrise:meal.mealType==='lunch'?Sun:Moon;
                       return (
                         <article
                           key={meal.mealType}
                           className="rounded-lg border border-bistro-border p-3"
                         >
-                          <p className="font-semibold text-bistro-text-secondary">
-                            {mealTypeLabels[meal.mealType]}: {meal.title}
-                          </p>
+                          <p className="flex items-start gap-2 font-semibold text-bistro-text-primary"><MealIcon size={20} className="shrink-0" aria-hidden="true"/><span>{mealTypeLabels[meal.mealType]}: {meal.title}</span></p>
                           {meal.prepMinutes === null || meal.prepMinutes === undefined ? (
                             <p className="text-bistro-text-secondary">tiempo no estimado</p>
                           ) : (
@@ -1133,7 +1147,7 @@ export default function MealPlannerPage() {
                                     isConfirmingAdaptive
                                   }
                                   aria-label={`Ya cociné ${mealTypeLabels[meal.mealType]}: ${meal.title}`}
-                                  className="h-9 rounded-lg border border-bistro-action-primary px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-60"
+                                  className="min-h-11 rounded-lg border border-bistro-action-primary px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-60"
                                 >
                                   {isConsuming ? 'Registrando...' : 'Ya cociné'}
                                 </button>
@@ -1180,7 +1194,7 @@ export default function MealPlannerPage() {
                     }
                   }}
                   disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked}
-                  className="h-10 rounded-lg border border-bistro-border bg-white px-2 font-normal"
+                  className="min-h-11 rounded-lg border border-bistro-border bg-white px-2 text-base font-normal"
                 >
                   <option value="7">7 días</option>
                   <option value="14">14 días</option>
@@ -1231,13 +1245,13 @@ export default function MealPlannerPage() {
             ) : null}
             {toBuy.length > 0 ? (
               <details className="mt-3 rounded-xl border border-bistro-border p-3">
-                <summary className="cursor-pointer font-semibold">
+                <summary className="min-h-11 cursor-pointer py-2 font-semibold">
                   Revisar o ajustar {toBuy.length} productos ({selectedItems.size} seleccionados)
                 </summary>
                 <ul className="mt-3 divide-y divide-bistro-border">
                   {toBuy.map((item) => (
                     <li key={item.normalizedName} className="py-2">
-                      <label className="flex items-center gap-3 text-sm">
+                      <label className="flex min-h-11 items-center gap-3 text-sm">
                         <input
                           type="checkbox"
                           checked={selectedItems.has(item.normalizedName)}

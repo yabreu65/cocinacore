@@ -12,7 +12,7 @@ RUN npm ci
 FROM base AS builder
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
-COPY frontend/package.json frontend/package-lock.json frontend/next.config.ts frontend/tsconfig.json frontend/postcss.config.mjs frontend/instrumentation.ts frontend/middleware.ts frontend/sentry.client.config.ts frontend/sentry.edge.config.ts frontend/sentry.server.config.ts ./
+COPY frontend/package.json frontend/package-lock.json frontend/next.config.ts frontend/tsconfig.json frontend/postcss.config.mjs frontend/instrumentation.ts frontend/sentry.client.config.ts frontend/sentry.edge.config.ts frontend/sentry.server.config.ts ./
 COPY frontend/src ./src
 # TypeScript checks an integration test that imports this attestation helper.
 COPY frontend/scripts/activated-capabilities-attestation.js ./scripts/

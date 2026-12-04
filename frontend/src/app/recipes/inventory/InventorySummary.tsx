@@ -3,9 +3,11 @@ import type { summarizeInventory } from '@/lib/inventory/inventory-overview';
 
 export function InventorySummary({
   summary,
+  ingredientCount,
   loading,
   dataReady,
 }: {
+  ingredientCount?: number;
   summary: ReturnType<typeof summarizeInventory>;
   loading: boolean;
   dataReady: boolean;
@@ -14,14 +16,14 @@ export function InventorySummary({
     <section
       aria-label="Resumen del inventario"
       aria-busy={loading}
-      className="grid gap-3 sm:grid-cols-3"
+      className="grid grid-cols-2 gap-2 sm:grid-cols-3"
     >
       <article className="rounded-2xl bg-bistro-action-secondary p-4 text-white">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <Package size={19} aria-hidden="true" /> Ingredientes
         </div>
         <p className="mt-2 text-3xl font-semibold tabular-nums">
-          {dataReady ? summary.count : '—'}
+          {dataReady ? (ingredientCount ?? summary.count) : '—'}
         </p>
         <p className="mt-1 text-xs">
           {dataReady ? `${summary.needsReview} con datos por revisar` : 'Información no disponible'}
@@ -40,7 +42,7 @@ export function InventorySummary({
             : 'Información no disponible'}
         </p>
       </article>
-      <article className="min-w-0 rounded-2xl border border-bistro-border bg-bistro-surface p-4">
+      <article className="col-span-2 min-w-0 rounded-2xl border border-bistro-border bg-bistro-surface p-4 sm:col-span-1">
         <div className="flex items-center gap-2 text-sm font-semibold text-bistro-action-secondary">
           <Wallet size={19} aria-hidden="true" /> Valor conocido {summary.currency ?? ''}
         </div>

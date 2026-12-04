@@ -96,6 +96,14 @@ describe('POST /api/shopping-list/purchase-group', () => {
     });
     expect(JSON.stringify(result)).not.toContain('tenant_id');
   });
+  it('validates paid price before mutation and returns only the explicit public tuple',async()=>{
+    expect((await POST(request({...body,purchasePrice:{amount:'-1',currency:'ARS'}}))).status).toBe(400);
+    expect(confirmMock).not.toHaveBeenCalled();
+    const result=await POST(request({...body,purchasePrice:{amount:'6500,5',currency:'ARS'}}));
+    expect(result.status).toBe(200);
+    expect(confirmMock).toHaveBeenCalledWith(expect.objectContaining({purchasePrice:{amount:'6500.50',currency:'ARS'}}));
+    expect(((await result.json()) as {items:Array<{purchase_price:unknown}>}).items[0].purchase_price).toEqual({amount:'6500.50',currency:'ARS'});
+  });
   it.each([
     { ...body, actualQuantity: ' ' },
     { ...body, groupKey: '' },

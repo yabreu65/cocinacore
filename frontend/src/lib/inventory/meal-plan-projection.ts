@@ -1,5 +1,6 @@
 import {
   detectInventoryCategory,
+  HOUSEHOLD_CATEGORIES, LEGACY_CATEGORIES,
   normalizeInventoryName,
   type InventoryCategory,
 } from './normalize-inventory';
@@ -89,18 +90,8 @@ function mergeRecipeSources(existing: string[], incoming: string[]): string[] {
 
 function inferCategory(name: string, category?: string | null): InventoryCategory {
   const safeCategory = category?.trim();
-  if (
-    safeCategory === 'Proteínas' ||
-    safeCategory === 'Verduras' ||
-    safeCategory === 'Frutas' ||
-    safeCategory === 'Lácteos' ||
-    safeCategory === 'Granos' ||
-    safeCategory === 'Especias' ||
-    safeCategory === 'Despensa' ||
-    safeCategory === 'Otros'
-  ) {
-    return safeCategory;
-  }
+  const accepted = [...HOUSEHOLD_CATEGORIES, ...LEGACY_CATEGORIES].find(value => value === safeCategory);
+  if (accepted) return accepted;
   return detectInventoryCategory(name);
 }
 
@@ -284,16 +275,7 @@ export function buildSmartShoppingList(projection: MealPlanInventoryProjection):
     byCategory.set(category, current);
   }
 
-  const orderedCategories: InventoryCategory[] = [
-    'Proteínas',
-    'Verduras',
-    'Frutas',
-    'Lácteos',
-    'Granos',
-    'Especias',
-    'Despensa',
-    'Otros',
-  ];
+  const orderedCategories: InventoryCategory[] = [...HOUSEHOLD_CATEGORIES, ...LEGACY_CATEGORIES];
 
   const groups = orderedCategories
     .map((category) => ({
@@ -398,16 +380,7 @@ export function buildQuantifiedShoppingList(
     }
   }
 
-  const orderedCategories: InventoryCategory[] = [
-    'Proteínas',
-    'Verduras',
-    'Frutas',
-    'Lácteos',
-    'Granos',
-    'Especias',
-    'Despensa',
-    'Otros',
-  ];
+  const orderedCategories: InventoryCategory[] = [...HOUSEHOLD_CATEGORIES, ...LEGACY_CATEGORIES];
 
   const groups = orderedCategories
     .map((category) => ({

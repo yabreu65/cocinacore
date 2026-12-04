@@ -44,25 +44,25 @@ describe('normalizeInventoryName', () => {
 
 describe('detectInventoryCategory', () => {
   it('detects Proteínas', () => {
-    expect(detectInventoryCategory('pollo')).toBe('Proteínas');
-    expect(detectInventoryCategory('carne')).toBe('Proteínas');
-    expect(detectInventoryCategory('res')).toBe('Proteínas');
-    expect(detectInventoryCategory('cerdo')).toBe('Proteínas');
-    expect(detectInventoryCategory('pescado')).toBe('Proteínas');
-    expect(detectInventoryCategory('atún')).toBe('Proteínas');
-    expect(detectInventoryCategory('huevo')).toBe('Proteínas');
-    expect(detectInventoryCategory('jamón')).toBe('Proteínas');
+    expect(detectInventoryCategory('pollo')).toBe('Aves');
+    expect(detectInventoryCategory('carne')).toBe('Carnes');
+    expect(detectInventoryCategory('res')).toBe('Carnes');
+    expect(detectInventoryCategory('cerdo')).toBe('Carnes');
+    expect(detectInventoryCategory('pescado')).toBe('Pescados y mariscos');
+    expect(detectInventoryCategory('atún')).toBe('Pescados y mariscos');
+    expect(detectInventoryCategory('huevo')).toBe('Huevos');
+    expect(detectInventoryCategory('jamón')).toBe('Carnes');
   });
 
   it('detects Verduras', () => {
-    expect(detectInventoryCategory('tomate')).toBe('Verduras');
-    expect(detectInventoryCategory('cebolla')).toBe('Verduras');
-    expect(detectInventoryCategory('pimentón')).toBe('Verduras');
-    expect(detectInventoryCategory('zanahoria')).toBe('Verduras');
-    expect(detectInventoryCategory('lechuga')).toBe('Verduras');
-    expect(detectInventoryCategory('ajo')).toBe('Verduras');
-    expect(detectInventoryCategory('brócoli')).toBe('Verduras');
-    expect(detectInventoryCategory('pepino')).toBe('Verduras');
+    expect(detectInventoryCategory('tomate')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('cebolla')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('pimentón')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('zanahoria')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('lechuga')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('ajo')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('brócoli')).toBe('Verduras y hortalizas');
+    expect(detectInventoryCategory('pepino')).toBe('Verduras y hortalizas');
   });
 
   it('detects Frutas', () => {
@@ -78,58 +78,58 @@ describe('detectInventoryCategory', () => {
   it('detects Lácteos', () => {
     expect(detectInventoryCategory('leche')).toBe('Lácteos');
     expect(detectInventoryCategory('queso')).toBe('Lácteos');
-    expect(detectInventoryCategory('mantequilla')).toBe('Lácteos');
+    expect(detectInventoryCategory('mantequilla')).toBe('Aceites y grasas');
     expect(detectInventoryCategory('yogur')).toBe('Lácteos');
     expect(detectInventoryCategory('yogurt')).toBe('Lácteos');
     expect(detectInventoryCategory('crema')).toBe('Lácteos');
   });
 
   it('detects Granos', () => {
-    expect(detectInventoryCategory('arroz')).toBe('Granos');
-    expect(detectInventoryCategory('avena')).toBe('Granos');
-    expect(detectInventoryCategory('quinoa')).toBe('Granos');
-    expect(detectInventoryCategory('maíz')).toBe('Granos');
-    expect(detectInventoryCategory('pasta')).toBe('Granos');
-    expect(detectInventoryCategory('harina')).toBe('Granos');
-    expect(detectInventoryCategory('lenteja')).toBe('Granos');
-    expect(detectInventoryCategory('garbanzo')).toBe('Granos');
-    expect(detectInventoryCategory('frijol')).toBe('Granos');
+    expect(detectInventoryCategory('arroz')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('avena')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('quinoa')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('maíz')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('pasta')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('harina')).toBe('Cereales y derivados');
+    expect(detectInventoryCategory('lenteja')).toBe('Legumbres');
+    expect(detectInventoryCategory('garbanzo')).toBe('Legumbres');
+    expect(detectInventoryCategory('frijol')).toBe('Legumbres');
   });
 
   it('detects Especias', () => {
-    expect(detectInventoryCategory('sal')).toBe('Especias');
-    expect(detectInventoryCategory('pimienta')).toBe('Especias');
-    expect(detectInventoryCategory('comino')).toBe('Especias');
-    expect(detectInventoryCategory('orégano')).toBe('Especias');
-    expect(detectInventoryCategory('cilantro')).toBe('Especias');
-    expect(detectInventoryCategory('perejil')).toBe('Especias');
-    expect(detectInventoryCategory('canela')).toBe('Especias');
-    expect(detectInventoryCategory('romero')).toBe('Especias');
-    expect(detectInventoryCategory('tomillo')).toBe('Especias');
+    expect(detectInventoryCategory('sal')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('pimienta')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('comino')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('orégano')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('cilantro')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('perejil')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('canela')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('romero')).toBe('Hierbas y especias');
+    expect(detectInventoryCategory('tomillo')).toBe('Hierbas y especias');
   });
 
   it('detects Despensa', () => {
-    expect(detectInventoryCategory('aceite')).toBe('Despensa');
-    expect(detectInventoryCategory('vinagre')).toBe('Despensa');
-    expect(detectInventoryCategory('azúcar')).toBe('Despensa');
-    expect(detectInventoryCategory('salsa')).toBe('Despensa');
-    expect(detectInventoryCategory('caldo')).toBe('Despensa');
-    expect(detectInventoryCategory('conserva')).toBe('Despensa');
+    expect(detectInventoryCategory('aceite')).toBe('Aceites y grasas');
+    expect(detectInventoryCategory('vinagre')).toBe('Conservas y salsas');
+    expect(detectInventoryCategory('azúcar')).toBe('Azúcares y endulzantes');
+    expect(detectInventoryCategory('salsa')).toBe('Conservas y salsas');
+    expect(detectInventoryCategory('caldo')).toBe('Conservas y salsas');
+    expect(detectInventoryCategory('conserva')).toBe('Conservas y salsas');
   });
 
   it('returns Otros for unknown ingredients', () => {
     expect(detectInventoryCategory('chocolate')).toBe('Otros');
-    expect(detectInventoryCategory('miel')).toBe('Otros');
-    expect(detectInventoryCategory('café')).toBe('Otros');
+    expect(detectInventoryCategory('miel')).toBe('Azúcares y endulzantes');
+    expect(detectInventoryCategory('café')).toBe('Bebidas');
   });
 
   it('is case-insensitive', () => {
-    expect(detectInventoryCategory('POLLO')).toBe('Proteínas');
-    expect(detectInventoryCategory('Arroz')).toBe('Granos');
+    expect(detectInventoryCategory('POLLO')).toBe('Aves');
+    expect(detectInventoryCategory('Arroz')).toBe('Cereales y derivados');
   });
 
   it('handles input with diacritics', () => {
-    expect(detectInventoryCategory('jamón')).toBe('Proteínas');
+    expect(detectInventoryCategory('jamón')).toBe('Carnes');
     expect(detectInventoryCategory('plátano')).toBe('Frutas');
     expect(detectInventoryCategory('limón')).toBe('Frutas');
   });

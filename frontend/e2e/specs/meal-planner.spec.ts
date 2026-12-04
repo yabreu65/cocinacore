@@ -325,6 +325,8 @@ test.describe('Meal Planner', () => {
     await expect(weekly.getByRole('link', { name: /Día 30/ })).toHaveAttribute('href', '#planner-day-30');
     await weekly.getByRole('link', { name: /Día 30/ }).click();
     await expect(page.locator('#planner-day-30')).toBeVisible();
+    await expect(page.locator('#planner-day-29')).not.toBeVisible();
+    await expect(page.locator('#planner-day-1')).not.toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 

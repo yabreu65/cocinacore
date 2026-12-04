@@ -14,7 +14,7 @@ const products = consolidateShoppingItems([
 
 describe('modo supermercado', () => {
   it('groups all products once by existing inventory category', () => {
-    expect(supermarketGroups(products).map((group) => group.category)).toEqual(['Proteínas', 'Lácteos', 'Granos', 'Otros']);
+    expect(supermarketGroups(products).map((group) => group.category)).toEqual(['Cereales y derivados', 'Lácteos', 'Huevos', 'Otros']);
     expect(supermarketGroups(products).flatMap((group) => group.products)).toHaveLength(4);
   });
   it('submits only explicitly selected products with compatible quantities', () => {

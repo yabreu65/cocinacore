@@ -1,3 +1,5 @@
+import { encodePurchasePrice, parsePurchasePrice, type PurchasePrice } from '@/lib/inventory/purchase-price';
+import { validatePriceReference } from '@/lib/inventory/inventory-price';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
 import { lockInventorySourceTenant } from '@/lib/db/inventory-source-lock';
 import { mapSingleRow, query, scopedTransaction, type AuthenticatedDbScope } from '@/lib/db';
@@ -31,10 +33,11 @@ export interface ConfirmShoppingProductInput {
   groupKey: string;
   rows: Array<{ id: string; ingredientName: string; quantity: string | null }>;
   actualQuantity: string;
+  purchasePrice?: PurchasePrice;
 }
 
 export class ShoppingGroupPurchaseError extends Error {
-  constructor(readonly code: 'stale' | 'invalid_quantity' | 'insufficient' | 'ambiguous') {
+  constructor(readonly code: 'stale' | 'invalid_quantity' | 'insufficient' | 'ambiguous' | 'invalid_price') {
     super(code);
     this.name = 'ShoppingGroupPurchaseError';
   }
@@ -92,11 +95,17 @@ export async function listShoppingListItems(
     typeof limit === 'number' && Number.isInteger(limit) && limit > 0 ? Math.min(limit, 501) : null;
   const limitClause = boundedLimit === null ? '' : ` limit $${values.push(boundedLimit)}`;
 
-  const sql = `select sl.*, stock.quantity as purchased_quantity, stock.unit as purchased_unit
+  const sql = `select sl.*, receipt.purchased_quantity, receipt.purchased_unit, receipt.purchase_notes
      from public.shopping_list_items sl
-     left join public.recipe_inventory_items stock
-       on stock.id = sl.transfer_inventory_item_id
-       and stock.tenant_id = sl.tenant_id and stock.user_id = sl.user_id
+     left join lateral (
+       select trim_scale(min(m.quantity))::text as purchased_quantity, min(m.unit) as purchased_unit,
+              min(m.notes) as purchase_notes
+       from public.inventory_movements m
+       where m.inventory_item_id = sl.transfer_inventory_item_id
+         and m.tenant_id = sl.tenant_id and m.user_id = sl.user_id
+         and m.movement_type = 'purchase' and m.source = 'shopping_list'
+       having count(*) = 1
+     ) receipt on true
      where sl.tenant_id = $1 and sl.user_id = $2${statusClause}
      order by sl.created_at desc, sl.id desc${limitClause}`;
   if (scope && (scope.tenantId !== tenantId || scope.userId !== userId))
@@ -251,6 +260,10 @@ export async function confirmShoppingProductPurchase(
       if (actual.amount < product.requiredAmount)
         throw new ShoppingGroupPurchaseError('insufficient');
 
+      const price = input.purchasePrice === undefined ? undefined : parsePurchasePrice(input.purchasePrice);
+      if (input.purchasePrice !== undefined && !price) throw new ShoppingGroupPurchaseError('invalid_price');
+      const reference = price ? validatePriceReference({amount:price.amount,currency:price.currency,referenceQuantity:String(actual.amount),referenceUnit:actual.unit}) : undefined;
+      if (reference && !reference.ok) throw new ShoppingGroupPurchaseError('invalid_price');
       const inventoryItem = await createInventoryItemInTransaction(client, {
         tenantId: input.tenantId,
         userId: input.userId,
@@ -259,12 +272,13 @@ export async function confirmShoppingProductPurchase(
         unit: actual.unit,
         category: detectInventoryCategory(product.name),
         normalizedName: normalizeInventoryName(product.name),
+        ...(reference?.ok ? {priceReference:reference.price} : {}),
       });
 
       await client.query(
         `insert into public.inventory_movements
-         (tenant_id, user_id, inventory_item_id, movement_type, quantity, unit, normalized_name, source)
-         values ($1, $2, $3, 'purchase', $4, $5, $6, 'shopping_list')`,
+         (tenant_id, user_id, inventory_item_id, movement_type, quantity, unit, normalized_name, source${price ? ', notes' : ''})
+         values ($1, $2, $3, 'purchase', $4, $5, $6, 'shopping_list'${price ? ', $7' : ''})`,
         [
           input.tenantId,
           input.userId,
@@ -272,6 +286,7 @@ export async function confirmShoppingProductPurchase(
           String(actual.amount),
           actual.unit,
           normalizeInventoryName(product.name),
+          ...(price ? [encodePurchasePrice(price)] : []),
         ]
       );
       const ids = product.rows.map((row) => row.id);

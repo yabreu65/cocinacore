@@ -6,7 +6,7 @@ export function ReorderSuggestionCard(props: Props) {
   return (
     <article className="rounded-2xl border border-bistro-border bg-white/85 p-3 sm:p-4 xl:p-5">
       <h3 className="text-lg font-semibold text-bistro-text-primary">
-        Sugerencias IA de reordenamiento
+        Sugerencias de CocinaCore de reordenamiento
       </h3>
       <ul className="mt-3 space-y-2 text-sm text-bistro-text-secondary">
         {props.suggestions.length === 0 ? (

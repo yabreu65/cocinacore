@@ -1,3 +1,4 @@
+import { purchasePriceDraft, type PurchasePrice, type PurchasePriceDraft } from '@/lib/inventory/purchase-price';
 import { INVENTORY_CATEGORIES } from '@/lib/inventory/inventory-input';
 import { detectInventoryCategory, normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
 import { calculateInventoryCost, readInventoryPrice, roundInventoryCost, type ExactInventoryCost, type InventoryCurrency, type StoredInventoryPrice } from '@/lib/inventory/inventory-price';
@@ -6,8 +7,8 @@ import { parseExplicitQuantity } from '@/lib/inventory/quantity-normalization';
 import type { ConsolidatedShoppingProduct } from './consolidate-shopping';
 import { validateActualPurchaseQuantity } from './purchase-quantity';
 
-export type PurchaseDraft = { amount: string; unit: string };
-export type BatchPurchase = { product: ConsolidatedShoppingProduct; actualQuantity: string };
+export type PurchaseDraft = { amount: string; unit: string; paid?:PurchasePriceDraft };
+export type BatchPurchase = { product: ConsolidatedShoppingProduct; actualQuantity: string; purchasePrice?:PurchasePrice };
 export const MAX_BATCH_PRODUCTS = 30;
 
 export function supermarketGroups(products: readonly ConsolidatedShoppingProduct[]) {
@@ -26,7 +27,9 @@ export function buildSupermarketBatch(products: readonly ConsolidatedShoppingPro
         validateActualPurchaseQuantity(actualQuantity, product.unit, product.requiredAmount)) {
       return { ok: false as const, error: 'Revisá la cantidad de ' + product.name + '.' };
     }
-    entries.push({ product, actualQuantity });
+    const paid=purchasePriceDraft(draft.paid);
+    if(!paid.ok)return {ok:false as const,error:product.name+": "+paid.error};
+    entries.push({ product, actualQuantity, ...(paid.price?{purchasePrice:paid.price}:{}) });
   }
   if (!entries.length || entries.length !== Object.keys(drafts).length || entries.length > MAX_BATCH_PRODUCTS)
     return { ok: false as const, error: 'Elegí entre 1 y ' + MAX_BATCH_PRODUCTS + ' productos pendientes con cantidades revisadas.' };

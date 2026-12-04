@@ -1,3 +1,4 @@
+import { HOUSEHOLD_CATEGORIES, LEGACY_CATEGORIES } from './normalize-inventory';
 import { normalizeUnit, type NormalizedUnit } from './quantity-normalization';
 
 export const INVENTORY_UNITS = [
@@ -14,16 +15,7 @@ export const INVENTORY_UNITS = [
 
 export type InventoryUnit = (typeof INVENTORY_UNITS)[number]['value'];
 
-export const INVENTORY_CATEGORIES = [
-  'Proteínas',
-  'Verduras',
-  'Frutas',
-  'Lácteos',
-  'Granos',
-  'Especias',
-  'Despensa',
-  'Otros',
-] as const;
+export const INVENTORY_CATEGORIES = [...HOUSEHOLD_CATEGORIES, ...LEGACY_CATEGORIES] as const;
 
 // Match the existing NUMERIC(12,4) movement/threshold precision. No exponents,
 // grouping separators, negative values, embedded units or silent rounding.

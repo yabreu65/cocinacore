@@ -71,9 +71,9 @@ test('revises weekly quantities only after explicit preparation and partial appr
   expect(preparations).toBe(0);
   expect(saves).toBe(0);
   await prepare.click();
-  await expect(page.getByRole('heading', { name: 'Estimación de IA — revisar' })).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: 'Gemini no pudo completar 2 días' })).toBeVisible();
-  await expect(page.locator('section[aria-labelledby="quantity-review-title"] summary').filter({ hasText: 'MARTES' })).toContainText('IA no disponible');
+  await expect(page.getByRole('heading', { name: 'Estimación de CocinaCore — revisar' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'CocinaCore no pudo completar 2 días' })).toBeVisible();
+  await expect(page.locator('section[aria-labelledby="quantity-review-title"] summary').filter({ hasText: 'MARTES' })).toContainText('CocinaCore no disponible');
   expect(preparations).toBe(1);
   expect(saves).toBe(0);
   await page.locator('summary').filter({ hasText: 'LUNES' }).click();

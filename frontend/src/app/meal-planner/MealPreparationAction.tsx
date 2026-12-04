@@ -137,12 +137,12 @@ export default function MealPreparationAction({
       </button>
       {expanded ? (
         <section className="mt-3 rounded-xl border border-bistro-border bg-bistro-page p-3" aria-label={`Preparación de ${meal.title}`}>
-          {loading ? <p role="status" className="text-sm text-bistro-text-secondary">Preparando la receta con IA...</p> : null}
+          {loading ? <p role="status" className="text-sm text-bistro-text-secondary">Preparando la receta con CocinaCore...</p> : null}
           {error ? <p role="alert" className="text-sm text-bistro-danger">{error}</p> : null}
           {result ? (
             <div className="grid gap-3">
               <h4 className="font-semibold">{result.title}</h4>
-              <p className="text-xs text-bistro-text-secondary">Propuesta generada por IA. Revisa los ingredientes y sus cantidades antes de cocinar; no certifica ausencia de alérgenos.</p>
+              <p className="text-xs text-bistro-text-secondary">Propuesta generada por CocinaCore. Revisa los ingredientes y sus cantidades antes de cocinar; no certifica ausencia de alérgenos.</p>
               <div className="whitespace-pre-wrap text-sm text-bistro-text-primary">{result.preparation || result.recipe}</div>
               {savedRecipeId ? (
                 <p role="status" className="text-sm text-bistro-success">

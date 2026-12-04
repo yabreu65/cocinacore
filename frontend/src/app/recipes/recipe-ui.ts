@@ -132,7 +132,13 @@ export function recipePortionCost(
 }
 
 export function filterRecipes(recipes: Recipe[], search: string, category: string, tag: string) {
-  const term = search.trim().toLocaleLowerCase();
+  const normalized = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLocaleLowerCase()
+      .trim();
+  const term = normalized(search);
   return recipes.filter((recipe) => {
     const version = recipe.current_version;
     return (
@@ -142,7 +148,7 @@ export function filterRecipes(recipes: Recipe[], search: string, category: strin
           recipe.category ?? '',
           ...recipe.tags,
           ...version.ingredients.map((item) => item.name),
-        ].some((value) => value.toLocaleLowerCase().includes(term))) &&
+        ].some((value) => normalized(value).includes(term))) &&
       (category === 'all' || recipe.category === category) &&
       (tag === 'all' || recipe.tags.includes(tag))
     );

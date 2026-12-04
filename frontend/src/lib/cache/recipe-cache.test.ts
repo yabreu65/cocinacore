@@ -470,3 +470,8 @@ describe('recipe-cache (Redis integration)', () => {
   });
 
 });
+
+it('separates default, explicit unlimited and different per-recipe time preferences',()=>{
+  const base:RecipeCacheKeyInput={mode:'free',requestedRecipeName:'Pollo',requestedMealType:'',requestedDay:'',ingredients:['pollo'],peopleCount:2,chunks:[]};
+  expect(new Set([undefined,null,15,30].map(availableTimeMinutes=>buildRecipeCacheKey({...base,availableTimeMinutes}))).size).toBe(4);
+});

@@ -1,13 +1,3 @@
-export type InventoryCategory =
-  | 'Proteínas'
-  | 'Verduras'
-  | 'Frutas'
-  | 'Lácteos'
-  | 'Granos'
-  | 'Especias'
-  | 'Despensa'
-  | 'Otros';
-
 export function normalizeInventoryName(value: string): string {
   return value
     .normalize('NFD')
@@ -17,19 +7,98 @@ export function normalizeInventoryName(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
-export function detectInventoryCategory(ingredientName: string): InventoryCategory {
-  const text = normalizeInventoryName(ingredientName);
-  if (/(pollo|carne|\bres\b|cerdo|pescado|atun|huevo|jamon)/.test(text)) return 'Proteínas';
-  if (/(tomate|cebolla|pimenton|zanahoria|lechuga|ajo|brocoli|pepino)/.test(text))
-    return 'Verduras';
-  if (/(manzana|banana|platano|fresa|frutilla|uva|naranja|limon)/.test(text)) return 'Frutas';
-  if (/(leche|queso|mantequilla|yogur|yogurt|crema)/.test(text)) return 'Lácteos';
-  if (/(arroz|avena|quinoa|maiz|pasta|harina|trigo|lenteja|garbanzo|frijol)/.test(text))
-    return 'Granos';
-  if (/(\bsal\b|pimienta|comino|oregano|oregano|cilantro|perejil|canela|romero|tomillo)/.test(text))
-    return 'Especias';
-  if (/(aceite|vinagre|azucar|azúcar|salsa|caldo|conserva)/.test(text)) return 'Despensa';
-  return 'Otros';
+export const HOUSEHOLD_CATEGORIES = [
+  'Carnes',
+  'Aves',
+  'Pescados y mariscos',
+  'Verduras y hortalizas',
+  'Frutas',
+  'Cereales y derivados',
+  'Legumbres',
+  'Lácteos',
+  'Huevos',
+  'Hierbas y especias',
+  'Aceites y grasas',
+  'Frutos secos y semillas',
+  'Conservas y salsas',
+  'Azúcares y endulzantes',
+  'Bebidas',
+  'Otros',
+] as const;
+type HouseholdCategory = (typeof HOUSEHOLD_CATEGORIES)[number];
+const rules: [HouseholdCategory, RegExp][] = [
+  [
+    'Conservas y salsas',
+    /\b(salsas?|caldo|vinagre|mostaza|mayonesa|conserva|mermelada|ketchup|atun en lata|tomate en lata)\b/,
+  ],
+  ['Huevos', /\b(huevos?|codorniz)\b/],
+  ['Aves', /\b(pollo|pavo|pato|gallina|pechuga|muslos? de pollo)\b/],
+  [
+    'Pescados y mariscos',
+    /\b(pescados?|merluza|salmon|atun|sardinas?|camaron(es)?|langostinos?|mejillones?|calamar|pulpo|bacalao|trucha)\b/,
+  ],
+  [
+    'Carnes',
+    /\b(carne|res|cerdo|cordero|lomito|lomo|bife|chorizo|jamon|costilla|vacuno|ternera|milanesa de res)\b/,
+  ],
+  ['Aceites y grasas', /\b(aceite|manteca|mantequilla|margarina|grasa)\b/],
+  [
+    'Frutos secos y semillas',
+    /\b(nueces|nuez|almendras?|mani|avellanas?|pistachos?|semillas?|chia|sesamo|linaza)\b/,
+  ],
+  ['Legumbres', /\b(lentejas?|garbanzos?|frijol(?:es)?|porotos?|alubias?|arvejas?|soja)\b/],
+  [
+    'Hierbas y especias',
+    /\b(oregano|tomillo|pimienta|sal|perejil|romero|albahaca|cilantro|canela|comino|curcuma|pimenton en polvo|laurel)\b/,
+  ],
+  [
+    'Verduras y hortalizas',
+    /\b(tomates?|papas?|patatas?|cebollas?|zanahorias?|ajos?|lechuga|brocoli|pimientos?|pimenton|pepino|calabaza|zapallo|berenjena|acelga|espinaca|batata|apio|repollo|champiñones|champinones)\b/,
+  ],
+  [
+    'Frutas',
+    /\b(manzanas?|bananas?|platano|naranjas?|limones?|limon|fresas?|frutillas?|uvas?|peras?|mango|papaya|kiwi|durazno|piña|pina)\b/,
+  ],
+  [
+    'Cereales y derivados',
+    /\b(arroz|harina|avena|pasta|fideos|pan|trigo|maiz|quinoa|cuscus|polenta|cereal)\b/,
+  ],
+  ['Lácteos', /\b(leche|queso|yogur|yogurt|crema|ricota|requeson|nata)\b/],
+  ['Azúcares y endulzantes', /\b(azucar|miel|edulcorante|stevia|panela|papelon)\b/],
+  ['Bebidas', /\b(agua|jugo|zumo|gaseosa|cafe|te|vino|cerveza)\b/],
+];
+export function detectInventoryCategory(name: string): HouseholdCategory {
+  const n = normalizeInventoryName(name);
+  return rules.find(([, r]) => r.test(n))?.[0] ?? 'Otros';
+}
+export const LEGACY_CATEGORIES = [
+  'Proteínas',
+  'Verduras',
+  'Granos',
+  'Especias',
+  'Despensa',
+] as const;
+export type InventoryCategory = HouseholdCategory | (typeof LEGACY_CATEGORIES)[number];
+const legacyCompatible: Record<(typeof LEGACY_CATEGORIES)[number], readonly InventoryCategory[]> = {
+  Proteínas: ['Carnes', 'Aves', 'Pescados y mariscos', 'Huevos'],
+  Verduras: ['Verduras y hortalizas'],
+  Granos: ['Cereales y derivados', 'Legumbres'],
+  Especias: ['Hierbas y especias'],
+  Despensa: [
+    'Aceites y grasas',
+    'Conservas y salsas',
+    'Azúcares y endulzantes',
+    'Bebidas',
+    'Frutos secos y semillas',
+  ],
+};
+/** Read-only presentation; never overwrite explicit stored categories. */
+export function displayInventoryCategory(name: string, stored: string | null): string {
+  if (!stored) return 'Sin categoría';
+  const allowed = legacyCompatible[stored as keyof typeof legacyCompatible];
+  if (!Array.isArray(allowed)) return stored;
+  const inferred = detectInventoryCategory(name);
+  return allowed.includes(inferred) ? inferred : stored;
 }
 
 function parseLeadingNumber(value: string | null): number | null {

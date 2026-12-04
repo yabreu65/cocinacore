@@ -303,7 +303,7 @@ test.describe('META 1 full family week', () => {
       expect(inventoryTotal(inventoryAfterPurchaseFlag.rows)).toBe(1.4);
 
       await page.goto('/app');
-      await page.getByRole('link', { name: 'Inventario', exact: true }).click();
+      await page.getByRole('link', { name: 'Mi despensa', exact: true }).click();
       await expect(page).toHaveURL('/recipes/inventory');
       await page.getByRole('button', { name: 'Agregar ingrediente', exact: true }).click();
       const inventoryForm = page.locator('#inventory-add-panel');
@@ -333,6 +333,7 @@ test.describe('META 1 full family week', () => {
       await expect(page.locator('article').filter({ hasText: ingredientName })).toHaveCount(21);
 
       for (let dayIndex = 1; dayIndex <= 7; dayIndex += 1) {
+        await page.getByRole('region', { name: 'Vista semanal del menú' }).locator('a[href="#planner-day-' + dayIndex + '"]').click();
         for (const mealType of mealTypes) {
           const title = `${mealLabels[mealType]} familiar ${dayIndex}`;
           const article = page.locator('article').filter({

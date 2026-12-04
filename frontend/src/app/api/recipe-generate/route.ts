@@ -403,6 +403,11 @@ export async function POST(request: NextRequest) {
       ? `Contexto del slot: ${requestedDay || 'Día no especificado'} · ${requestedMealType || 'Comida no especificada'}`
       : 'Contexto del slot: no especificado';
 
+  const timeInstruction = body.availableTimeMinutes === undefined
+    ? ''
+    : body.availableTimeMinutes === null
+      ? 'Para esta receta no hay un tiempo máximo preferido; no apliques el tiempo habitual del perfil.'
+      : 'Para esta receta prioriza preparaciones de aproximadamente '+body.availableTimeMinutes+' minutos o menos, por encima del tiempo habitual del perfil. No inventes duraciones ni sacrifiques seguridad alimentaria. Es una preferencia, no una restricción dura.';
   const inventoryContext =
     persistedContext?.inventoryContext ?? 'Sin inventario persistido para este hogar.';
   const profileContext = persistedContext?.profileContext ?? formatRequestProfile(requestProfile);
@@ -425,6 +430,7 @@ ${slotContextInstruction}
 - Ingredientes solicitados explícitamente: ${requestedIngredients.join('; ') || 'No especificados'}
 - Estos ingredientes son solo el foco de la receta actual; no prueban disponibilidad en el inventario del hogar.
 - Comensales: ${peopleCount}
+${timeInstruction}
 - Restricciones duras: ${hardAllergies.join(', ') || 'Ninguna'}
 
 Inventario real del hogar:
@@ -455,6 +461,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     ingredients: requestedIngredients,
     peopleCount,
     goals: profileFields.goals,
+    ...(body.availableTimeMinutes !== undefined ? {availableTimeMinutes:body.availableTimeMinutes} : {}),
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
     contextVersion: RECIPE_PROMPT_CONTEXT_VERSION,

@@ -5,7 +5,10 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { safeFetch } from '@/lib/api';
 import { serializeTodayHandoff } from '@/lib/recipes/today-handoff';
-import TodayRecommendations, { type TodayOptionIntent } from './today-recommendations';
+import TodayRecommendations, {
+  suggestedTodaySlot,
+  type TodayOptionIntent,
+} from './today-recommendations';
 import MealPlanCoverageCard from './meal-plan-coverage-card';
 import WastePreventionCard from './waste-prevention-card';
 import { DashboardDailySnapshot } from './dashboard-daily-snapshot';
@@ -74,62 +77,61 @@ export default function DashboardPage() {
   return (
     <main className="min-w-0 flex-1 px-4 py-6 md:px-6">
       <section className="mx-auto w-full max-w-5xl">
-        <header className="rounded-3xl bg-bistro-inverse px-5 py-6 text-bistro-cream shadow-sm sm:px-8 sm:py-8">
-          <p className="text-xs font-bold uppercase tracking-[0.16em] text-bistro-champagne">
-            Tu cocina, hoy
-          </p>
-          <h1 className="mt-2 font-bistro-heading text-3xl font-semibold leading-tight text-white sm:text-4xl">
-            Hola, {data?.fullName || 'bienvenido'}
-          </h1>
-          <p className="mt-2 max-w-xl text-sm leading-relaxed text-bistro-cream sm:text-base">
-            ¿Qué querés hacer hoy? Cociná algo ahora o revisá tu organización desde un solo lugar.
-          </p>
-          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <Link
-              href="/recipes/search"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl bg-bistro-champagne px-5 py-3 text-sm font-bold text-bistro-text-primary transition-colors hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              Cocinar ahora
-            </Link>
-            <Link
-              href="/meal-planner"
-              className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/40 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
-            >
-              Organizar mi semana
-            </Link>
+        <header className="flex flex-wrap items-center justify-between gap-3 py-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wide text-bistro-action-secondary">
+              Tu cocina, hoy
+            </p>
+            <h1 className="mt-1 break-words font-bistro-heading text-3xl font-semibold text-bistro-text-primary">
+              Hola, {data?.fullName || 'bienvenido'}
+            </h1>
+            <p className="mt-1 text-sm text-bistro-text-secondary">
+              Organizá tu cocina a tu ritmo.
+            </p>
           </div>
-          <div className="mt-5 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
-            <Link
-              href="/recipes/inventory"
-              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
-            >
-              <span className="text-sm font-bold text-white">Mi despensa</span>
-              <span className="text-xs">Ver lo que tengo</span>
-            </Link>
-            <Link
-              href="/recipes/search?source=books"
-              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
-            >
-              <span className="text-sm font-bold text-white">Recetas de libros</span>
-              <span className="text-xs">Consultar mi biblioteca</span>
-            </Link>
-
-            <Link
-              href="/meal-planner"
-              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
-            >
-              <span className="text-sm font-bold text-white">Mi menú</span>
-              <span className="text-xs">Ver planificación</span>
-            </Link>
-            <Link
-              href="/shopping-list"
-              className="flex min-h-12 flex-col justify-center rounded-xl bg-white/10 px-4 py-3 text-bistro-cream hover:bg-white/15"
-            >
-              <span className="text-sm font-bold text-white">Compras</span>
-              <span className="text-xs">Ver lista pendiente</span>
-            </Link>
-          </div>
+          <Link
+            href="/recipes/search"
+            className="inline-flex min-h-11 items-center rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm font-semibold text-bistro-action-primary"
+          >
+            Cocinar ahora
+          </Link>
         </header>
+        {data && !data.onboardingCompleted && (
+          <Link
+            href="/profile"
+            className="mt-3 flex min-h-12 items-center justify-between gap-2 rounded-xl border border-bistro-border bg-white p-3 text-sm font-semibold text-bistro-action-primary"
+          >
+            Revisá tu perfil culinario
+            <span aria-hidden="true">›</span>
+          </Link>
+        )}
+        {data && (
+          <TodayRecommendations
+            initialSlot={suggestedTodaySlot(new Date().getHours())}
+            onChoose={handleChooseTodayOption}
+          />
+        )}
+        <nav aria-label="Accesos de cocina" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {[
+            { href: '/recipes/inventory', title: 'Mi despensa', description: 'Ver lo que tengo' },
+            {
+              href: '/recipes/search?source=books',
+              title: 'Recetas de libros',
+              description: 'Consultar mi biblioteca',
+            },
+            { href: '/meal-planner', title: 'Mi menú', description: 'Ver planificación' },
+            { href: '/shopping-list', title: 'Compras', description: 'Ver lista pendiente' },
+          ].map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="flex min-h-14 flex-col justify-center rounded-xl border border-bistro-border bg-white px-3 py-2 hover:bg-bistro-surface-warm"
+            >
+              <span className="text-sm font-bold text-bistro-action-primary">{item.title}</span>
+              <span className="text-xs text-bistro-text-secondary">{item.description}</span>
+            </Link>
+          ))}
+        </nav>
 
         {loading ? (
           <p
@@ -143,6 +145,10 @@ export default function DashboardPage() {
           <p className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
             {error}
           </p>
+        ) : null}
+
+        {data && (data.onboardingCompleted || data.inventory.length > 0 || data.hasSavedRecipes) ? (
+          <DashboardDailySnapshot />
         ) : null}
 
         {data ? (
@@ -159,17 +165,12 @@ export default function DashboardPage() {
           </>
         ) : null}
 
-        {data && (data.onboardingCompleted || data.inventory.length > 0 || data.hasSavedRecipes) ? (
-          <DashboardDailySnapshot />
-        ) : null}
-
         {data?.onboardingCompleted && data.inventory.length > 0 ? (
           <div className="mt-8">
             <h2 className="text-xl font-semibold text-bistro-text-primary">Tu cocina en marcha</h2>
             <p className="mt-1 text-sm text-bistro-text-secondary">
               Ideas, planificación y aprovechamiento a partir de tus datos.
             </p>
-            <TodayRecommendations onChoose={handleChooseTodayOption} />
             <div className="mt-6">
               <button
                 type="button"

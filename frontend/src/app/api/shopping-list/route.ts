@@ -1,3 +1,4 @@
+import { decodePurchasePrice, type PurchasePrice } from '@/lib/inventory/purchase-price';
 import { type NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import {
@@ -18,9 +19,14 @@ type PublicShoppingListItem = Pick<
   | 'transferred_at'
   | 'created_at'
   | 'updated_at'
->;
+> & {
+  purchase_price?: PurchasePrice;
+  purchased_quantity?: string | null;
+  purchased_unit?: string | null;
+};
 
 function toPublicShoppingListItem(row: ShoppingListItemRow): PublicShoppingListItem {
+  const price = decodePurchasePrice(row.purchase_notes);
   return {
     id: row.id,
     source: row.source,
@@ -32,6 +38,7 @@ function toPublicShoppingListItem(row: ShoppingListItemRow): PublicShoppingListI
     ...(row.purchased_quantity != null && row.purchased_unit != null
       ? { purchased_quantity: row.purchased_quantity, purchased_unit: row.purchased_unit }
       : {}),
+    ...(price ? { purchase_price: price } : {}),
     created_at: row.created_at,
     updated_at: row.updated_at,
   };

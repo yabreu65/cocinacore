@@ -41,7 +41,8 @@ test.describe('UX mobile — Mis recetas', () => {
     await expect(page.getByRole('navigation', { name: 'Navegación rápida' })).toBeVisible();
     await expect(page.getByText('2 recetas encontradas')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Tortilla de papas', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Preparar esta receta' }).first()).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Cocinar ahora' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Preparar esta receta' })).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
 

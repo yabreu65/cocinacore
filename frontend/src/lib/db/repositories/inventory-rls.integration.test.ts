@@ -1,7 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Pool, type PoolClient } from 'pg';
 import { randomUUID } from 'node:crypto';
-import { createInventoryItem, deleteInventoryItem, listInventoryItemsScoped } from './inventoryRepository';
+import {
+  createInventoryItem,
+  deleteInventoryItem,
+  listInventoryItemsScoped,
+} from './inventoryRepository';
 import { getPool } from '@/lib/db';
 import { manageInventoryItem } from './inventoryManagementRepository';
 import { consumePlannedMeal } from './mealPlanConsumptionRepository';
@@ -187,12 +191,59 @@ describe.skipIf(!enabled)('candidate inventory RLS on disposable PostgreSQL', ()
         .rowCount
     ).toBe(0);
     expect(await deleteInventoryItem(itemB, a.tenantId, a)).toBe('not_found');
-    expect(await deleteInventoryItem(itemA, a.tenantId, a)).toBe('history_unavailable');
-    expect(await deleteInventoryItem(created.id, a.tenantId, a)).toBe('history_unavailable');
-    expect((await listInventoryItemsScoped(a)).some((item) => item.id === created.id)).toBe(true);
-    // This historical 020 fixture deliberately tests the old SQL ACL independently.
-    expect((await scoped(a, (c) => c.query('delete from recipe_inventory_items where id=$1', [created.id]))).rowCount).toBe(1);
-    expect((await admin.query('select id from public.inventory_movements where inventory_item_id = $1', [itemA])).rowCount).toBe(1);
+    const retention = await admin.query<{ protected: boolean }>(
+      `select confdeltype = 'a' as protected from pg_constraint
+       where conname = 'inventory_movements_inventory_item_id_fkey'
+         and conrelid = 'public.inventory_movements'::regclass`
+    );
+    const protectedHistory = retention.rows[0]?.protected === true;
+    if (protectedHistory) {
+      const before = await admin.query(
+        'select * from inventory_movements where inventory_item_id = $1 order by id',
+        [itemA]
+      );
+      expect(before.rowCount).toBe(1);
+      expect(await deleteInventoryItem(itemA, a.tenantId, a)).toBe('has_history');
+      await expect(
+        scoped(a, (c) => c.query('delete from recipe_inventory_items where id=$1', [itemA]))
+      ).rejects.toMatchObject({ code: '23503' });
+      expect(
+        (
+          await admin.query(
+            'select * from inventory_movements where inventory_item_id = $1 order by id',
+            [itemA]
+          )
+        ).rows
+      ).toEqual(before.rows);
+      expect((await listInventoryItemsScoped(a)).some((item) => item.id === itemA)).toBe(true);
+      // Conversion can record a movement; use a separate genuinely unused item.
+      const unused = randomUUID();
+      await admin.query(
+        "insert into recipe_inventory_items(id,tenant_id,user_id,ingredient_name,quantity,unit) values ($1,$2,$3,'Unused','1','kg')",
+        [unused, a.tenantId, a.userId]
+      );
+      expect(await deleteInventoryItem(unused, a.tenantId, a)).toBe('deleted');
+    } else {
+      expect(await deleteInventoryItem(itemA, a.tenantId, a)).toBe('history_unavailable');
+      expect(await deleteInventoryItem(created.id, a.tenantId, a)).toBe('history_unavailable');
+      expect((await listInventoryItemsScoped(a)).some((item) => item.id === created.id)).toBe(true);
+      // Historical 020 fixture checks the old SQL ACL independently.
+      expect(
+        (
+          await scoped(a, (c) =>
+            c.query('delete from recipe_inventory_items where id=$1', [created.id])
+          )
+        ).rowCount
+      ).toBe(1);
+    }
+    expect(
+      (
+        await admin.query(
+          'select id from public.inventory_movements where inventory_item_id = $1',
+          [itemA]
+        )
+      ).rowCount
+    ).toBe(1);
   });
   it('enforces tenant parent references and append-only movements', async () => {
     const insert =

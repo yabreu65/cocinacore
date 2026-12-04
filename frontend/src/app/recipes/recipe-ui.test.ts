@@ -153,6 +153,7 @@ describe('recipe UI helpers', () => {
     expect(filterRecipes([recipe], 'tarta', 'all', 'all')).toHaveLength(1);
     expect(filterRecipes([recipe], 'postre', 'all', 'all')).toHaveLength(1);
     expect(filterRecipes([recipe], 'rápido', 'all', 'all')).toHaveLength(1);
+    expect(filterRecipes([recipe], 'RAPIDO', 'all', 'all')).toHaveLength(1);
     expect(filterRecipes([recipe], 'harina', 'all', 'all')).toHaveLength(1);
     expect(filterRecipes([recipe], '', 'Postre', 'rápido')).toHaveLength(1);
     expect(filterRecipes([recipe], '', 'Plato', 'all')).toHaveLength(0);
