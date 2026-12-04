@@ -1,3 +1,4 @@
+import type { PurchasePrice } from '@/lib/inventory/purchase-price';
 import type { ReactNode } from 'react';
 
 export type ShoppingItem = {
@@ -10,6 +11,7 @@ export type ShoppingItem = {
   transferred_at: string | null;
   purchased_quantity?: string | null;
   purchased_unit?: string | null;
+  purchase_price?: PurchasePrice;
   created_at: string;
   updated_at: string;
 };

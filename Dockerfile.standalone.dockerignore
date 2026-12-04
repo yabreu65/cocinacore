@@ -8,7 +8,6 @@ frontend/**
 !frontend/tsconfig.json
 !frontend/postcss.config.mjs
 !frontend/instrumentation.ts
-!frontend/middleware.ts
 !frontend/sentry.client.config.ts
 !frontend/sentry.edge.config.ts
 !frontend/sentry.server.config.ts

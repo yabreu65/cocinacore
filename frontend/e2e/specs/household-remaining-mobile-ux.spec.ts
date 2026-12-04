@@ -140,3 +140,42 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
   });
 
 });
+
+test('Mi despensa agrupa lotes sin modificar sus cantidades y restablece el estado al cambiar categoría', async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await injectAuth(page);
+  const lot = (id:string, ingredient_name:string, quantity:string|null, unit:string|null, category:string, expiration_date:string|null) => ({
+    id,ingredient_name,quantity,unit,category,expiration_date,purchase_location:null,low_stock_threshold:null,revision:'rev-'+id,
+  });
+  const items = [
+    lot('a','Pechuga de pollo','500','g','Proteínas','2099-01-01'),
+    lot('b','Pechuga de pollo','800','g','Aves','2099-01-02'),
+    lot('c','Pechuga de pollo','1.5','kg','Aves','2099-01-03'),
+    lot('d','Pechuga de pollo','200','g','Aves','2020-01-01'),
+    lot('e','Pechuga de pollo',null,null,'Aves',null),
+    ...Array.from({length:145},(_,i)=>lot('fruit-'+i,'Manzana '+i,'1','kg','Frutas','2099-01-01')),
+  ];
+  let writes=0;
+  await page.route('**/api/inventory', route => {
+    if(route.request().method()!=='GET') writes++;
+    return route.fulfill({json:{items}});
+  });
+  await page.route('**/api/inventory/currency', route=>route.fulfill({json:{currency:'ARS',canManageCurrency:false}}));
+  await page.goto('/recipes/inventory');
+  const main=page.getByRole('main');
+  const birds=main.getByRole('button',{name:/^Aves/});
+  await expect(birds).toHaveAttribute('aria-expanded','false');
+  await birds.click();
+  const chicken=main.getByRole('button',{name:/^Pechuga de pollo/});
+  await expect(chicken).toContainText('2,8 kg');
+  await expect(chicken).toContainText('1 vencidos excluidos');
+  await chicken.click();
+  await expect(main.getByRole('heading',{name:'Pechuga de pollo',exact:true})).toHaveCount(5);
+  await main.getByRole('button',{name:'Vencidos',exact:true}).click();
+  await main.getByLabel('Filtrar categoría',{exact:true}).selectOption('Frutas');
+  await expect(main.getByRole('heading',{name:'Manzana 0',exact:true})).toBeVisible();
+  await expect(main.getByRole('heading',{name:'Pechuga de pollo',exact:true})).toHaveCount(0);
+  await expect(main.getByLabel('Vencimiento',{exact:true})).toHaveValue('all');
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  expect(writes).toBe(0);
+});

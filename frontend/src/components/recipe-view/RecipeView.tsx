@@ -134,8 +134,8 @@ export function RecipeView(props: Props) {
   const title = props.parsedRecipe?.title ?? 'Receta CocinaCore';
   const subtitle =
     props.recipeMode === 'rag'
-      ? 'Generado por CocinaCore AI y adaptado a tu biblioteca culinaria.'
-      : 'Generado por CocinaCore AI y optimizado según tu inventario y preferencias.';
+      ? 'Generado por CocinaCore y adaptado a tu biblioteca culinaria.'
+      : 'Generado por CocinaCore y optimizado según tu inventario y preferencias.';
 
   const toggle = (key: SectionKey) => setExpanded((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -186,7 +186,7 @@ export function RecipeView(props: Props) {
           <div className="grid gap-4 md:grid-cols-[1fr_auto]">
             <div className="space-y-2">
               <span className="inline-flex rounded-full border border-bistro-action-secondary/30 bg-bistro-action-secondary/10 px-2.5 py-1 text-xs font-semibold text-bistro-action-secondary">
-                Generado por CocinaCore AI
+                Generado por CocinaCore
               </span>
               <h2 className="text-2xl font-semibold text-bistro-text-primary md:text-3xl">
                 {title}
@@ -389,8 +389,8 @@ export function RecipeView(props: Props) {
             <>
               <p className="mt-3 text-sm text-bistro-text-secondary">
                 {props.recipeMode === 'rag'
-                  ? 'Receta generada por CocinaCore AI usando tu biblioteca culinaria, ingredientes y preferencias.'
-                  : 'Receta generada por CocinaCore AI usando tus ingredientes, preferencias culinarias y restricciones.'}
+                  ? 'Receta generada por CocinaCore usando tu biblioteca culinaria, ingredientes y preferencias.'
+                  : 'Receta generada por CocinaCore usando tus ingredientes, preferencias culinarias y restricciones.'}
               </p>
 
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -401,7 +401,7 @@ export function RecipeView(props: Props) {
                   >
                     <p className="text-xs font-semibold text-bistro-action-secondary">
                       <Sparkles size={12} className="mr-1 inline" />
-                      Insight IA
+                      Insight de CocinaCore
                     </p>
                     <p className="mt-1">{insight}</p>
                   </article>

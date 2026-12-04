@@ -148,7 +148,7 @@ function formatIngredientAvailability(
       ? []
       : [
           ingredient.quantityProvenance === 'ai_estimate'
-            ? 'cantidad estimada por IA; no se puede verificar suficiencia'
+            ? 'cantidad estimada por CocinaCore; no se puede verificar suficiencia'
             : 'procedencia de cantidad desconocida',
         ];
   const requirement = required
@@ -317,7 +317,7 @@ export function TodayRecommendationResults({
                     </p>
                     {option.quantityProvenance === 'ai_estimate' ? (
                       <p className="mt-1 text-xs text-bistro-warning">
-                        Cantidades estimadas por IA; no verificadas.
+                        Cantidades estimadas por CocinaCore; no verificadas.
                       </p>
                     ) : option.quantityProvenance === 'unknown' ? (
                       <p className="mt-1 text-xs text-bistro-text-secondary">
@@ -408,7 +408,8 @@ export function TodayRecommendationResults({
                                     </p>
                                     {ingredient.quantityProvenance === 'ai_estimate' ? (
                                       <p className="mt-1 text-bistro-warning">
-                                        Cantidad estimada por IA; no se puede verificar suficiencia.
+                                        Cantidad estimada por CocinaCore; no se puede verificar
+                                        suficiencia.
                                       </p>
                                     ) : ingredient.quantityProvenance === 'unknown' ? (
                                       <p className="mt-1">
@@ -604,7 +605,8 @@ export function TodayRecommendationResults({
       )}
       {response.options.length > 0 ? (
         <p className="mt-4 text-xs text-bistro-text-secondary">
-          Revisa los ingredientes y etiquetas antes de cocinar. Las sugerencias no certifican ausencia de alérgenos.
+          Revisa los ingredientes y etiquetas antes de cocinar. Las sugerencias no certifican
+          ausencia de alérgenos.
         </p>
       ) : null}
       {response.warnings?.includes('PROFILE_NOT_CONFIGURED') ? (
@@ -620,12 +622,20 @@ export function TodayRecommendationResults({
   );
 }
 
+export function suggestedTodaySlot(hour: number): TodaySlot {
+  if (hour >= 5 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 15) return 'lunch';
+  if (hour >= 15 && hour < 19) return 'snack';
+  return 'dinner';
+}
+
 interface TodayRecommendationsProps {
+  initialSlot?: TodaySlot;
   onChoose: (option: TodayOptionIntent) => void;
 }
 
-export default function TodayRecommendations({ onChoose }: TodayRecommendationsProps) {
-  const [slot, setSlot] = useState<TodaySlot | null>(null);
+export default function TodayRecommendations({ onChoose, initialSlot }: TodayRecommendationsProps) {
+  const [slot, setSlot] = useState<TodaySlot | null>(initialSlot ?? null);
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const requestGeneration = useRef(0);
   const activeRequest = useRef(0);
@@ -693,25 +703,22 @@ export default function TodayRecommendations({ onChoose }: TodayRecommendationsP
   return (
     <section
       aria-labelledby="today-recommendations-title"
-      className="mt-6 rounded-3xl border border-bistro-border bg-gradient-to-br from-white to-bistro-surface-warm p-5 shadow-sm md:p-7"
+      className="mt-4 rounded-3xl border border-bistro-border bg-white p-3 shadow-sm sm:p-5"
     >
-      <div className="max-w-2xl">
-        <p className="text-sm font-bold uppercase tracking-wide text-bistro-action-primary">
+      <div className="bistro-focus-dark rounded-2xl bg-bistro-inverse p-4 text-white sm:p-6">
+        <p className="text-xs font-bold uppercase tracking-wide text-bistro-champagne">
           Inspiración para tu cocina
         </p>
-        <h2
-          id="today-recommendations-title"
-          className="mt-1 text-2xl font-semibold text-bistro-text-primary"
-        >
+        <h2 id="today-recommendations-title" className="mt-1 text-2xl font-semibold text-white">
           ¿Qué cocino hoy?
         </h2>
-        <p className="mt-2 text-sm text-bistro-text-secondary">
+        <p className="mt-2 text-sm text-bistro-cream">
           Elegí un momento de comida para ver opciones basadas en tus datos disponibles.
         </p>
         <div
           role="radiogroup"
           aria-label="Elegí el momento de comida"
-          className="mt-4 flex flex-wrap gap-2"
+          className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"
         >
           {slots.map((item, index) => (
             <button
@@ -732,7 +739,7 @@ export default function TodayRecommendations({ onChoose }: TodayRecommendationsP
                 radioRefs.current[nextIndex]?.focus();
               }}
               onClick={() => selectSlot(item.value)}
-              className={`rounded-full border px-4 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bistro-action-primary ${slot === item.value ? 'border-bistro-action-primary bg-bistro-action-primary text-white' : 'border-bistro-border bg-white text-bistro-text-secondary hover:border-bistro-action-primary'}`}
+              className={`min-h-11 rounded-xl border px-2 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bistro-champagne ${slot === item.value ? 'border-bistro-champagne bg-bistro-champagne text-bistro-text-primary' : 'border-white/40 bg-white/10 text-white hover:border-bistro-champagne'}`}
             >
               {item.label}
             </button>
@@ -742,7 +749,7 @@ export default function TodayRecommendations({ onChoose }: TodayRecommendationsP
           type="button"
           disabled={!slot || loading}
           onClick={() => void requestRecommendations()}
-          className="mt-4 rounded-xl bg-bistro-action-primary px-5 py-3 text-sm font-semibold text-white transition hover:bg-bistro-action-primary-hover disabled:cursor-not-allowed disabled:bg-bistro-border"
+          className="mt-4 min-h-12 w-full rounded-xl bg-bistro-champagne px-5 py-3 text-base font-bold text-bistro-text-primary transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {loading ? 'Buscando opciones…' : 'Ver opciones'}
         </button>

@@ -32,6 +32,7 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
     const button = page.getByRole('button', { name: 'Generar receta' });
     const nav = page.getByRole('navigation', { name: 'Navegación rápida' });
     await expect(nav).toBeVisible();
+    await button.scrollIntoViewIfNeeded();
     const [buttonBox, navBox] = await Promise.all([button.boundingBox(), nav.boundingBox()]);
     expect(buttonBox).not.toBeNull();
     expect(navBox).not.toBeNull();
@@ -135,4 +136,37 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
     await expect(page.getByLabel('Comensales')).toHaveValue('2');
   });
 
+});
+
+test('selects real pantry names without changing stock, and retains manual ingredients',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await injectAuth(page);
+  let writes=0;
+  let generatedBody:unknown;
+  await page.route('**/api/inventory',route=>{
+    if(route.request().method()!=='GET')writes++;
+    return route.fulfill({json:{items:[
+      {ingredient_name:'Pollo',quantity:'500',unit:'g',category:'Aves',expiration_date:'2099-01-01',low_stock_threshold:null},
+      {ingredient_name:'Pollo',quantity:'1',unit:'kg',category:'Aves',expiration_date:'2099-01-02',low_stock_threshold:null},
+      {ingredient_name:'Vencido',quantity:'1',unit:'kg',category:'Otros',expiration_date:'2020-01-01',low_stock_threshold:null},
+      {ingredient_name:'Limón',quantity:null,unit:null,category:'Frutas',expiration_date:null,low_stock_threshold:null},
+    ]}});
+  });
+  await page.route('**/api/recipe-generate',route=>{generatedBody=route.request().postDataJSON() as unknown;return route.fulfill({json:generated})});
+  await page.goto('/recipes/search?source=books');
+  await page.getByLabel(/Quiero cocinar con/).fill('arroz');
+  await page.getByRole('button',{name:'Elegir de mi despensa'}).click();
+  await expect(page.getByRole('button',{name:'Pollo',exact:true})).toContainText('1,5 kg');
+  await expect(page.getByRole('button',{name:'Vencido',exact:true})).toHaveCount(0);
+  await page.getByRole('button',{name:'Pollo',exact:true}).click();
+  await page.getByRole('searchbox',{name:'Buscar en mi despensa'}).fill('limon');
+  await expect(page.getByRole('button',{name:'Limón',exact:true})).toContainText('Revisar cantidad o fecha');
+  await page.getByRole('button',{name:'Limón',exact:true}).click();
+  await expect(page.getByLabel(/Quiero cocinar con/)).toHaveValue('arroz\nPollo\nLimón');
+  await page.getByRole('button',{name:'30 min',exact:true}).click();
+  await page.getByRole('button',{name:'Generar receta',exact:true}).click();
+  await expect(page.getByRole('heading',{name:generated.title})).toBeVisible();
+  expect(generatedBody).toMatchObject({mode:'rag',ingredients:['arroz','Pollo','Limón'],availableTimeMinutes:30});
+  expect(writes).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 });

@@ -31,6 +31,14 @@ test.describe('Authentication', () => {
     await expect(page).toHaveURL(/.*login.*/);
   });
 
+  test('unauthenticated requests to private APIs are rejected', async ({ page }) => {
+    await clearAuth(page);
+    for (const path of ['/api/profile', '/api/inventory', '/api/shopping-list']) {
+      const response = await page.request.get(path);
+      expect(response.status(), path).toBe(401);
+    }
+  });
+
   test('authenticated user can access protected routes', async ({ page }) => {
     await injectAuth(page);
 

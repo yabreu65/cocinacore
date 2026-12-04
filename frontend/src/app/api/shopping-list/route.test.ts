@@ -78,6 +78,13 @@ describe('/api/shopping-list', () => {
     });
   });
 
+  it('returns original receipt amount and validated price, never raw movement notes',async()=>{
+    listShoppingListItemsMock.mockResolvedValueOnce([{...item,status:'purchased',transfer_inventory_item_id:'stock-1',transferred_at:'2026-12-04',purchased_quantity:'30.0000',purchased_unit:'unidad',purchase_notes:'shopping_purchase_v1:{"amount":"6500.00","currency":"ARS"}'}]);
+    const res=await GET(request('/api/shopping-list'));
+    const data=(await res.json()) as {items:unknown[]};
+    expect(data.items[0]).toMatchObject({purchased_quantity:'30.0000',purchased_unit:'unidad',purchase_price:{amount:'6500.00',currency:'ARS'}});
+    expect(data.items[0]).not.toHaveProperty('purchase_notes');
+  });
   it('applies a valid status filter', async () => {
     const response = await GET(request('/api/shopping-list?status=purchased'));
 

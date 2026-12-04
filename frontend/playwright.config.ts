@@ -68,6 +68,8 @@ if (
   throw new Error('E2E_PROVIDER_PORT must be an integer from 1 to 65535.');
 }
 
+process.env.E2E_PROVIDER_PORT = String(providerPort);
+
 console.info('[e2e] validated targets (credentials redacted)', {
   runner: {
     database: targets.databaseTarget,

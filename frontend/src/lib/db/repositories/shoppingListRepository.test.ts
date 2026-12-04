@@ -107,26 +107,34 @@ describe('shoppingListRepository', () => {
   });
 
   it('lists only authenticated tenant and user rows in deterministic newest-first order', async () => {
-    queryMock.mockResolvedValue({ rows: [row] });
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ can_read: true }] })
+      .mockResolvedValue({ rows: [row] });
 
     await expect(
       listShoppingListItems('00000000-0000-4000-8000-000000000001', 'user-1')
     ).resolves.toEqual([row]);
 
-    const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+    const [sql, params] = queryMock.mock.calls[1] as [string, unknown[]];
     expect(sql).toMatch(/where sl\.tenant_id = \$1 and sl\.user_id = \$2/);
     expect(sql).toMatch(/order by sl\.created_at desc, sl\.id desc/);
+    expect(sql).toContain('from public.inventory_movements m');
+    expect(sql).toContain('having count(*) = 1');
+    expect(sql).toContain('m.tenant_id = sl.tenant_id and m.user_id = sl.user_id');
+    expect(sql).not.toContain('stock.quantity');
     expect(params).toEqual(['00000000-0000-4000-8000-000000000001', 'user-1']);
   });
 
   it('uses one scoped client for HTTP list and rejects scope mismatch', async () => {
-    queryMock.mockResolvedValue({ rows: [row] });
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ can_read: true }] })
+      .mockResolvedValue({ rows: [row] });
     const scope = { tenantId: '00000000-0000-4000-8000-000000000001', userId: 'user-1' };
     await expect(
       listShoppingListItems('00000000-0000-4000-8000-000000000001', 'user-1', {}, undefined, scope)
     ).resolves.toEqual([row]);
     expect(scopedTransactionMock).toHaveBeenCalledWith(scope, expect.any(Function));
-    expect(queryMock).toHaveBeenCalledOnce();
+    expect(queryMock).toHaveBeenCalledTimes(2);
     await expect(
       listShoppingListItems('00000000-0000-4000-8000-000000000001', 'user-1', {}, undefined, {
         ...scope,
@@ -136,25 +144,39 @@ describe('shoppingListRepository', () => {
   });
 
   it('applies an optional status filter inside the tenant and user scope', async () => {
-    queryMock.mockResolvedValue({ rows: [row] });
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ can_read: true }] })
+      .mockResolvedValue({ rows: [row] });
 
     await listShoppingListItems('00000000-0000-4000-8000-000000000001', 'user-1', {
       status: 'pending',
     });
 
-    const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+    const [sql, params] = queryMock.mock.calls[1] as [string, unknown[]];
     expect(sql).toMatch(/sl\.tenant_id = \$1 and sl\.user_id = \$2 and sl\.status = \$3/);
     expect(params).toEqual(['00000000-0000-4000-8000-000000000001', 'user-1', 'pending']);
   });
 
   it('bounds list reads when the caller requests a fail-closed sentinel', async () => {
-    queryMock.mockResolvedValue({ rows: [row] });
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ can_read: true }] })
+      .mockResolvedValue({ rows: [row] });
 
     await listShoppingListItems('00000000-0000-4000-8000-000000000001', 'user-1', {}, 501);
 
-    const [sql, params] = queryMock.mock.calls[0] as [string, unknown[]];
+    const [sql, params] = queryMock.mock.calls[1] as [string, unknown[]];
     expect(sql).toMatch(/limit \$3/);
     expect(params).toEqual(['00000000-0000-4000-8000-000000000001', 'user-1', 501]);
+  });
+
+  it('lists legacy rows without accessing movements or inventing receipts when SELECT is denied', async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: [{ can_read: false }] })
+      .mockResolvedValueOnce({ rows: [row] });
+    await expect(listShoppingListItems(row.tenant_id, row.user_id)).resolves.toEqual([row]);
+    expect(queryMock.mock.calls[1][0]).not.toContain('inventory_movements');
+    expect(queryMock.mock.calls[1][0]).not.toContain('stock.quantity');
+    expect(queryMock.mock.calls[1][1]).toEqual([row.tenant_id, row.user_id]);
   });
 
   it('creates only manually-sourced values without a premium recipe input', async () => {
@@ -376,7 +398,7 @@ describe('shoppingListRepository', () => {
         ingredientName: 'Arroz',
         quantity: '1',
         unit: 'kg',
-        category: 'Granos',
+        category: 'Cereales y derivados',
         normalizedName: 'arroz',
       }
     );
@@ -460,7 +482,7 @@ describe('shoppingListRepository', () => {
         ingredientName: 'Arroz',
         quantity: expectedQuantity,
         unit: 'kg',
-        category: 'Granos',
+        category: 'Cereales y derivados',
         normalizedName: 'arroz',
       });
       expect(clientQuery).toHaveBeenNthCalledWith(
@@ -749,6 +771,40 @@ describe('shoppingListRepository', () => {
     ]);
   });
 
+  it('persists the optional price in the same transaction as the purchase, stock reference and source markers', async () => {
+    queryMock
+      .mockResolvedValueOnce({ rows: groupRows })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: groupRows.map((r) => ({ ...r, status: 'purchased' })) });
+    createInventoryItemInTransactionMock.mockResolvedValue(inventoryItem);
+    await confirmShoppingProductPurchase({
+      ...purchaseInput(),
+      purchasePrice: { amount: '6500.00', currency: 'ARS' },
+    });
+    expect(createInventoryItemInTransactionMock.mock.calls[0]?.[1]).toMatchObject({
+      priceReference: {
+        amount: '6500',
+        currency: 'ARS',
+        referenceQuantity: '30',
+        referenceUnit: 'unidad',
+      },
+    });
+    expect(queryMock.mock.calls[1]?.[0]).toContain('notes');
+    expect(queryMock.mock.calls[1]?.[1]).toContain(
+      'shopping_purchase_v1:{"amount":"6500.00","currency":"ARS"}'
+    );
+  });
+  it('rejects a malformed price before creating stock or movements', async () => {
+    queryMock.mockResolvedValueOnce({ rows: groupRows });
+    await expect(
+      confirmShoppingProductPurchase({
+        ...purchaseInput(),
+        purchasePrice: { amount: '-1', currency: 'ARS' },
+      })
+    ).rejects.toMatchObject({ code: 'invalid_price' });
+    expect(createInventoryItemInTransactionMock).not.toHaveBeenCalled();
+    expect(queryMock).toHaveBeenCalledTimes(1);
+  });
   it('transfers the real purchased 1kg of rice while preserving a 700g source row', async () => {
     const rice = { ...groupRows[0], ingredient_name: 'Arroz blanco', quantity: '700 g' };
     queryMock

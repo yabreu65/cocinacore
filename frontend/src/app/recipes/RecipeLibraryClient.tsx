@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { BookOpen, Search, SlidersHorizontal, ChevronRight, Sparkles } from 'lucide-react';
+import {
+  BookOpen,
+  Search,
+  SlidersHorizontal,
+  ChevronRight,
+  Sparkles,
+  LayoutGrid,
+  List,
+} from 'lucide-react';
 import { safeFetch } from '@/lib/api';
 import { CreatePersistentRecipeSchema } from '@/lib/validation';
 import type { RecipeImportPayload } from '@/lib/recipes/recipe-import';
@@ -33,7 +41,7 @@ const blank: Draft = {
   ingredients: [{ name: '', quantity: '', unit: '' }],
 };
 const inputClass =
-  'w-full rounded-xl border border-bistro-border bg-white px-3 py-2 text-bistro-text-primary';
+  'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
 
 export function RecipeEditor({
   initial = blank,
@@ -264,6 +272,10 @@ export default function RecipeLibraryClient() {
   const [archive, setArchive] = useState<'active' | 'archived' | 'all'>('active');
   const [category, setCategory] = useState('all');
   const [tag, setTag] = useState('all');
+  const [view, setView] = useState<'list' | 'grid'>('list');
+  const [sort, setSort] = useState<'recent' | 'title'>('recent');
+  const [limit, setLimit] = useState(6);
+  const [openedRecipes, setOpenedRecipes] = useState<Set<string>>(new Set());
   const [creating, setCreating] = useState(false);
   const [duplicates, setDuplicates] = useState<DuplicateRecipeCandidate[]>([]);
   const [saving, setSaving] = useState(false);
@@ -296,7 +308,9 @@ export default function RecipeLibraryClient() {
         }
         if (response.data.items.length < 100) break;
         if (offset === 10_000) {
-          throw new Error('No se pudo cargar la biblioteca completa: se alcanzó el límite de recetas.');
+          throw new Error(
+            'No se pudo cargar la biblioteca completa: se alcanzó el límite de recetas.'
+          );
         }
       }
       setRecipes(items);
@@ -325,6 +339,8 @@ export default function RecipeLibraryClient() {
     if (selectedArchive.current === next) return;
     selectedArchive.current = next;
     setRecipes([]);
+    setLimit(6);
+    setOpenedRecipes(new Set());
     setArchive(next);
     void load();
   };
@@ -333,7 +349,13 @@ export default function RecipeLibraryClient() {
     [recipes]
   );
   const tags = useMemo(() => [...new Set(recipes.flatMap((r) => r.tags))], [recipes]);
-  const visible = filterRecipes(recipes, search, category, tag);
+  const visible = filterRecipes(recipes, search, category, tag).sort((a, b) =>
+    sort === 'title'
+      ? a.current_version.title.localeCompare(b.current_version.title, 'es', {
+          sensitivity: 'base',
+        })
+      : b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id)
+  );
   const advancedFiltersActive = category !== 'all' || tag !== 'all';
   const create = async (draft: Draft) => {
     if (saveLock.current) return;
@@ -437,7 +459,10 @@ export default function RecipeLibraryClient() {
                   placeholder="Receta o ingrediente…"
                   className="min-h-12 w-full rounded-xl border border-bistro-border bg-bistro-page py-3 pl-11 pr-3 text-base text-bistro-text-primary placeholder:text-bistro-text-secondary"
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value);
+                    setLimit(6);
+                  }}
                 />
               </span>
             </label>
@@ -477,7 +502,10 @@ export default function RecipeLibraryClient() {
                 <select
                   className={inputClass}
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => {
+                    setCategory(e.target.value);
+                    setLimit(6);
+                  }}
                 >
                   <option value="all">Todas</option>
                   {categories.map((v) => (
@@ -487,7 +515,14 @@ export default function RecipeLibraryClient() {
               </label>
               <label className="grid gap-1 text-sm font-semibold">
                 Etiqueta
-                <select className={inputClass} value={tag} onChange={(e) => setTag(e.target.value)}>
+                <select
+                  className={inputClass}
+                  value={tag}
+                  onChange={(e) => {
+                    setTag(e.target.value);
+                    setLimit(6);
+                  }}
+                >
                   <option value="all">Todas</option>
                   {tags.map((v) => (
                     <option key={v}>{v}</option>
@@ -516,7 +551,7 @@ export default function RecipeLibraryClient() {
             className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-bistro-action-primary px-4 py-2 text-sm font-semibold text-bistro-action-primary hover:bg-bistro-surface-warm"
           >
             <Sparkles aria-hidden="true" className="h-4 w-4" />
-            Buscar ideas con IA
+            Buscar ideas con CocinaCore
           </Link>
         </div>
         {error && (
@@ -544,10 +579,55 @@ export default function RecipeLibraryClient() {
             </p>
           </div>
         )}
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            Ordenar
+            <select
+              aria-label="Orden de recetas"
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as typeof sort);
+                setLimit(6);
+              }}
+              className="min-h-11 rounded-xl border border-bistro-border bg-white px-2 text-base"
+            >
+              <option value="recent">Recientes</option>
+              <option value="title">A-Z</option>
+            </select>
+          </label>
+          <div role="group" aria-label="Vista del recetario" className="flex gap-2">
+            {(
+              [
+                { id: 'list', label: 'Lista', Icon: List },
+                { id: 'grid', label: 'Cuadrícula', Icon: LayoutGrid },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-label={label}
+                aria-pressed={view === id}
+                onClick={() => setView(id)}
+                className={
+                  'grid h-11 w-11 place-items-center rounded-xl border border-bistro-border ' +
+                  (view === id
+                    ? 'bg-bistro-inverse text-white'
+                    : 'bg-white text-bistro-action-primary')
+                }
+              >
+                <Icon aria-hidden="true" className="h-5 w-5" />
+              </button>
+            ))}
+          </div>
+        </div>
+        <ul
+          className={
+            'mt-4 grid gap-3 ' + (view === 'grid' ? 'sm:grid-cols-2 xl:grid-cols-3' : 'grid-cols-1')
+          }
+        >
           {!loading &&
             !error &&
-            visible.map((recipe) => (
+            visible.slice(0, limit).map((recipe) => (
               <li
                 key={recipe.id}
                 className="flex min-w-0 flex-col rounded-2xl border border-bistro-border bg-white p-4 shadow-sm transition-colors hover:border-bistro-action-primary/40 sm:p-5"
@@ -603,7 +683,7 @@ export default function RecipeLibraryClient() {
                     {ingredientSummary(recipe.current_version.ingredients)}
                   </p>
                 </div>
-                <div className="mt-4 grid grid-cols-2 items-start gap-2">
+                <div className="mt-3 flex flex-wrap items-center gap-2">
                   <Link
                     href={'/recipes/' + encodeURIComponent(recipe.id)}
                     aria-label={'Ver detalle de ' + recipe.current_version.title}
@@ -612,20 +692,27 @@ export default function RecipeLibraryClient() {
                     Ver receta
                   </Link>
                   {!recipe.archived_at ? (
-                    <div className="[&>div]:mt-0 [&_button]:min-h-11 [&_button]:w-full">
-                      <CookingSessionPanel
-                        recipeId={recipe.id}
-                        versionId={recipe.current_version.id}
-                      />
-                    </div>
+                    <Link
+                      href={
+                        '/app/cooking-intent?source=recipe&recipeId=' +
+                        encodeURIComponent(recipe.id)
+                      }
+                      className="inline-flex min-h-11 items-center rounded-xl border border-bistro-border px-3 text-sm font-semibold text-bistro-action-primary"
+                    >
+                      Cocinar ahora
+                    </Link>
                   ) : (
-                    <span className="grid min-h-11 place-items-center text-xs text-bistro-text-secondary">
-                      Solo lectura
-                    </span>
+                    <span className="text-xs text-bistro-text-secondary">Solo lectura</span>
                   )}
                 </div>
                 {!recipe.archived_at && (
-                  <details className="group mt-3 rounded-xl bg-bistro-page">
+                  <details
+                    className="group mt-3 rounded-xl bg-bistro-page"
+                    onToggle={(e) => {
+                      if (e.currentTarget.open)
+                        setOpenedRecipes((old) => new Set(old).add(recipe.id));
+                    }}
+                  >
                     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-bistro-action-primary [&::-webkit-details-marker]:hidden">
                       Más opciones
                       <ChevronRight
@@ -633,26 +720,41 @@ export default function RecipeLibraryClient() {
                         className="h-4 w-4 transition-transform group-open:rotate-90"
                       />
                     </summary>
-                    <div className="grid gap-3 border-t border-bistro-border p-3">
-                      <Link
-                        href={
-                          '/app/cooking-intent?source=recipe&recipeId=' +
-                          encodeURIComponent(recipe.id)
-                        }
-                        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-bistro-border bg-white px-3 py-2 text-center text-sm font-semibold text-bistro-action-primary"
-                      >
-                        Revisar preparación
-                      </Link>
-                      <RecipePlanSelection
-                        recipeId={recipe.id}
-                        versionId={recipe.current_version.id}
-                      />
-                    </div>
+                    {openedRecipes.has(recipe.id) && (
+                      <div className="grid gap-3 border-t border-bistro-border p-3">
+                        <Link
+                          href={
+                            '/app/cooking-intent?source=recipe&recipeId=' +
+                            encodeURIComponent(recipe.id)
+                          }
+                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-bistro-border bg-white px-3 py-2 text-center text-sm font-semibold text-bistro-action-primary"
+                        >
+                          Revisar preparación
+                        </Link>
+                        <CookingSessionPanel
+                          recipeId={recipe.id}
+                          versionId={recipe.current_version.id}
+                        />
+                        <RecipePlanSelection
+                          recipeId={recipe.id}
+                          versionId={recipe.current_version.id}
+                        />
+                      </div>
+                    )}
                   </details>
                 )}
               </li>
             ))}
         </ul>
+        {!loading && !error && visible.length > limit && (
+          <button
+            type="button"
+            onClick={() => setLimit((n) => n + 6)}
+            className="mt-4 min-h-11 w-full rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm font-semibold text-bistro-action-primary"
+          >
+            Ver más recetas ({Math.min(limit, visible.length)} de {visible.length})
+          </button>
+        )}
       </section>
     </main>
   );

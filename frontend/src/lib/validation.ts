@@ -12,6 +12,7 @@ export const RecipeGenerateSchema = z.object({
   mode: z.enum(['free', 'rag']).optional().default('free'),
   provider: z.enum(['auto', 'gemini']).optional().default('auto'),
   recipeName: z.string().max(200).optional(),
+  availableTimeMinutes: z.number().int().min(5).max(240).nullable().optional(),
   mealType: z.string().max(100).optional(),
   day: z.string().max(100).optional(),
   peopleCount: z.number().int().min(1).max(100).optional().default(4),

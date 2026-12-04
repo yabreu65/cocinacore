@@ -1,10 +1,10 @@
 /** Household navigation is intentionally separate from admin/owner and public routes. */
 export const householdNavigation = [
   { label: 'Inicio', href: '/app', icon: 'home' },
-  { label: 'Mis recetas', href: '/recipes', icon: 'book' },
+  { label: 'Mi recetario', href: '/recipes', icon: 'book' },
   { label: 'Biblioteca', href: '/library', icon: 'library' },
   { label: 'Asistente de recetas', href: '/recipes/search', icon: 'sparkles' },
-  { label: 'Inventario', href: '/recipes/inventory', icon: 'package' },
+  { label: 'Mi despensa', href: '/recipes/inventory', icon: 'package' },
   { label: 'Planificador', href: '/meal-planner', icon: 'calendar' },
   { label: 'Compras', href: '/shopping-list', icon: 'cart' },
   { label: 'Perfil', href: '/profile', icon: 'user' },

@@ -11,6 +11,7 @@ type ShoppingItem = {
   updated_at: string;
   purchased_quantity?: string | null;
   purchased_unit?: string | null;
+  purchase_price?: {amount:string;currency:string};
   transfer_inventory_item_id?: string | null;
   transferred_at?: string | null;
 };
@@ -61,6 +62,7 @@ async function setupShoppingApi(
       const purchase = body as {
         groupKey: string;
         actualQuantity: string;
+        purchasePrice?: {amount:string;currency:string};
         rows: Array<{ id: string; ingredientName: string; quantity: string | null }>;
       };
       if (purchase.groupKey === failGroup) {
@@ -92,17 +94,18 @@ async function setupShoppingApi(
       const updated = current.map((item) => ({
         ...item,
         status: 'purchased' as const,
-        transfer_inventory_item_id: 'inventory-eggs-1',
+        transfer_inventory_item_id: 'inventory-'+purchase.groupKey,
         transferred_at: '2026-11-21T12:00:00Z',
         purchased_quantity: quantity,
         purchased_unit: unit,
+        ...(purchase.purchasePrice?{purchase_price:purchase.purchasePrice}:{}),
       }));
       const changed = new Map(updated.map((r) => [r.id, r]));
       items = items.map((r) => changed.get(r.id) ?? r);
       await route.fulfill({
         json: {
           items: updated,
-          inventoryItem: { id: 'inventory-eggs-1', quantity, unit },
+          inventoryItem: { id: 'inventory-'+purchase.groupKey, quantity, unit },
         },
       });
       return;
@@ -400,13 +403,14 @@ test.describe('Shopping List UI', () => {
       price_reference_quantity: '1', price_reference_unit: 'unidad',
     }] } }));
     await page.getByRole('button', { name: 'Abrir modo supermercado' }).click();
-    await expect(page.getByRole('heading', { name: 'Proteínas' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Granos' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Huevos ·/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^Cereales y derivados ·/ })).toBeVisible();
     await expect(page.getByText('ARS 60.00', { exact: true })).toBeVisible();
     await expect(page.getByText('1 de 3 productos con precio', { exact: false })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Compré Ingrediente por revisar' })).toBeDisabled();
-    await page.getByRole('checkbox', { name: 'Compré Huevos' }).check();
-    await page.getByRole('checkbox', { name: 'Compré Arroz blanco' }).check();
+    await page.getByRole('checkbox', { name: 'Compré Huevos' }).click();
+    await page.getByRole('checkbox', { name: 'Compré Arroz blanco' }).click();
+    await page.getByRole('button', { name: 'Marcados · 2', exact: true }).click();
     await expect(page.getByLabel('Cantidad real de Huevos')).toHaveValue('30');
     await expect(page.getByLabel('Cantidad real de Arroz blanco')).toHaveValue('1');
     await expect(page.getByLabel('Unidad real de Arroz blanco')).toHaveValue('kg');
@@ -414,6 +418,12 @@ test.describe('Shopping List UI', () => {
     await page.getByLabel('Cantidad real de Huevos').fill('25');
     await expect(submit).toBeDisabled();
     await page.getByLabel('Cantidad real de Huevos').fill('30');
+    await page.getByLabel('Precio total de Huevos',{exact:true}).fill('6500');
+    await expect(submit).toBeDisabled();
+    await page.getByLabel('Moneda de Huevos',{exact:true}).selectOption('ARS');
+    await page.getByLabel('Precio total de Arroz blanco',{exact:true}).fill('2,50');
+    await page.getByLabel('Moneda de Arroz blanco',{exact:true}).selectOption('USD');
+
     expect(api.requests.filter((r) => r.method === 'POST')).toHaveLength(0);
     page.once('dialog', (dialog) => dialog.dismiss());
     await submit.click();
@@ -421,10 +431,15 @@ test.describe('Shopping List UI', () => {
     page.once('dialog', (dialog) => dialog.accept());
     await submit.click();
     await expect(page.getByText('2 productos registrados en el inventario.')).toBeVisible();
+    const spend=page.getByRole('heading',{name:'Gasto registrado en la lista'}).locator('..');
+    await expect(spend).toContainText('ARS 6500.00');
+    await expect(spend).toContainText('USD 2.50');
+    await expect(spend).toContainText('2 de 2 compras físicas');
+
     await expect(page.getByRole('checkbox', { name: 'Compré Huevos' })).toHaveCount(0);
     expect(api.requests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/purchase-group')).map((r) => r.body)).toEqual([
-      expect.objectContaining({ groupKey: 'pending:huevos', actualQuantity: '30 unidad' }),
-      expect.objectContaining({ groupKey: 'pending:arroz blanco', actualQuantity: '1 kg' }),
+      expect.objectContaining({ groupKey: 'pending:huevos', actualQuantity: '30 unidad',purchasePrice:{amount:'6500.00',currency:'ARS'} }),
+      expect.objectContaining({ groupKey: 'pending:arroz blanco', actualQuantity: '1 kg',purchasePrice:{amount:'2.50',currency:'USD'} }),
     ]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
@@ -438,7 +453,7 @@ test.describe('Shopping List UI', () => {
     await page.route('**/api/inventory', (route) => route.fulfill({ json: { items: [] } }));
     api.failPurchaseGroup('pending:arroz blanco');
     await page.getByRole('button', { name: 'Abrir modo supermercado' }).click();
-    for (const name of ['Huevos', 'Arroz blanco', 'Leche']) await page.getByRole('checkbox', { name: 'Compré ' + name }).check();
+    for (const name of ['Huevos', 'Arroz blanco', 'Leche']) await page.getByRole('checkbox', { name: 'Compré ' + name }).click();
     const submit = page.getByRole('button', { name: 'Confirmar compras seleccionadas e inventario' });
     page.once('dialog', (dialog) => dialog.accept());
     await submit.click();

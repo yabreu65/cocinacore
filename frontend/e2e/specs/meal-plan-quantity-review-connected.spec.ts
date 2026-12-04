@@ -86,7 +86,7 @@ test.describe('Connected weekly quantity review', () => {
       const proposal = await proposalResponse;
       expect(proposal.status()).toBe(200);
       expect(postCount).toBe(1);
-      await expect(page.getByRole('heading', { name: 'Estimación de IA — revisar' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Estimación de CocinaCore — revisar' })).toBeVisible();
       expect((await readPlan()).rows).toEqual(beforePlan.rows);
       expect((await readInventory()).rows).toEqual(beforeInventory.rows);
       expect((await readShopping()).rows).toEqual(beforeShopping.rows);

@@ -84,6 +84,8 @@ describe('authenticated library page data access', () => {
     expect(markup).not.toContain('private/book.pdf');
     expect(markup).not.toContain('Libros vinculados');
     expect(markup).not.toContain('foreign');
+    expect(markup).not.toContain('authenticated-user');
+    expect(markup).not.toContain('uploaded_by');
   });
   it('shows the actual quota and allows members to manage only their own books', async () => {
     mocks.getCurrentUser.mockResolvedValue({
@@ -139,7 +141,7 @@ describe('authenticated library page data access', () => {
   it('links to private uploads and explains their scope', async () => {
     const markup = renderToStaticMarkup(await LibraryPage());
     expect(markup).toContain('href="/library/upload"');
-    expect(markup).toContain('Subir libro PDF');
+    expect(markup).toContain('Agregar libro PDF');
     expect(markup).toContain('fuentes privadas de tu hogar');
     expect(markup).toContain('0 de 5 libros');
   });

@@ -2,11 +2,20 @@
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, SlidersHorizontal, Sparkles } from 'lucide-react';
+import {
+  ChevronRight,
+  SlidersHorizontal,
+  Sparkles,
+  Plus,
+  Minus,
+  CookingPot,
+  Package,
+} from 'lucide-react';
 import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { StructuredRecipeIngredient } from '@/components/recipe-view/types';
 import { safeFetch } from '@/lib/api';
+import { PantryIngredientPicker } from './PantryIngredientPicker';
 import { RecipeGenerateSchema } from '@/lib/validation';
 import { buildRecipeImportPayload } from '@/lib/recipes/recipe-import';
 import { getVisibleRecipeSources } from '@/lib/recipes/source-citations';
@@ -50,7 +59,14 @@ function RecipeSearchContent() {
   const [ingredients, setIngredients] = useState(todayFields?.ingredients.join('\n') ?? '');
   const [recipeName, setRecipeName] = useState(todayFields?.recipeName ?? '');
   const [restrictions, setRestrictions] = useState('');
-  const [mode, setMode] = useState<'free' | 'rag'>(() => searchParams.get('source') === 'books' ? 'rag' : 'free');
+  const [intent, setIntent] = useState<'named' | 'ingredients' | 'surprise'>(
+    todayFields?.recipeName ? 'named' : 'ingredients'
+  );
+  const [mode, setMode] = useState<'free' | 'rag'>(() =>
+    searchParams.get('source') === 'books' ? 'rag' : 'free'
+  );
+  const [time, setTime] = useState('profile');
+  const [customTime, setCustomTime] = useState('30');
   const [peopleCount, setPeopleCount] = useState(String(todayFields?.targetServings ?? 4));
   const servingsEdited = useRef(false);
   const handoffServings = todayFields?.targetServings;
@@ -72,33 +88,46 @@ function RecipeSearchContent() {
     void safeFetch<Pick<CulinaryProfileApiData, 'profile'>>('/api/profile', {
       credentials: 'same-origin',
       signal: controller.signal,
-    }).then((response) => {
-      if (!response.ok || controller.signal.aborted || servingsEdited.current) return;
-      const members = response.data.profile?.householdMembers;
-      const total = response.data.profile?.householdCount ?? (Array.isArray(members) ? members.length : 0);
-      if (Number.isInteger(total) && total > 0 && total <= 12) {
-        setPeopleCount(String(total));
-      }
-    }).catch(() => {
-      // Profile lookup is a convenience, not a prerequisite for cooking.
-    });
+    })
+      .then((response) => {
+        if (!response.ok || controller.signal.aborted || servingsEdited.current) return;
+        const members = response.data.profile?.householdMembers;
+        const total =
+          response.data.profile?.householdCount ?? (Array.isArray(members) ? members.length : 0);
+        if (Number.isInteger(total) && total > 0 && total <= 12) {
+          setPeopleCount(String(total));
+        }
+      })
+      .catch(() => {
+        // Profile lookup is a convenience, not a prerequisite for cooking.
+      });
     return () => controller.abort();
   }, [handoffServings]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (generationLock.current || importLock.current || reviewing) return;
+    if (intent === 'named' && !recipeName.trim()) {
+      setError('Escribí qué plato querés preparar.');
+      return;
+    }
     const payload = buildRecipeGenerationRequestPayload({
       mode,
-      ingredients,
-      recipeName,
+      ingredients: intent === 'surprise' ? '' : ingredients,
+      recipeName: intent === 'surprise' ? '' : recipeName,
       restrictions,
       todayFields,
       peopleCount: Number(peopleCount),
+      ...(time === 'profile'
+        ? {}
+        : {
+            availableTimeMinutes:
+              time === 'none' ? null : Number(time === 'custom' ? customTime : time),
+          }),
     });
     if (!RecipeGenerateSchema.safeParse(payload).success) {
       setError(
-        'Revisá los comensales (1 a 100), el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres.'
+        'Revisá los comensales (1 a 100), el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres; tiempo personalizado entre 5 y 240 minutos.'
       );
       return;
     }
@@ -196,7 +225,7 @@ function RecipeSearchContent() {
             </p>
             <Link
               href="/recipes/history"
-              className="inline-flex min-h-10 shrink-0 items-center rounded-xl border border-white/40 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10"
+              className="inline-flex min-h-11 shrink-0 items-center rounded-xl border border-white/40 px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/10"
             >
               Historial
             </Link>
@@ -210,10 +239,9 @@ function RecipeSearchContent() {
         </header>
 
         <section
-          aria-label="Crear una receta con IA"
+          aria-label="Crear una receta con CocinaCore"
           className="mt-4 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6"
         >
-
           {todayFields?.recipeName ? (
             <p className="mb-3 rounded-lg bg-bistro-surface-warm px-3 py-2 text-sm font-semibold text-bistro-action-primary">
               Receta que elegiste: {todayFields.recipeName}
@@ -221,42 +249,156 @@ function RecipeSearchContent() {
           ) : null}
 
           <form onSubmit={onSubmit} className="grid gap-3">
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-base font-semibold">¿Qué querés cocinar?</legend>
+              {(
+                [
+                  { id: 'named', label: 'Tengo un plato en mente', Icon: CookingPot },
+                  { id: 'ingredients', label: 'Con los ingredientes que tengo', Icon: Package },
+                  { id: 'surprise', label: 'Sorprendeme', Icon: Sparkles },
+                ] as const
+              ).map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={loading || importing || reviewing}
+                  aria-pressed={intent === id}
+                  onClick={() => setIntent(id)}
+                  className={
+                    'flex min-h-11 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm font-semibold ' +
+                    (intent === id
+                      ? 'border-bistro-action-primary bg-bistro-surface-warm text-bistro-action-primary'
+                      : 'border-bistro-border bg-white')
+                  }
+                >
+                  <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+                  {label}
+                </button>
+              ))}
+            </fieldset>
             <div className="flex items-center justify-between gap-3">
-              <label htmlFor="recipe-people-count" className="text-sm font-semibold text-bistro-text-primary">
+              <label
+                htmlFor="recipe-people-count"
+                className="text-sm font-semibold text-bistro-text-primary"
+              >
                 Comensales
               </label>
-              <input
-                id="recipe-people-count"
-                name="peopleCount"
-                type="number"
-                min={1}
-                max={100}
-                step={1}
-                required
-                value={peopleCount}
-                disabled={loading || importing || reviewing}
-                onChange={(event) => {
-                  servingsEdited.current = true;
-                  setPeopleCount(event.target.value);
-                }}
-                className="h-11 w-24 rounded-lg border border-bistro-border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
-              />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  aria-label="Quitar comensal"
+                  disabled={loading || importing || reviewing || Number(peopleCount) <= 1}
+                  onClick={() => {
+                    servingsEdited.current = true;
+                    setPeopleCount(String(Math.max(1, (Number(peopleCount) || 1) - 1)));
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border border-bistro-border disabled:opacity-50"
+                >
+                  <Minus aria-hidden="true" className="h-4 w-4" />
+                </button>
+                <input
+                  id="recipe-people-count"
+                  name="peopleCount"
+                  type="number"
+                  min={1}
+                  max={100}
+                  step={1}
+                  required
+                  value={peopleCount}
+                  disabled={loading || importing || reviewing}
+                  onChange={(event) => {
+                    servingsEdited.current = true;
+                    setPeopleCount(event.target.value);
+                  }}
+                  className="h-11 w-16 text-center rounded-lg border border-bistro-border bg-white px-3 text-base focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+                />
+                <button
+                  type="button"
+                  aria-label="Añadir comensal"
+                  disabled={loading || importing || reviewing || Number(peopleCount) >= 100}
+                  onClick={() => {
+                    servingsEdited.current = true;
+                    setPeopleCount(String(Math.min(100, (Number(peopleCount) || 0) + 1)));
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border border-bistro-border disabled:opacity-50"
+                >
+                  <Plus aria-hidden="true" className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <label className="grid gap-2 text-sm font-semibold text-bistro-text-primary">
-              Quiero cocinar con (opcional; uno por línea)
-              <textarea
+            {intent === 'named' && (
+              <label className="grid gap-1.5 text-sm font-semibold text-bistro-text-primary">
+                Nombre de receta (opcional)
+                <input
+                  name="recipeName"
+                  maxLength={200}
+                  value={recipeName}
+                  placeholder="Ej.: Pasta cremosa con verduras"
+                  onChange={(e) => setRecipeName(e.target.value)}
+                  className="min-h-12 w-full rounded-xl border border-bistro-border bg-white px-3 py-2 text-base font-normal text-bistro-text-primary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+                />
+              </label>
+            )}
+            {intent === 'ingredients' && (
+              <details
+                className="group rounded-xl border border-bistro-border bg-bistro-page"
+                open={Boolean(todayFields?.recipeName)}
+              >
+                <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-bistro-action-primary [&::-webkit-details-marker]:hidden">
+                  <span className="inline-flex items-center gap-2">
+                    <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
+                    Ponerle nombre a mi receta
+                    {recipeName.trim() ? (
+                      <span className="rounded-full bg-bistro-champagne px-2 py-0.5 text-xs text-bistro-text-primary">
+                        Definido
+                      </span>
+                    ) : null}
+                  </span>
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="h-4 w-4 transition-transform group-open:rotate-90"
+                  />
+                </summary>
+                <div className="border-t border-bistro-border px-3 py-3">
+                  <label className="grid gap-1.5 text-sm font-semibold text-bistro-text-primary">
+                    Nombre de receta (opcional)
+                    <input
+                      name="recipeName"
+                      maxLength={200}
+                      value={recipeName}
+                      placeholder="Ej.: Pasta cremosa con verduras"
+                      onChange={(e) => setRecipeName(e.target.value)}
+                      className="min-h-12 w-full rounded-xl border border-bistro-border bg-white px-3 py-2 text-base font-normal text-bistro-text-primary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+                    />
+                  </label>
+                </div>
+              </details>
+            )}
+            {intent !== 'surprise' && (
+              <label className="grid gap-2 text-sm font-semibold text-bistro-text-primary">
+                Quiero cocinar con (opcional; uno por línea)
+                <textarea
+                  value={ingredients}
+                  onChange={(e) => setIngredients(e.target.value)}
+                  rows={2}
+                  placeholder={'pollo\narroz\nzanahoria'}
+                  className="min-h-24 w-full resize-y rounded-xl border border-bistro-border bg-bistro-page px-3 py-3 text-base font-normal leading-relaxed text-bistro-text-primary placeholder:text-bistro-text-secondary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+                />
+                {todayFields ? (
+                  <span className="text-xs font-normal text-bistro-text-secondary">
+                    Ingredientes sugeridos para tu comida; todavía no se ha confirmado tu
+                    inventario.
+                  </span>
+                ) : null}
+              </label>
+            )}
+            {intent !== 'surprise' && (
+              <PantryIngredientPicker
                 value={ingredients}
-                onChange={(e) => setIngredients(e.target.value)}
-                rows={3}
-                placeholder={'pollo\narroz\nzanahoria'}
-                className="min-h-24 w-full resize-y rounded-xl border border-bistro-border bg-bistro-page px-3 py-3 text-base font-normal leading-relaxed text-bistro-text-primary placeholder:text-bistro-text-secondary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
+                onChange={setIngredients}
+                disabled={loading || importing || reviewing}
               />
-              {todayFields ? (
-                <span className="text-xs font-normal text-bistro-text-secondary">
-                  Ingredientes sugeridos para tu comida; todavía no se ha confirmado tu inventario.
-                </span>
-              ) : null}
-            </label>
+            )}
 
             <div className="grid gap-3 border-t border-bistro-border pt-3 sm:grid-cols-2">
               <div>
@@ -287,18 +429,69 @@ function RecipeSearchContent() {
                     onChange={(e) => setMode(e.target.value as 'free' | 'rag')}
                     className="min-h-12 w-full rounded-xl border border-bistro-border bg-bistro-page px-3 py-2 text-base font-normal text-bistro-text-primary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
                   >
-                    <option value="free">Ideas de la IA</option>
+                    <option value="free">Ideas de CocinaCore</option>
                     <option value="rag">Libros de cocina (PDF)</option>
                   </select>
                 </label>
                 <p className="mt-1.5 text-xs leading-relaxed text-bistro-text-secondary">
                   {mode === 'rag'
                     ? 'Buscaremos información en los libros disponibles de la biblioteca.'
-                    : 'La IA propondrá una receta según tu solicitud.'}
+                    : 'CocinaCore propondrá una receta según tu solicitud.'}
                 </p>
               </div>
             </div>
 
+            <fieldset className="grid gap-2 rounded-xl border border-bistro-border p-3">
+              <legend className="px-1 text-sm font-semibold">¿Cuánto tiempo tenés?</legend>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  ['profile', 'Según mi perfil'],
+                  ['15', '15 min'],
+                  ['30', '30 min'],
+                  ['45', '45 min'],
+                  ['60', '60 min'],
+                  ['120', '120 min'],
+                  ['custom', 'Otro tiempo'],
+                  ['none', 'Sin límite'],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    disabled={loading || importing || reviewing}
+                    aria-pressed={time === value}
+                    onClick={() => setTime(value)}
+                    className={
+                      'min-h-11 rounded-lg border px-2 text-sm font-semibold ' +
+                      (time === value
+                        ? 'border-bistro-action-primary bg-bistro-surface-warm text-bistro-action-primary'
+                        : 'border-bistro-border bg-white')
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {time === 'custom' && (
+                <label className="grid gap-1 text-sm">
+                  Minutos (5 a 240)
+                  <input
+                    type="number"
+                    min={5}
+                    max={240}
+                    step={1}
+                    required
+                    value={customTime}
+                    onChange={(e) => setCustomTime(e.target.value)}
+                    disabled={loading || importing || reviewing}
+                    className="min-h-11 rounded-lg border border-bistro-border px-3 text-base"
+                  />
+                </label>
+              )}
+              <p className="text-xs text-bistro-text-secondary">
+                Preferencia solo para esta receta. No cambia tu perfil ni garantiza la duración
+                real.
+              </p>
+            </fieldset>
             <button
               type="submit"
               disabled={loading || importing || reviewing}
@@ -307,39 +500,7 @@ function RecipeSearchContent() {
               <Sparkles aria-hidden="true" className="h-5 w-5" />
               {loading ? 'Generando...' : 'Generar receta'}
             </button>
-            <details
-              className="group rounded-xl border border-bistro-border bg-bistro-page"
-              open={Boolean(todayFields?.recipeName)}
-            >
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold text-bistro-action-primary [&::-webkit-details-marker]:hidden">
-                <span className="inline-flex items-center gap-2">
-                  <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
-                  Ponerle nombre a mi receta
-                  {recipeName.trim() ? (
-                    <span className="rounded-full bg-bistro-champagne px-2 py-0.5 text-xs text-bistro-text-primary">
-                      Definido
-                    </span>
-                  ) : null}
-                </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="h-4 w-4 transition-transform group-open:rotate-90"
-                />
-              </summary>
-              <div className="border-t border-bistro-border px-3 py-3">
-                <label className="grid gap-1.5 text-sm font-semibold text-bistro-text-primary">
-                  Nombre de receta (opcional)
-                  <input
-                    name="recipeName"
-                    maxLength={200}
-                    value={recipeName}
-                    placeholder="Ej.: Pasta cremosa con verduras"
-                    onChange={(e) => setRecipeName(e.target.value)}
-                    className="min-h-12 w-full rounded-xl border border-bistro-border bg-white px-3 py-2 text-base font-normal text-bistro-text-primary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
-                  />
-                </label>
-              </div>
-            </details>
+
             <p className="-mt-2 text-xs leading-relaxed text-bistro-text-secondary">
               Antes de guardar, vas a poder revisar y corregir la receta que se genere.
             </p>
@@ -365,9 +526,9 @@ function RecipeSearchContent() {
               {result.title}
             </h2>
             <p className="mt-2 text-xs text-bistro-text-secondary">
-              Propuesta generada por IA: revisa que todos los ingredientes de la preparación estén
-              en la lista, sus cantidades y las etiquetas antes de guardar o cocinar. No certifica
-              ausencia de alérgenos ni de contaminación cruzada.
+              Propuesta generada por CocinaCore: revisa que todos los ingredientes de la preparación
+              estén en la lista, sus cantidades y las etiquetas antes de guardar o cocinar. No
+              certifica ausencia de alérgenos ni de contaminación cruzada.
             </p>
             <pre className="mt-4 max-w-full whitespace-pre-wrap break-words rounded-xl bg-bistro-page p-4 font-sans text-sm leading-relaxed [overflow-wrap:anywhere]">
               {result.recipe}

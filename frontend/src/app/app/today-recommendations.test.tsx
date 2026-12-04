@@ -562,7 +562,7 @@ describe('TodayRecommendations', () => {
       />
     );
 
-    expect(markup).toContain('Cantidad estimada por IA; no se puede verificar suficiencia.');
+    expect(markup).toContain('Cantidad estimada por CocinaCore; no se puede verificar suficiencia.');
     expect(markup).not.toContain('Cantidad actual de arroz');
     expect(markup).not.toContain('Confirmo que la cantidad de arroz está vigente');
     expect(markup).toContain(
@@ -691,7 +691,7 @@ describe('TodayRecommendations', () => {
       />
     );
 
-    expect(markup).toContain('Cantidades estimadas por IA; no verificadas.');
+    expect(markup).toContain('Cantidades estimadas por CocinaCore; no verificadas.');
   });
 
   it('requires explicit base and target servings before handing a recipe off', () => {
@@ -1134,5 +1134,12 @@ describe('TodayRecommendations', () => {
     );
     expect(empty).toContain('No encontramos opciones para este momento.');
     expect(empty).toContain('role="status"');
+  });
+});
+
+describe('suggested meal moment', () => {
+  it('suggests a slot from the local hour without generating a recipe', async () => {
+    const { suggestedTodaySlot } = await import('./today-recommendations');
+    expect([5,10,11,14,15,18,19,23,0].map(suggestedTodaySlot)).toEqual(['breakfast','breakfast','lunch','lunch','snack','snack','dinner','dinner','dinner']);
   });
 });

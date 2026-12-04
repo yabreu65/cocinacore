@@ -30,6 +30,7 @@ export type RecipeCacheKeyInput = {
   requestedDay: string;
   ingredients: string[];
   peopleCount: number;
+  availableTimeMinutes?: number | null;
   goals?: string[];
   inventoryContextHash?: string;
   profileContextHash?: string;
@@ -192,6 +193,7 @@ export function buildRecipeCacheKey(input: RecipeCacheKeyInput): string {
     // The request order is meaningful: the first ingredient can define the main dish.
     ingredients: [...input.ingredients],
     peopleCount: input.peopleCount,
+    ...(input.availableTimeMinutes !== undefined ? {availableTimeMinutes:input.availableTimeMinutes} : {}),
     goalsHash: hashRecipeContext([...(input.goals ?? [])].sort()),
     inventoryContextHash: input.inventoryContextHash ?? null,
     profileContextHash: input.profileContextHash ?? null,

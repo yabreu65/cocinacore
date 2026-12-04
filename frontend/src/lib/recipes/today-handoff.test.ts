@@ -163,3 +163,11 @@ describe('Today recipe handoff', () => {
     expect(parseTodayHandoff(query)?.ingredients).toEqual([]);
   });
 });
+
+it('forwards a per-recipe time preference without changing saved profile fields',()=>{
+  const base={mode:'free' as const,ingredients:'pollo',recipeName:'',restrictions:'',todayFields:null};
+  expect(buildRecipeGenerationRequestPayload({...base,availableTimeMinutes:30})).toMatchObject({availableTimeMinutes:30});
+  expect(buildRecipeGenerationRequestPayload({...base,availableTimeMinutes:null})).toMatchObject({availableTimeMinutes:null});
+  expect(buildRecipeGenerationRequestPayload(base)).not.toHaveProperty('availableTimeMinutes');
+  for(const availableTimeMinutes of [0,241,5.5,'30'])expect(RecipeGenerateSchema.safeParse({availableTimeMinutes}).success).toBe(false);
+});

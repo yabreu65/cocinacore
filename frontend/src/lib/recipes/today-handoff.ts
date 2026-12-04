@@ -24,6 +24,7 @@ export interface RecipeGenerationRequestInput {
   restrictions: string;
   todayFields: TodayRecipeRequestFields | null;
   peopleCount?: number;
+  availableTimeMinutes?: number | null;
 }
 
 export function buildRecipeGenerationRequestPayload(
@@ -37,6 +38,7 @@ export function buildRecipeGenerationRequestPayload(
     ...(input.recipeName.trim() ? { recipeName: input.recipeName.trim() } : {}),
     ...(input.todayFields ? { mealType: input.todayFields.mealType } : {}),
     peopleCount: input.peopleCount ?? input.todayFields?.targetServings ?? 4,
+    ...(input.availableTimeMinutes !== undefined ? {availableTimeMinutes:input.availableTimeMinutes} : {}),
     culinaryProfile: {
       level: 'Intermedio',
       identity: [],

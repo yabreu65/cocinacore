@@ -345,6 +345,7 @@ test.describe('M5 U3 cooking sessions', () => {
     await page.goto('/recipes');
     const card = page.locator('li').filter({ hasText: title }).first();
     await expect(card).toBeVisible();
+    await card.getByText('Más opciones', { exact: true }).click();
     await card.getByRole('button', { name: 'Preparar esta receta' }).click();
     await expect(card.getByLabel('Comida asociada del menú')).toBeVisible();
     await card.getByRole('button', { name: 'Iniciar preparación' }).click();
@@ -360,6 +361,7 @@ test.describe('M5 U3 cooking sessions', () => {
     await expect(card.getByRole('status')).toContainText('Pausada');
     await page.reload();
     const reloadedCard = page.locator('li').filter({ hasText: title }).first();
+    await reloadedCard.getByText('Más opciones', { exact: true }).click();
     await reloadedCard.getByRole('button', { name: 'Preparar esta receta' }).click();
     await expect(reloadedCard.getByRole('status')).toContainText('Paso 1 de 1 · Pausada');
     const oldProfile = await pool.query<{ allergies: string[] }>(

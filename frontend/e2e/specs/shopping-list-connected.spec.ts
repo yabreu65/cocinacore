@@ -44,6 +44,7 @@ test.describe('Connected shopping list API', () => {
         groupKey: `pending:${name.toLowerCase()}`,
         rows: originalRows,
         actualQuantity: '30 unidad',
+        purchasePrice: {amount:'6500.00',currency:'ARS'},
       };
       const tooSmall = await page.request.post('/api/shopping-list/purchase-group', {
         data: { ...payload, actualQuantity: '25 unidad' },
@@ -66,6 +67,7 @@ test.describe('Connected shopping list API', () => {
           quantity: string;
           purchased_quantity: string;
           purchased_unit: string;
+          purchase_price: {amount:string;currency:string};
           transfer_inventory_item_id: string;
         }>;
         inventoryItem: { id: string; quantity: string; unit: string };
@@ -78,6 +80,7 @@ test.describe('Connected shopping list API', () => {
         expect(source.status).toBe('purchased');
         expect(source.transfer_inventory_item_id).toBe(inventoryId);
         expect(source.purchased_quantity).toBe('30');
+        expect(source.purchase_price).toEqual({amount:'6500.00',currency:'ARS'});
       }
       const records = await database.query<{
         quantity: string;
@@ -105,6 +108,15 @@ test.describe('Connected shopping list API', () => {
       });
       expect(replay.status()).toBe(409);
 
+      // Disposable E2E database only: change current quantity and reference to
+      // simulate a later stock correction. The receipt must remain immutable.
+      const stock=await database.query<{estimated_unit_price:string;price_currency:string;price_reference_quantity:string;price_reference_unit:string}>(
+        'select estimated_unit_price,price_currency,price_reference_quantity,price_reference_unit from public.recipe_inventory_items where id=$1 and tenant_id=$2 and user_id=$3',
+        [inventoryId,tenantId,user.id]);
+      expect(stock.rows[0]).toMatchObject({price_currency:'ARS',price_reference_unit:'unidad'});
+      expect(Number(stock.rows[0].estimated_unit_price)).toBe(6500);
+      expect(Number(stock.rows[0].price_reference_quantity)).toBe(30);
+      await database.query('update public.recipe_inventory_items set quantity=$1,estimated_unit_price=$2 where id=$3 and tenant_id=$4 and user_id=$5',['24','7000',inventoryId,tenantId,user.id]);
       const listed = await page.request.get('/api/shopping-list?status=purchased');
       expect(listed.ok()).toBe(true);
       const all = (await listed.json()) as {
@@ -121,6 +133,7 @@ test.describe('Connected shopping list API', () => {
               id,
               purchased_quantity: '30',
               purchased_unit: 'unidad',
+              purchase_price: {amount:'6500.00',currency:'ARS'},
             })
           )
         )

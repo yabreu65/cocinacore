@@ -16,6 +16,7 @@ import {
   Milk,
   CookingPot,
   Leaf,
+  ChevronRight,
 } from 'lucide-react';
 import {
   EMPTY_INVENTORY_FILTERS,
@@ -29,8 +30,10 @@ import { InventorySummary } from './InventorySummary';
 import {
   detectInventoryCategory,
   normalizeInventoryName,
+  HOUSEHOLD_CATEGORIES,
 } from '@/lib/inventory/normalize-inventory';
 import { safeFetch } from '@/lib/api';
+import { pantryCategory, pantryGroups, pantryStockSummary, friendlyInventoryQuantity } from '@/lib/inventory/pantry-groups';
 import {
   INVENTORY_CURRENCIES,
   calculateInventoryCost,
@@ -223,6 +226,8 @@ function priceDescription(item: InventoryItem): string {
 export default function RecipeInventoryPage() {
   const [rows, setRows] = useState<InventoryItem[]>([]);
   const [filters, setFilters] = useState<InventoryFilters>(EMPTY_INVENTORY_FILTERS);
+  const [openedCategories, setOpenedCategories] = useState<Record<string,boolean>>({});
+  const [openedIngredients, setOpenedIngredients] = useState<Record<string,boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [optionalOpen, setOptionalOpen] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
@@ -707,21 +712,26 @@ export default function RecipeInventoryPage() {
 
   const today = new Date();
   const summary = summarizeInventory(rows, settings?.currency ?? null, today);
-  const filteredRows = filterInventory(rows, filters, today);
-  const activeEditorItem = inventoryEditor
-    ? rows.find((row) => row.id === inventoryEditor.id)
-    : undefined;
+  const scopedRows = rows.filter(row=>!filters.category || pantryCategory(row)===filters.category);
+  const filteredRows = filterInventory(scopedRows, {...filters,category:''}, today);
+  const activeEditorItem = rows.find((row) => row.id === (inventoryEditor?.id ?? editingId));
   const visibleRows =
     activeEditorItem && !filteredRows.some((row) => row.id === activeEditorItem.id)
       ? [...filteredRows, activeEditorItem]
       : filteredRows;
-  const categories = [
-    ...new Set([...INVENTORY_CATEGORIES, ...rows.map((row) => row.category || 'Sin categoría')]),
-  ];
+  const allGroups = pantryGroups(rows);
+  const grouped = pantryGroups(visibleRows);
+  const allLotsByGroup = new Map(allGroups.flatMap(category=>category.ingredients.map(group=>[group.key,group.lots] as const)));
+  const categories = allGroups.map(g=>g.category);
+  const allIngredientCount = allGroups.reduce((n,g)=>n+g.ingredients.length,0);
   const hasFilters = Boolean(
     filters.search || filters.category || filters.stock !== 'all' || filters.expiry !== 'all'
   );
   const dataReady = !loading && !loadError;
+  const activeLotId = inventoryEditor?.id ?? editingId;
+  const categoryOpen = (c:string) => grouped.some(g=>g.category===c&&g.ingredients.some(i=>i.lots.some(l=>l.id===activeLotId))) || ((Object.hasOwn(openedCategories,c) ? openedCategories[c] : undefined) ?? (hasFilters || rows.length<=6));
+  const groupOpen = (g:{key:string;lots:InventoryItem[]}) => g.lots.some(l=>l.id===activeLotId) || (openedIngredients[g.key] ?? (hasFilters || g.lots.length===1));
+  const resetGroups = () => {setOpenedCategories({});setOpenedIngredients({});};
   const suggestedUnit = suggestedIngredientUnit(rows, name);
   return (
     <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6">
@@ -763,12 +773,12 @@ export default function RecipeInventoryPage() {
             <Plus size={19} aria-hidden="true" /> Agregar ingrediente
           </button>
         </header>
-        <InventorySummary summary={summary} loading={loading} dataReady={dataReady} />
+        <InventorySummary summary={summary} ingredientCount={allIngredientCount} loading={loading} dataReady={dataReady} />
         {dataReady && summary.expiring > 0 && (
           <div className="flex flex-wrap gap-2 rounded-xl border border-bistro-warning/30 bg-bistro-surface p-3">
             <p className="w-full text-sm font-semibold">Revisá los alimentos próximos a vencer o vencidos</p>
-            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'soon' })} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Próximos a vencer</button>
-            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'expired' })} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Vencidos</button>
+            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => {resetGroups();setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'soon' })}} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Próximos a vencer</button>
+            <button type="button" disabled={working || !!inventoryEditor || !!editingId} onClick={() => {resetGroups();setFilters({ ...EMPTY_INVENTORY_FILTERS, expiry: 'expired' })}} className="min-h-11 rounded-xl border border-bistro-border px-3 text-sm font-semibold">Vencidos</button>
           </div>
         )}
         <section
@@ -781,7 +791,7 @@ export default function RecipeInventoryPage() {
               aria-expanded={currencyOpen}
               aria-controls="inventory-currency-panel"
               onClick={() => setCurrencyOpen((value) => !value)}
-              className="flex w-full items-center justify-between gap-2 text-left font-semibold text-bistro-action-secondary"
+              className="flex min-h-11 w-full items-center justify-between gap-2 text-left font-semibold text-bistro-action-secondary"
             >
               <span className="inline-flex items-center gap-2">
                 <Settings2 size={18} aria-hidden="true" /> Moneda de la organización{' '}
@@ -967,7 +977,7 @@ export default function RecipeInventoryPage() {
                 <option value="">
                   Automática{name.trim() ? ` (${detectInventoryCategory(name)})` : ''}
                 </option>
-                {INVENTORY_CATEGORIES.map((option) => (
+                {HOUSEHOLD_CATEGORIES.map((option) => (
                   <option key={option} value={option}>
                     {option}
                   </option>
@@ -1090,7 +1100,7 @@ export default function RecipeInventoryPage() {
               Mi despensa
             </h2>
             <p aria-live="polite" className="text-sm text-bistro-text-secondary">
-              {dataReady ? `${visibleRows.length} de ${rows.length} ingredientes` : 'Inventario'}
+              {dataReady ? grouped.reduce((n,g)=>n+g.ingredients.length,0)+' de '+allIngredientCount+' ingredientes · '+visibleRows.length+' lotes' : 'Inventario'}
             </p>
           </div>
           <fieldset
@@ -1110,7 +1120,7 @@ export default function RecipeInventoryPage() {
                   type="search"
                   value={filters.search}
                   onChange={(event) =>
-                    setFilters((old) => ({ ...old, search: event.target.value }))
+                    {resetGroups();setFilters((old) => ({ ...old, search: event.target.value }));}
                   }
                   placeholder="Ej. Arroz, tomate..."
                   className={`${fieldClass} w-full pl-9`}
@@ -1121,7 +1131,8 @@ export default function RecipeInventoryPage() {
               Categoría
               <select
                 value={filters.category}
-                onChange={(e) => setFilters((old) => ({ ...old, category: e.target.value }))}
+                aria-label="Filtrar categoría"
+                onChange={(e) => {resetGroups();setFilters((old) => ({ ...old, category: e.target.value, stock:'all', expiry:'all' }));}}
                 className={fieldClass}
               >
                 <option value="">Todas</option>
@@ -1134,12 +1145,7 @@ export default function RecipeInventoryPage() {
               Existencias
               <select
                 value={filters.stock}
-                onChange={(e) =>
-                  setFilters((old) => ({
-                    ...old,
-                    stock: e.target.value as InventoryFilters['stock'],
-                  }))
-                }
+                onChange={(e) => {resetGroups();setFilters((old) => ({...old, stock: e.target.value as InventoryFilters['stock']}));}}
                 className={fieldClass}
               >
                 <option value="all">Todos los estados</option>
@@ -1158,13 +1164,9 @@ export default function RecipeInventoryPage() {
             <label className="grid gap-1 text-sm font-semibold">
               Vencimiento
               <select
+                aria-label="Vencimiento"
                 value={filters.expiry}
-                onChange={(e) =>
-                  setFilters((old) => ({
-                    ...old,
-                    expiry: e.target.value as InventoryFilters['expiry'],
-                  }))
-                }
+                onChange={(e) => {resetGroups();setFilters((old) => ({...old, expiry: e.target.value as InventoryFilters['expiry']}));}}
                 className={fieldClass}
               >
                 <option value="all">Todos</option>
@@ -1179,7 +1181,7 @@ export default function RecipeInventoryPage() {
           {hasFilters && (
             <button
               type="button"
-              onClick={() => setFilters(EMPTY_INVENTORY_FILTERS)}
+              onClick={() => {resetGroups();setFilters(EMPTY_INVENTORY_FILTERS)}}
               disabled={editingId !== null || working}
               className="mt-2 min-h-11 text-sm font-semibold text-bistro-action-primary underline"
             >
@@ -1210,8 +1212,28 @@ export default function RecipeInventoryPage() {
               </button>
             </div>
           )}
-          <ul aria-busy={loading} className="mt-4 grid gap-3 lg:grid-cols-2">
-            {(dataReady ? visibleRows : []).map((item) => {
+          <div aria-busy={loading} className="mt-4 grid gap-3">
+            {dataReady && grouped.length>0 && <div className="flex items-center justify-between gap-2">
+              <span className="text-sm text-bistro-text-secondary">Por categoría</span>
+              <button type="button" disabled={!!activeLotId||working} onClick={()=>{const all=grouped.every(g=>categoryOpen(g.category));setOpenedCategories(Object.fromEntries(grouped.map(g=>[g.category,!all])));}} className="min-h-11 text-sm font-semibold text-bistro-action-primary">{grouped.every(g=>categoryOpen(g.category))?'Contraer todo':'Expandir todo'}</button>
+            </div>}
+            {dataReady && grouped.map(category=><section key={category.category} className="min-w-0 rounded-2xl border border-bistro-border bg-white">
+              <button type="button" aria-expanded={categoryOpen(category.category)} disabled={!!activeLotId||working} onClick={()=>setOpenedCategories(old=>({...old,[category.category]:!categoryOpen(category.category)}))} className="flex min-h-16 w-full items-center gap-3 p-3 text-left text-bistro-action-secondary">
+                <Package size={22} aria-hidden="true" className="shrink-0"/>
+                <span className="min-w-0 flex-1"><strong className="block">{category.category}</strong><span className="block text-xs text-bistro-text-secondary">{category.ingredients.length} ingredientes · {category.ingredients.reduce((n,g)=>n+g.lots.length,0)} lotes</span></span>
+                {categoryOpen(category.category)?<ChevronDown size={20}/>:<ChevronRight size={20}/>}
+              </button>
+              {categoryOpen(category.category)&&<div className="grid gap-2 border-t border-bistro-border p-2">{category.ingredients.map(group=>{
+                const full=allLotsByGroup.get(group.key)??group.lots;
+                const total=pantryStockSummary(full,today);
+                const multiple=full.length>1;
+                return <div key={group.key} className="min-w-0">
+                  {multiple&&<button type="button" aria-expanded={groupOpen(group)} disabled={!!activeLotId||working} onClick={()=>setOpenedIngredients(old=>({...old,[group.key]:!groupOpen(group)}))} className="flex min-h-16 w-full items-center justify-between gap-2 rounded-xl bg-bistro-page p-3 text-left">
+                    <span className="min-w-0 flex-1"><strong className="block break-words">{group.name}</strong><span className="block text-xs text-bistro-text-secondary">{full.length} lotes{total.expired?' · '+total.expired+' vencidos excluidos':''}{total.unknown?' · '+total.unknown+' por revisar':''}{total.undated?' · '+total.undated+' sin fecha':''}{total.soon?' · '+total.soon+' próximos a vencer':''}</span></span>
+                    <span className="max-w-[45%] break-words text-right"><strong className="block">{total.text}</strong><span className="block text-xs text-bistro-text-secondary">Stock total registrado no vencido</span></span>
+                    {groupOpen(group)?<ChevronDown size={18}/>:<ChevronRight size={18}/>}
+                  </button>}
+                  {(!multiple||groupOpen(group))&&<ul className="grid gap-2">{group.lots.map((item) => {
               const stock = inventoryStockState(item.quantity, item.unit, item.low_stock_threshold);
               const expiry = expiryState(item.expiration_date, today);
               const CategoryIcon =
@@ -1258,7 +1280,7 @@ export default function RecipeInventoryPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="font-semibold tabular-nums">
-                        {item.quantity ?? 'Sin cantidad'} {item.unit ?? ''}
+                        {friendlyInventoryQuantity(item)}
                       </span>
                       <button
                         type="button"
@@ -1805,9 +1827,12 @@ export default function RecipeInventoryPage() {
                   )}
                 </li>
               );
-            })}
+            })}</ul>}
+                </div>;
+              })}</div>}
+            </section>)}
             {dataReady && visibleRows.length === 0 && (
-              <li className="rounded-xl border border-dashed border-bistro-border bg-bistro-page p-6 text-center lg:col-span-2">
+              <div className="rounded-xl border border-dashed border-bistro-border bg-bistro-page p-6 text-center lg:col-span-2">
                 <Package
                   className="mx-auto mb-2 text-bistro-action-secondary"
                   size={32}
@@ -1820,7 +1845,7 @@ export default function RecipeInventoryPage() {
                 </p>
                 <p className="mt-1 text-sm text-bistro-text-secondary">
                   {rows.length
-                    ? 'Prueba otra búsqueda o limpia los filtros.'
+                    ? 'Prueba otra búsqueda o limpia los filtros. La categoría y los estados seleccionados se aplican conjuntamente.'
                     : 'Agrega el primer ingrediente para organizar tus compras y recetas.'}
                 </p>
                 <button
@@ -1831,9 +1856,9 @@ export default function RecipeInventoryPage() {
                 >
                   {rows.length ? 'Limpiar filtros' : 'Agregar primer ingrediente'}
                 </button>
-              </li>
+              </div>
             )}
-          </ul>
+          </div>
         </section>
       </div>
     </main>

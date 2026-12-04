@@ -236,7 +236,7 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
         <SidebarContents pathname={pathname} onLogout={() => void logout()} />
       </aside>
 
-      <div className="min-w-0 flex-1 pb-24 md:pb-0">{children}</div>
+      <div className="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
 
       <nav
         aria-label="Navegación rápida"

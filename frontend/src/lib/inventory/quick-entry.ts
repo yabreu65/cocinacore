@@ -1,13 +1,24 @@
 import { normalizeInventoryUnit, type InventoryUnit } from './inventory-input';
-import { normalizeInventoryName } from './normalize-inventory';
+import { detectInventoryCategory, normalizeInventoryName } from './normalize-inventory';
 
 type KnownIngredient = { ingredient_name: string; unit: string | null };
 
 const COMMON: Readonly<Record<string, InventoryUnit>> = {
-  'Arroz': 'kg', 'Harina': 'kg', 'Huevos': 'unidad', 'Huevo': 'unidad',
-  'Leche': 'l', 'Aceite': 'l', 'Azúcar': 'kg', 'Sal': 'g',
-  'Tomate': 'kg', 'Tomates': 'kg', 'Cebolla': 'kg', 'Papas': 'kg',
-  'Pollo': 'kg', 'Carne molida': 'kg', 'Pasta': 'g',
+  Arroz: 'kg',
+  Harina: 'kg',
+  Huevos: 'unidad',
+  Huevo: 'unidad',
+  Leche: 'l',
+  Aceite: 'l',
+  Azúcar: 'kg',
+  Sal: 'g',
+  Tomate: 'kg',
+  Tomates: 'kg',
+  Cebolla: 'kg',
+  Papas: 'kg',
+  Pollo: 'kg',
+  'Carne molida': 'kg',
+  Pasta: 'g',
 };
 
 export function ingredientSuggestions(rows: readonly KnownIngredient[], query: string): string[] {
@@ -24,7 +35,10 @@ export function ingredientSuggestions(rows: readonly KnownIngredient[], query: s
     .map(([, name]) => name);
 }
 
-export function suggestedIngredientUnit(rows: readonly KnownIngredient[], name: string): InventoryUnit | null {
+export function suggestedIngredientUnit(
+  rows: readonly KnownIngredient[],
+  name: string
+): InventoryUnit | null {
   const key = normalizeInventoryName(name);
   if (!key) return null;
   const matches = rows.filter((row) => normalizeInventoryName(row.ingredient_name) === key);
@@ -32,5 +46,23 @@ export function suggestedIngredientUnit(rows: readonly KnownIngredient[], name: 
     const units = matches.map((row) => normalizeInventoryUnit(row.unit));
     return units[0] && units.every((unit) => unit === units[0]) ? units[0] : null;
   }
-  return Object.entries(COMMON).find(([item]) => normalizeInventoryName(item) === key)?.[1] ?? null;
+  const known = Object.entries(COMMON).find(([item]) => normalizeInventoryName(item) === key)?.[1];
+  if (known) return known;
+  const category = detectInventoryCategory(name);
+  if (category === 'Huevos') return 'unidad';
+  if (category === 'Hierbas y especias' || category === 'Frutos secos y semillas') return 'g';
+  if (/\b(leche|aceite|agua|jugo)\b/.test(key)) return 'l';
+  if (
+    [
+      'Carnes',
+      'Aves',
+      'Pescados y mariscos',
+      'Verduras y hortalizas',
+      'Frutas',
+      'Cereales y derivados',
+      'Legumbres',
+    ].includes(category)
+  )
+    return 'kg';
+  return null;
 }

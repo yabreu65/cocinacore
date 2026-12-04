@@ -54,9 +54,9 @@ describe('UX2: CocinaCore Hogar shared navigation', () => {
 
   it('keeps meaningful household destinations and excludes unfinished premium and members', () => {
     const labels = householdNavigation.map(({ label }) => label);
-    expect(labels).toContain('Mis recetas');
+    expect(labels).toContain('Mi recetario');
     expect(labels).toContain('Asistente de recetas');
-    expect(labels).toContain('Inventario');
+    expect(labels).toContain('Mi despensa');
     expect(labels).toContain('Compras');
     expect(labels).toContain('Biblioteca');
     expect(householdNavigation.map(({ href }) => href)).toContain('/library');

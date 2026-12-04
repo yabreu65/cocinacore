@@ -298,6 +298,13 @@ describe('POST /api/recipe-generate', () => {
     );
   });
 
+  it.each([15,null])('uses the per-recipe time preference %s without weakening hard restrictions',async(availableTimeMinutes)=>{
+    const response=await POST(request({mode:'free',ingredients:['tomate'],availableTimeMinutes}) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(geminiPrompt()).toContain(availableTimeMinutes===null?'no hay un tiempo máximo preferido':'aproximadamente 15 minutos o menos');
+    expect(geminiPrompt()).toContain('Restricciones duras: Maní');
+    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({availableTimeMinutes}));
+  });
   it('concatenates ordered Gemini text parts and ignores non-text metadata', async () => {
     const json = JSON.stringify(fixtureCandidate('Sopa de tomate\nINGREDIENTES\n- 2 unidades tomate'));
     const midpoint = Math.floor(json.length / 2);
