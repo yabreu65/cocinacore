@@ -1,4 +1,8 @@
-import { encodePurchasePrice, parsePurchasePrice, type PurchasePrice } from '@/lib/inventory/purchase-price';
+import {
+  encodePurchasePrice,
+  parsePurchasePrice,
+  type PurchasePrice,
+} from '@/lib/inventory/purchase-price';
 import { validatePriceReference } from '@/lib/inventory/inventory-price';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
 import { lockInventorySourceTenant } from '@/lib/db/inventory-source-lock';
@@ -37,7 +41,9 @@ export interface ConfirmShoppingProductInput {
 }
 
 export class ShoppingGroupPurchaseError extends Error {
-  constructor(readonly code: 'stale' | 'invalid_quantity' | 'insufficient' | 'ambiguous' | 'invalid_price') {
+  constructor(
+    readonly code: 'stale' | 'invalid_quantity' | 'insufficient' | 'ambiguous' | 'invalid_price'
+  ) {
     super(code);
     this.name = 'ShoppingGroupPurchaseError';
   }
@@ -95,7 +101,7 @@ export async function listShoppingListItems(
     typeof limit === 'number' && Number.isInteger(limit) && limit > 0 ? Math.min(limit, 501) : null;
   const limitClause = boundedLimit === null ? '' : ` limit $${values.push(boundedLimit)}`;
 
-  const sql = `select sl.*, receipt.purchased_quantity, receipt.purchased_unit, receipt.purchase_notes
+  const receiptSql = `select sl.*, receipt.purchased_quantity, receipt.purchased_unit, receipt.purchase_notes
      from public.shopping_list_items sl
      left join lateral (
        select trim_scale(min(m.quantity))::text as purchased_quantity, min(m.unit) as purchased_unit,
@@ -108,11 +114,22 @@ export async function listShoppingListItems(
      ) receipt on true
      where sl.tenant_id = $1 and sl.user_id = $2${statusClause}
      order by sl.created_at desc, sl.id desc${limitClause}`;
+  const legacySql = `select sl.* from public.shopping_list_items sl
+     where sl.tenant_id = $1 and sl.user_id = $2${statusClause}
+     order by sl.created_at desc, sl.id desc${limitClause}`;
   if (scope && (scope.tenantId !== tenantId || scope.userId !== userId))
     throw new Error('Shopping scope mismatch');
-  const result = scope
-    ? await scopedTransaction(scope, (client) => client.query<ShoppingListItemRow>(sql, values))
-    : await query<ShoppingListItemRow>(sql, values);
+  // Legacy runtime ACL intentionally denies movement reads. Never substitute current stock.
+  const read = async (client: Pick<DbTransactionClient, 'query'>) => {
+    const permission = await client.query<{ can_read: boolean }>(
+      "select has_table_privilege(current_user, 'public.inventory_movements', 'SELECT') as can_read"
+    );
+    return client.query<ShoppingListItemRow>(
+      permission.rows[0]?.can_read === true ? receiptSql : legacySql,
+      values
+    );
+  };
+  const result = scope ? await scopedTransaction(scope, read) : await read({ query });
   return result.rows;
 }
 
@@ -260,9 +277,18 @@ export async function confirmShoppingProductPurchase(
       if (actual.amount < product.requiredAmount)
         throw new ShoppingGroupPurchaseError('insufficient');
 
-      const price = input.purchasePrice === undefined ? undefined : parsePurchasePrice(input.purchasePrice);
-      if (input.purchasePrice !== undefined && !price) throw new ShoppingGroupPurchaseError('invalid_price');
-      const reference = price ? validatePriceReference({amount:price.amount,currency:price.currency,referenceQuantity:String(actual.amount),referenceUnit:actual.unit}) : undefined;
+      const price =
+        input.purchasePrice === undefined ? undefined : parsePurchasePrice(input.purchasePrice);
+      if (input.purchasePrice !== undefined && !price)
+        throw new ShoppingGroupPurchaseError('invalid_price');
+      const reference = price
+        ? validatePriceReference({
+            amount: price.amount,
+            currency: price.currency,
+            referenceQuantity: String(actual.amount),
+            referenceUnit: actual.unit,
+          })
+        : undefined;
       if (reference && !reference.ok) throw new ShoppingGroupPurchaseError('invalid_price');
       const inventoryItem = await createInventoryItemInTransaction(client, {
         tenantId: input.tenantId,
@@ -272,7 +298,7 @@ export async function confirmShoppingProductPurchase(
         unit: actual.unit,
         category: detectInventoryCategory(product.name),
         normalizedName: normalizeInventoryName(product.name),
-        ...(reference?.ok ? {priceReference:reference.price} : {}),
+        ...(reference?.ok ? { priceReference: reference.price } : {}),
       });
 
       await client.query(
