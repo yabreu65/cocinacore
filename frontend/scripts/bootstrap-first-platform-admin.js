@@ -25,6 +25,7 @@ const PROVISIONER_ROLE = 'cocinacore_first_admin_provisioner';
 const FUNCTION_OWNER_ROLE = 'cocinacore_first_admin_function_owner';
 const FUNCTION_SIGNATURE = 'public.provision_first_platform_administrator(text,text,text,text)';
 const BCRYPT_COST = 12;
+const FIRST_ADMIN_RELEASE_CAPABILITY_VERSION = '027';
 
 function fail(message) {
   throw new Error(message);
@@ -248,6 +249,12 @@ async function verifyDatabaseContract(client, target) {
   }
 }
 
+async function verifyReleaseAttestation(client) {
+  if ((await attestActivatedCapabilities(client, FIRST_ADMIN_RELEASE_CAPABILITY_VERSION)) !== 'active') {
+    fail('The pinned release database attestation is not active; no account was created.');
+  }
+}
+
 async function provision(target, operatorInput) {
   const pool = new Pool({
     host: target.host,
@@ -266,9 +273,7 @@ async function provision(target, operatorInput) {
     await client.query('BEGIN');
     transactionOpen = true;
     await verifyDatabaseContract(client, target);
-    if ((await attestActivatedCapabilities(client, '024')) !== 'active') {
-      fail('The pinned 024 database attestation is not active; no account was created.');
-    }
+    await verifyReleaseAttestation(client);
     const passwordHash = await bcrypt.hash(operatorInput.password, BCRYPT_COST);
     const created = await client.query(
       `SELECT user_id, email
@@ -313,7 +318,7 @@ async function main() {
   }
 }
 
-module.exports = { askSecret, getTargetConfig, verifyDatabaseContract };
+module.exports = { askSecret, getTargetConfig, verifyDatabaseContract, verifyReleaseAttestation };
 
 if (require.main === module) {
   main().catch((error) => {
