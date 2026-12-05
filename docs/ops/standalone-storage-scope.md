@@ -33,14 +33,14 @@ export COCINACORE_FIRST_ADMIN_EXPECTED_EMAIL='replace-with-authorized-email'
 
 The installer accepts only the dedicated provisioner role and a loopback database host. It rejects passwords and connection options in the URL, refuses piped input and command-line arguments, requires the operator to type the exact database name and expected email, and prompts for the provisioner and new administrator passwords with terminal echo disabled. A remote database may be reached only through an owner-approved local port forward; the installer itself never accepts a remote host. Do not place either password in environment variables, command arguments, URLs, logs or repository files.
 
-Before writing, it checks the dedicated role and function grants, FORCE RLS on the required tables, and the pinned migration-024 capability attestation. It calls the one-use database function in a transaction, requires a non-secret owner-approval reference, and does not grant tenant-owner privileges. The installer fails if a platform owner already exists. Do not run it until the owner has explicitly approved the exact target, operator and intended person; no persistent-target run was performed as part of disposable acceptance.
+Before writing, it checks the dedicated role and function grants, FORCE RLS on the required tables, and the pinned release-027 capability attestation (including the original 024 first-admin security contract). It calls the one-use database function in a transaction, requires a non-secret owner-approval reference, and does not grant tenant-owner privileges. The installer fails if a platform owner already exists. Do not run it until the owner has explicitly approved the exact target, operator and intended person; no persistent-target run was performed as part of disposable acceptance.
 
 ### Standalone Compose procedure
 
 The standalone `operations` service shares PostgreSQL's network namespace so the installer can keep its loopback-only target rule without publishing the database port. Run fresh database bootstrap from a terminal with a TTY; it asks for exact database confirmation and the provisioner password before applying migration 024:
 
 ```sh
-docker compose -f docker-compose.standalone.yml --profile operations run --rm -it operations /app/bootstrap-db.sh --fresh
+docker compose -f docker-compose.standalone.yml --profile operations run --rm -it operations /bin/sh /app/bootstrap-db.sh --fresh
 ```
 
 That command prepares roles and applies migrations; it does **not** create the administrator. After it succeeds, run the operator installer from the same TTY-enabled operations service, supplying only the non-secret target values; the provisioner and administrator passwords are prompted privately:
