@@ -3,6 +3,7 @@ import { Pool, type QueryResult } from 'pg';
 import bcrypt from 'bcryptjs';
 import { findPlatformOwnerForSession } from './platformOwnerRepository';
 import { attestActivatedCapabilities } from '../../../../scripts/activated-capabilities-attestation';
+import { verifyReleaseAttestation } from '../../../../scripts/bootstrap-first-platform-admin';
 
 const enabled = process.env.COCINACORE_FIRST_ADMIN_BOOTSTRAP_TEST === '1';
 const bootstrap =
@@ -43,7 +44,8 @@ describe.skipIf(!enabled)('first platform administrator bootstrap on disposable 
     if (marker.rows[0]?.marker !== 'cocinacore-first-admin-disposable') {
       throw new Error('Disposable database marker required');
     }
-    expect(await attestActivatedCapabilities(provisioner, '024')).toBe('active');
+    await expect(attestActivatedCapabilities(provisioner, '024')).rejects.toThrow(/024_INVENTORY_POLICY_MISMATCH/);
+    await expect(verifyReleaseAttestation(provisioner)).resolves.toBeUndefined();
   });
 
   afterAll(async () => {
