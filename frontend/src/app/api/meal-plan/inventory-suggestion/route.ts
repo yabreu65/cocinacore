@@ -4,6 +4,8 @@ import { serverLogger } from '@/lib/serverLogger';
 import { validateRequest, InventorySuggestionSchema } from '@/lib/validation';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getGeminiApiKey, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
 import { getRetryAfterSeconds, getTrustedClientIdentity } from '@/lib/rate-limit-identity';
 
 const TIMEOUT_MS = 30_000;
@@ -47,8 +49,9 @@ const SuggestionSchema = z.object({
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
-  const apiKey = getGeminiApiKey();
-  const model = getGeminiModel();
+  const selectedProvider = process.env.AI_PROVIDER ?? 'gemini';
+  const apiKey = selectedProvider === 'openai' ? getOpenAIApiKey() : selectedProvider === 'gemini' ? getGeminiApiKey() : null;
+  const model = selectedProvider === 'openai' ? getOpenAIModel() : getGeminiModel();
 
   // Validate every field used to construct the prompt.
   const validation = await validateRequest(request, RequestSchema);
@@ -191,6 +194,22 @@ Reglas:
     });
     const provider = async () => {
       if (controller.signal.aborted) throw new Error('Provider request aborted');
+      if (selectedProvider === 'openai') {
+        const result = await generateOpenAIResponse({
+          prompt, model, max_output_tokens: 8192,
+          signal: controller.signal, timeoutMs: TIMEOUT_MS,
+          format: { type: 'json_object' },
+        });
+        if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
+          serverLogger.info('inventory_suggestion.provider_usage', {
+            requestId, provider: 'openai',
+            inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens,
+            totalTokens: result.usage.total_tokens,
+          });
+        }
+        if (result.text.length > 100_000) throw new Error('Provider response too large');
+        return SuggestionSchema.parse(JSON.parse(result.text));
+      }
       const response = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
         {

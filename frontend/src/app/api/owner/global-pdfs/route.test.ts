@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { attestEmbedding } from '@/lib/ai/embedding-provenance';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -17,11 +18,11 @@ vi.mock('@/lib/storage', () => ({
 }));
 import { POST } from './route';
 
-function request() {
+function request(chunks = [{ content: 'test', pageNumber: 1, embedding: [1] }] as Array<{content: string; pageNumber: number; embedding: number[]; embeddingProof?: string}>) {
   const form = new FormData();
   form.set('file', new File(['pdf'], 'book.pdf', { type: 'application/pdf' }));
   form.set('title', 'Book');
-  form.set('chunks', JSON.stringify([{ content: 'test', pageNumber: 1, embedding: [1] }]));
+  form.set('chunks', JSON.stringify(chunks));
   form.set('uploadedBy', 'attacker');
   return new NextRequest('http://localhost/api/owner/global-pdfs', { method: 'POST', body: form });
 }
@@ -40,6 +41,21 @@ describe('owner global PDF upload', () => {
     mocks.save.mockResolvedValue({ storagePath: 'global/file.pdf' });
     mocks.upload.mockResolvedValue('book-id');
     mocks.remove.mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  it('requires valid OpenAI provenance before storage and persists the model', async () => {
+    vi.stubEnv('EMBEDDING_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_EMBEDDING_MODEL', 'text-embedding-3-small');
+    vi.stubEnv('AUTH_SECRET', 'test-only-secret');
+    const chunk = { content: 'test', pageNumber: 1, embedding: Array<number>(1536).fill(0.1) };
+    expect((await POST(request([chunk]))).status).toBe(400);
+    expect(mocks.save).not.toHaveBeenCalled();
+    const embeddingProof = attestEmbedding({ userId: 'session-owner', tenantId: null, library: 'global' }, 'text-embedding-3-small', chunk.content, chunk.embedding);
+    expect((await POST(request([{ ...chunk, embeddingProof, content: 'tampered' }]))).status).toBe(400);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect((await POST(request([{ ...chunk, embeddingProof }]))).status).toBe(200);
+    const upload = mocks.upload.mock.calls[0]?.[0] as { chunks: Array<{ metadata: Record<string, unknown> }> };
+    expect(upload.chunks[0]?.metadata.embedding_model).toBe('text-embedding-3-small');
   });
   it('rejects nonowners before storage or SQL', async () => {
     mocks.isOwner.mockResolvedValue(false);

@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireUser } from '@/lib/auth/server';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
+import { serverLogger } from '@/lib/serverLogger';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { normalizeExplicitUnit } from '@/lib/inventory/quantity-normalization';
 import { withQuantityReviewSource } from '@/lib/db/repositories/mealPlanRepository';
@@ -74,9 +77,9 @@ async function identity(request: NextRequest) {
 const invalid = () => NextResponse.json({ error: 'Solicitud inválida.' }, { status: 400 });
 const conflict = () => NextResponse.json({ error: 'El menú o las restricciones cambiaron. Prepará una nueva revisión.' }, { status: 409 });
 const unavailable = (status: number) => NextResponse.json({ error:
-  status === 429 ? 'Gemini alcanzó su límite de solicitudes. Esperá unos minutos antes de intentar nuevamente.' :
-  status === 504 ? 'Gemini tardó demasiado en estimar las cantidades. No se guardó ningún dato.' :
-  status === 502 ? 'Gemini devolvió estimaciones incompletas o inválidas. No se guardó ningún dato.' :
+  status === 429 ? 'El servicio alcanzó su límite de solicitudes. Esperá unos minutos antes de intentar nuevamente.' :
+  status === 504 ? 'El servicio tardó demasiado en estimar las cantidades. No se guardó ningún dato.' :
+  status === 502 ? 'El servicio devolvió estimaciones incompletas o inválidas. No se guardó ningún dato.' :
   status === 503 ? 'El servicio de estimaciones no está disponible en este momento. Intentá más tarde.' :
   'No se pudieron preparar las estimaciones. Intentá más tarde.',
 }, { status });
@@ -118,7 +121,8 @@ export async function POST(request: NextRequest) {
     if (source.status === 'none') return NextResponse.json({ error: 'El menú no tiene cantidades pendientes.' }, { status: 409 });
     const limit = await checkRateLimit('meal-plan', scope.tenantId, scope.userId, { requireSharedStore: true });
     if (!limit.success) return unavailable(limit.storage === 'unavailable' ? 503 : 429);
-    const apiKey = getGeminiApiKey();
+    const selectedProvider = process.env.AI_PROVIDER ?? 'gemini';
+    const apiKey = selectedProvider === 'openai' ? getOpenAIApiKey() : selectedProvider === 'gemini' ? getGeminiApiKey() : null;
     if (!apiKey) return unavailable(503);
     // A full weekly menu can contain hundreds of unknown quantities. Keep each
     // provider response limited to one day, without duplicating servings.
@@ -153,14 +157,33 @@ export async function POST(request: NextRequest) {
           if (request.signal.aborted) controller.abort();
         });
         const provider = async () => {
-          const response = await fetch(`${getGeminiBaseUrl()}/models/${getGeminiModel()}:generateContent?key=${apiKey}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
-            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }),
-          });
-          if (!response.ok) throw new EstimateFailure(response.status === 429 || response.status === 503 ? response.status : 502, 'provider_http', response.status);
-          const raw = await boundedText(response.body, 50000);
-          const envelope = envelopeSchema.parse(JSON.parse(raw));
-          const parsed = providerSchema.parse(JSON.parse(envelope.candidates[0].content.parts[0].text));
+          let text: string;
+          if (selectedProvider === 'openai') {
+            const result = await generateOpenAIResponse({
+              prompt, model: getOpenAIModel(), max_output_tokens: 8192,
+              signal: controller.signal, timeoutMs: 45_000,
+              format: { type: 'json_object' },
+            });
+            if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
+              serverLogger.info('quantity_review.provider_usage', {
+                provider: 'openai', batch: index + 1,
+                inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens,
+                totalTokens: result.usage.total_tokens,
+              });
+            }
+            text = result.text;
+            if (Buffer.byteLength(text, 'utf8') > 50_000) throw new Error('Provider response too large');
+          } else {
+            const response = await fetch(`${getGeminiBaseUrl()}/models/${getGeminiModel()}:generateContent?key=${apiKey}`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller.signal,
+              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }),
+            });
+            if (!response.ok) throw new EstimateFailure(response.status === 429 || response.status === 503 ? response.status : 502, 'provider_http', response.status);
+            const raw = await boundedText(response.body, 50000);
+            const envelope = envelopeSchema.parse(JSON.parse(raw));
+            text = envelope.candidates[0].content.parts[0].text;
+          }
+          const parsed = providerSchema.parse(JSON.parse(text));
           const dayPlan = { ...source.plan, days: [day] };
           const items = parsed.items.map(item => {
             // Never guess an amount or silently alter existing evidence. A bad
@@ -176,6 +199,8 @@ export async function POST(request: NextRequest) {
         return await Promise.race([provider(), aborted]);
       } catch (error) {
         const classified = error instanceof EstimateFailure ? error :
+          error instanceof OpenAIHttpError ?
+            new EstimateFailure(error.status === 429 || error.status === 503 ? error.status : 502, 'provider_http', error.status) :
           new EstimateFailure(timedOut ? 504 : request.signal.aborted ? 503 : 502,
             timedOut ? 'provider_timeout' : request.signal.aborted ? 'client_aborted' : 'provider_invalid_response');
         recordEstimateFailure(classified, index + 1, Date.now() - started);
@@ -186,7 +211,7 @@ export async function POST(request: NextRequest) {
       }
     };
     try {
-      // At most two concurrent Gemini calls. Preserve valid days when the
+      // At most two concurrent provider calls. Preserve valid days when the
       // provider is temporarily unavailable or sends unreadable JSON.
       // A bad ingredient identity, quota exhaustion, timeout or cancellation
       // is still fatal; no failed response is ever trusted as a quantity.

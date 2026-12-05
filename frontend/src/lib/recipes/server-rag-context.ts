@@ -1,3 +1,5 @@
+import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
+import { OpenAIEmbeddingService } from '@/services/openai-embeddings';
 import { searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
 import { GeminiEmbeddingService } from '@/services/gemini';
 import {
@@ -156,7 +158,11 @@ export async function retrieveServerRagContext(
     day: input.day,
     restrictionProfile: input.restrictions,
   };
-  const embedder = new GeminiEmbeddingService(input.apiKey);
+  const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
+  const embeddingModel = explicitSelection ? getSelectedEmbeddingModel() : null;
+  if (explicitSelection && !embeddingModel) throw new Error('Embedding provider unavailable');
+  const embedder = embeddingModel === 'text-embedding-3-small'
+    ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(input.apiKey);
   const cancellableEmbedder: EmbeddingService = {
     generateEmbedding: (text) =>
       input.signal === undefined
@@ -176,6 +182,7 @@ export async function retrieveServerRagContext(
           );
           const rows = await searchChunks({
             embedding,
+            ...(embeddingModel ? { embeddingModel } : {}),
             tenantId: input.tenantId,
             userId: input.userId,
             matchThreshold: options?.matchThreshold,

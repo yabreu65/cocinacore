@@ -180,10 +180,10 @@ async function cookingRestrictionsPermit(
     'select * from public.recipe_ai_history where id = $1 and tenant_id = $2 and user_id = $3',
     [recipe.source_recipe_history_id, tenantId, userId])).rows[0];
   if (!history || history.id !== recipe.source_recipe_history_id || history.user_id !== userId ||
-      history.tenant_id !== tenantId || history.source !== 'gemini') return false;
+      history.tenant_id !== tenantId || (history.source !== 'gemini' && history.source !== 'openai')) return false;
   const payload = history.recipe_payload;
   const snapshot = history.restrictions_snapshot;
-  if (!payload || typeof payload !== 'object' || !('provider' in payload) || payload.provider !== 'gemini' ||
+  if (!payload || typeof payload !== 'object' || !('provider' in payload) || payload.provider !== history.source ||
       !('recipeReviewRequired' in payload) || payload.recipeReviewRequired !== true ||
       !('preparation' in payload) || typeof payload.preparation !== 'string' ||
       !snapshot || typeof snapshot !== 'object' || !('allergies' in snapshot) || !('avoid' in snapshot)) return false;

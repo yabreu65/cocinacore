@@ -6,6 +6,9 @@ import { getGeminiApiKey, getGeminiEmbeddingModel, getGeminiBaseUrl, GEMINI_EMBE
 import { getRetryAfterSeconds, getTrustedClientIdentity } from '@/lib/rate-limit-identity';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
+import { getSelectedEmbeddingModel, getEmbeddingApiKey } from '@/lib/ai/embedding-config';
+import { attestEmbedding } from '@/lib/ai/embedding-provenance';
+import { OpenAIEmbeddingService, OpenAIEmbeddingHttpError } from '@/services/openai-embeddings';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 
 const EMBEDDINGS_TIMEOUT_MS = 15_000;
@@ -119,9 +122,11 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const apiKey = getGeminiApiKey();
+  const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
+  const selectedModel = explicitSelection ? getSelectedEmbeddingModel() : null;
+  const apiKey = explicitSelection ? getEmbeddingApiKey() : getGeminiApiKey();
 
-  if (!apiKey) {
+  if (!apiKey || (explicitSelection && !selectedModel)) {
     serverLogger.warn('embeddings.misconfigured', { requestId });
     return NextResponse.json(
       {
@@ -139,6 +144,10 @@ export async function POST(request: NextRequest) {
 
   const body: EmbeddingsBody = validation.data;
   const texts = body.texts.map((text) => text.trim()).filter((text) => text.length > 0);
+
+  if (selectedModel && (texts.length !== body.texts.length || (selectedModel === 'text-embedding-3-small' && texts.length > 60))) {
+    return NextResponse.json({ error: 'Lote de embeddings inválido.' }, { status: 400 });
+  }
 
   // 2. Rate limit via ioredis (replaces in-memory Map)
   const clientIdentity = user.id || getTrustedClientIdentity(request);
@@ -172,16 +181,25 @@ export async function POST(request: NextRequest) {
     requestId,
     storage: rateLimit.storage,
     textsCount: texts.length,
-    model: getGeminiEmbeddingModel(),
+    model: selectedModel ?? getGeminiEmbeddingModel(),
   });
 
-  const model = getGeminiEmbeddingModel();
+  const model = selectedModel ?? getGeminiEmbeddingModel();
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), EMBEDDINGS_TIMEOUT_MS);
   const abortFromRequest = () => controller.abort();
   request.signal.addEventListener('abort', abortFromRequest, { once: true });
   try {
-    const result = await requestEmbeddings(apiKey, model, texts, controller.signal);
+    if (request.signal.aborted) controller.abort();
+    const result = selectedModel === 'text-embedding-3-small'
+      ? await new OpenAIEmbeddingService().generateEmbeddings(texts, controller.signal)
+          .then(embeddings => ({ ok: true as const, embeddings }))
+          .catch((error: unknown) => ({
+            ok: false as const,
+            status: error instanceof OpenAIEmbeddingHttpError ? error.status : 502,
+            retryAfter: error instanceof OpenAIEmbeddingHttpError ? error.retryAfterSeconds : null,
+          }))
+      : await requestEmbeddings(apiKey, model, texts, controller.signal);
     if (result.ok) {
       serverLogger.info('embeddings.success', {
         requestId,
@@ -189,16 +207,20 @@ export async function POST(request: NextRequest) {
         modelUsed: model,
         embeddingsCount: result.embeddings.length,
       });
-      return NextResponse.json({ embeddings: result.embeddings, modelUsed: model });
+      const proofs = selectedModel ? result.embeddings.map((vector, index) =>
+        attestEmbedding({ userId: user.id, tenantId: null, library: 'global' }, selectedModel, texts[index], vector)) : undefined;
+      return NextResponse.json({ embeddings: result.embeddings, modelUsed: model, ...(proofs ? { proofs } : {}) });
     }
     serverLogger.warn('embeddings.model_failed', { requestId, model, status: result.status });
     if (result.status === 429) {
       const retryAfter = 'retryAfter' in result ? result.retryAfter : null;
       return NextResponse.json(
-        { error: 'Gemini ha alcanzado un límite de uso. Revisá la cuota del proyecto.', retryAfter },
+        { error: selectedModel === 'text-embedding-3-small' ? 'El servicio de embeddings alcanzó un límite de uso.' : 'Gemini ha alcanzado un límite de uso. Revisá la cuota del proyecto.', retryAfter },
         { status: 429, headers: retryAfter ? { 'Retry-After': String(retryAfter) } : {} },
       );
     }
+  } catch {
+    serverLogger.warn('embeddings.attestation_failed', { requestId });
   } finally {
     clearTimeout(timeout);
     request.signal.removeEventListener('abort', abortFromRequest);

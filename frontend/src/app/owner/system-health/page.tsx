@@ -19,10 +19,12 @@ interface HealthData {
   status: 'ok' | 'degraded';
   timestamp: string;
   version: string;
+  providers: { generation: string; embeddings: string };
   checks: {
     postgresql: SingleCheck;
     redis: SingleCheck;
-    gemini: SingleCheck;
+    generation: SingleCheck;
+    embeddings: SingleCheck;
     storage: StorageHealth;
   };
 }
@@ -40,7 +42,8 @@ interface SubsystemDef {
 const SUBSYSTEMS: SubsystemDef[] = [
   { key: 'postgresql', label: 'PostgreSQL', icon: <Database size={18} /> },
   { key: 'redis', label: 'Redis', icon: <Server size={18} /> },
-  { key: 'gemini', label: 'Gemini', icon: <Sparkles size={18} /> },
+  { key: 'generation', label: 'Generación de CocinaCore', icon: <Sparkles size={18} /> },
+  { key: 'embeddings', label: 'Búsqueda en recetarios', icon: <Sparkles size={18} /> },
   { key: 'storage', label: 'Almacenamiento S3 (RustFS)', icon: <HardDrive size={18} /> },
 ];
 
@@ -201,6 +204,9 @@ export default function OwnerSystemHealthPage() {
           <h3 className="font-bistro-heading text-lg font-semibold text-bistro-text-primary">
             {sub.label}
           </h3>
+          {(sub.key === 'generation' || sub.key === 'embeddings') && (
+            <p className="mt-1 break-all text-xs text-bistro-text-secondary">{health?.providers?.[sub.key]}</p>
+          )}
           <p className="mt-1 text-sm text-bistro-text-secondary">
             {check && check.latency !== null ? (
               <>

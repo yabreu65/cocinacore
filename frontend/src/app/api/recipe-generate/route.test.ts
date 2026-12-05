@@ -55,6 +55,8 @@ interface RecipeHistoryCall {
 
 const createRecipeHistoryMock = vi.fn<(history: RecipeHistoryCall) => Promise<unknown>>();
 const fetchMock = vi.fn();
+const openAIMock = vi.fn();
+vi.mock('@/lib/ai/openai-generation', () => ({ generateOpenAIResponse: openAIMock }));
 const resolveWarmupCapabilityMock = vi.fn();
 
 vi.mock('@/lib/auth/server', () => ({ requireUser: requireUserMock }));
@@ -210,6 +212,7 @@ function recipeHistoryCall(): RecipeHistoryCall {
 describe('POST /api/recipe-generate', () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
   });
   beforeEach(() => {
     requireUserMock.mockReset();
@@ -226,6 +229,8 @@ describe('POST /api/recipe-generate', () => {
     createRecipeHistoryMock.mockReset();
     resolveWarmupCapabilityMock.mockReset();
     fetchMock.mockReset();
+    openAIMock.mockReset();
+    vi.stubEnv('AI_PROVIDER', undefined);
 
     requireUserMock.mockResolvedValue({
       id: 'user-1',
@@ -246,6 +251,59 @@ describe('POST /api/recipe-generate', () => {
     createRecipeHistoryMock.mockResolvedValue({ id: 'history-1' });
     fetchMock.mockResolvedValue(geminiResponse());
     vi.stubGlobal('fetch', fetchMock);
+  });
+
+  it('routes OpenAI through the shared validation and records real metadata', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_MODEL', 'shared-model');
+    openAIMock.mockResolvedValue({ text: JSON.stringify(fixtureCandidate('Sopa de tomate\n\nINGREDIENTES\n- 2 unidades tomate')), usage: null });
+    const response = await POST(request({ mode: 'rag', ingredients: ['tomate'], provider: 'gemini' }) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ provider: 'openai', model: 'shared-model', ragContextUsed: true });
+    expect(retrieveServerRagContextMock).toHaveBeenCalled();
+    const openAIRequest = openAIMock.mock.calls[0]?.[0] as { format: unknown; signal: AbortSignal };
+    expect(openAIRequest.format).toEqual({ type: 'json_object' });
+    expect(openAIRequest.signal).toBeInstanceOf(AbortSignal);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({ provider: 'openai', model: 'shared-model' }));
+    expect(createRecipeHistoryMock.mock.calls[0]?.[0]).toMatchObject({ source: 'openai', recipePayload: { provider: 'openai', model: 'shared-model' } });
+  });
+
+  it('uses Gemini when explicitly selected', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    const response = await POST(request({ mode: 'free', ingredients: ['tomate'] }) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ provider: 'gemini', model: 'gemini-test-model' });
+    expect(openAIMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects an OpenAI recipe conflicting with persisted allergies', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    loadPersistedRecipeContextMock.mockResolvedValue(persistedContext({ profile: { ...persistedContext().profile, allergies: ['tomate'] } }));
+    openAIMock.mockResolvedValue({ text: JSON.stringify(fixtureCandidate('Sopa de tomate\n\nINGREDIENTES\n- 2 unidades tomate')), usage: null });
+    const response = await POST(request({ mode: 'free', ingredients: ['zapallo'] }) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed on invalid provider or OpenAI failure without Gemini fallback', async () => {
+    vi.stubEnv('AI_PROVIDER', 'invalid');
+    expect((await POST(request({ mode: 'free', ingredients: ['tomate'] }) as unknown as NextRequest)).status).toBe(500);
+    expect(fetchMock).not.toHaveBeenCalled();
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    openAIMock.mockRejectedValue(new Error('failure'));
+    expect((await POST(request({ mode: 'free', ingredients: ['tomate'] }) as unknown as NextRequest)).status).toBe(502);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('validates OpenAI output before saving it', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    openAIMock.mockResolvedValue({ text: '{}', usage: null });
+    expect((await POST(request({ mode: 'free', ingredients: ['tomate'] }) as unknown as NextRequest)).status).toBe(502);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
   });
 
   it('loads authenticated tenant inventory and profile, keeping persisted sections authoritative', async () => {

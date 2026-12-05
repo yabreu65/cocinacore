@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { attestEmbedding } from '@/lib/ai/embedding-provenance';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), rate: vi.fn(), save: vi.fn(), remove: vi.fn(), transaction: vi.fn(), query: vi.fn(), config: vi.fn() }));
 vi.mock('@/lib/auth/server', () => ({ requireUser: mocks.auth }));
@@ -29,6 +30,20 @@ describe('private PDF upload', () => {
       if (sql.includes('RETURNING id')) return { rows: [{ id: 'new-id' }] };
       return { rows: [] };
     });
+  });
+  afterEach(() => vi.unstubAllEnvs());
+  it('rejects unsigned and cross-tenant vectors and persists verified model metadata', async () => {
+    vi.stubEnv('EMBEDDING_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_EMBEDDING_MODEL', 'text-embedding-3-small');
+    vi.stubEnv('AUTH_SECRET', 'test-only-secret');
+    const chunk = { content: 'Text', pageNumber: 1, embedding: Array<number>(1536).fill(0.1) };
+    const proof = (tenant: string) => attestEmbedding({ userId: 'user', tenantId: tenant, library: 'private' }, 'text-embedding-3-small', chunk.content, chunk.embedding);
+    expect((await POST(request({ chunks: [chunk] }))).status).toBe(400);
+    expect((await POST(request({ chunks: [{ ...chunk, embeddingProof: proof('foreign') }] }))).status).toBe(400);
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect((await POST(request({ chunks: [{ ...chunk, embeddingProof: proof(tenantId) }] }))).status).toBe(201);
+    const call = mocks.query.mock.calls.find(([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO public.book_chunks'));
+    expect((call?.[1] as unknown[] | undefined)?.[3]).toBe(JSON.stringify({ book_title: 'Book', page_number: 1, embedding_model: 'text-embedding-3-small' }));
   });
   it('rejects anonymous without reading the body', async () => {
     mocks.auth.mockRejectedValue(new Error()); const req = request();

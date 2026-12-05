@@ -56,7 +56,7 @@ describe('recipe-cache (memory fallback)', () => {
       ingredients: reordered.ingredients,
     }));
     expect(input.ingredients).toEqual(['tomate', 'pollo', 'arroz']);
-    expect(buildRecipeCacheKey(input)).toContain('"cacheKeyVersion":2');
+    expect(buildRecipeCacheKey(input)).toContain('"cacheKeyVersion":3');
 
   });
 
@@ -79,6 +79,8 @@ describe('recipe-cache (memory fallback)', () => {
     };
 
     const key = buildRecipeCacheKey(input);
+    expect(buildRecipeCacheKey({ ...input, provider: 'gemini' })).not.toBe(buildRecipeCacheKey({ ...input, provider: 'openai' }));
+    expect(buildRecipeCacheKey({ ...input, model: 'other' })).not.toBe(key);
 
     expect(buildRecipeCacheKey({ ...input, scope: { userId: 'user-2', tenantId: 'tenant-1' } })).not.toBe(
       key
@@ -93,6 +95,14 @@ describe('recipe-cache (memory fallback)', () => {
     expect(key).not.toContain('Comidas rápidas');
     expect(key).not.toContain('private profile identity');
     expect(key).not.toContain('private pantry item');
+  });
+
+  it('round trips OpenAI cache entries', async () => {
+    vi.stubEnv('REDIS_URL', '');
+    const key = buildRecipeCacheKey({ mode: 'free', requestedRecipeName: 'Arroz', requestedMealType: '', requestedDay: '', ingredients: ['arroz'], peopleCount: 1, chunks: [], provider: 'openai', model: 'test' });
+    const value: CachedRecipe = { recipe: 'Arroz', title: 'Arroz', provider: 'openai', model: 'test', mode: 'free', structuredIngredients: [cacheIngredient], createdAt: Date.now() };
+    await setCachedRecipe(key, value);
+    expect(await getCachedRecipe(key)).toEqual(value);
   });
 
   it('returns cached recipe while TTL is valid and expires after TTL', async () => {

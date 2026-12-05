@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
@@ -66,7 +66,9 @@ function request(body: unknown): NextRequest {
 }
 
 describe('POST /api/cooking-sessions/[id]/teacher', () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
+    vi.stubEnv('AI_PROVIDER', undefined);
     vi.clearAllMocks();
     mocks.requireUser.mockResolvedValue({ id: 'user-1', tenant: { tenantId: 'tenant-1' } });
     mocks.checkRateLimit.mockResolvedValue({
@@ -145,6 +147,16 @@ describe('POST /api/cooking-sessions/[id]/teacher', () => {
     });
     expect(response.status).toBe(503);
     expect(JSON.stringify(await response.json())).not.toContain('private database error');
+  });
+
+  it('allows OpenAI without a Gemini embedding key and does not invent PDF context', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    mocks.getGeminiApiKey.mockReturnValue(null);
+    const response = await POST(request({ question: '¿Qué hago?' }), {
+      params: Promise.resolve({ id: sessionId }),
+    });
+    expect(response.status).toBe(200);
+    expect(mocks.retrieveServerRagContext).not.toHaveBeenCalled();
   });
 
   it('returns 503 when the provider reports unavailable', async () => {

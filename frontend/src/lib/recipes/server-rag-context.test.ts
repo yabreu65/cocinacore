@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   MatchChunkResult,
   SearchChunksInput,
@@ -41,6 +41,18 @@ describe('retrieveServerRagContext', () => {
     generateEmbeddingMock.mockResolvedValue([0.1, 0.2, 0.3]);
   });
 
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it('uses only OpenAI vectors and explicit model filter when selected', async () => {
+    vi.stubEnv('EMBEDDING_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    const embedding = Array<number>(1536).fill(0.1);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({model:'text-embedding-3-small',data:[{index:0,embedding}]}));
+    vi.stubGlobal('fetch',fetchMock);
+    searchChunksMock.mockResolvedValue([]);
+    await retrieveServerRagContext({apiKey:'unused',tenantId:'tenant-1',userId:'user-1',ingredients:['tomate'],restrictions:{allergies:[],dietaryRules:[]}});
+    expect(generateEmbeddingMock).not.toHaveBeenCalled();
+    expect(searchChunksMock).toHaveBeenCalledWith(expect.objectContaining({embedding,embeddingModel:'text-embedding-3-small',tenantId:'tenant-1',userId:'user-1'}));
+  });
   it('uses the authenticated tenant for the shared retrieval and returns only authorized cookbook sources', async () => {
     searchChunksMock.mockResolvedValue([
       matchRow({

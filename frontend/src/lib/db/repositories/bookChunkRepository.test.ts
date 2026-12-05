@@ -40,10 +40,19 @@ describe('scoped semantic search', () => {
     expect(sql).toContain("bc.source_type = 'tenant_pdf'");
     expect(sql).toContain('tb.tenant_id = $4::uuid');
     expect(sql).not.toContain('ai_generated');
+    expect(sql).toContain("coalesce(bc.metadata->>'embedding_model', 'gemini-embedding-001') = 'gemini-embedding-001'");
     expect(sql).toContain('order by bc.embedding <=> $1::vector(1536)');
     expect(sql).toContain('limit $3');
     expect(params).toEqual(['[0.1,0.2]', 0.35, 6, 'tenant-1']);
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('filters explicitly by model before the similarity order and limit', async () => {
+    await searchChunks({ embedding: [0.1, 0.2], embeddingModel: 'text-embedding-3-small', tenantId: 'tenant-1', userId: 'user-1', statementTimeoutMs: 1000 });
+    const [sql, params] = mocks.clientQuery.mock.calls[2] as [string, unknown[]];
+    expect(sql).toContain("bc.metadata->>'embedding_model' = $5");
+    expect(sql).not.toContain('coalesce');
+    expect(sql.indexOf("bc.metadata->>'embedding_model' = $5")).toBeLessThan(sql.indexOf('order by'));
+    expect(params).toEqual(['[0.1,0.2]', 0.35, 5, 'tenant-1', 'text-embedding-3-small']);
   });
   it('rejects missing context and invalid timeouts before opening a connection', async () => {
     await expect(

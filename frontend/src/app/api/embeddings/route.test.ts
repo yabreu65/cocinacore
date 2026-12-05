@@ -1,5 +1,6 @@
+import { verifyEmbeddingAttestation } from '@/lib/ai/embedding-provenance';
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getGeminiApiKey: vi.fn(),
@@ -49,6 +50,22 @@ describe('POST /api/embeddings error boundary', () => {
     });
   });
 
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+  it('returns OpenAI vectors signed for the authenticated owner only', async () => {
+    vi.stubEnv('EMBEDDING_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    vi.stubEnv('AUTH_SECRET', 'test-only-secret');
+    const embedding = Array<number>(1536).fill(0.1);
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ model: 'text-embedding-3-small', data: [{index:0,embedding}] }));
+    vi.stubGlobal('fetch',fetchMock);
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    const result = await response.json() as {modelUsed:string;embeddings:number[][];proofs:string[]};
+    expect(result.modelUsed).toBe('text-embedding-3-small');
+    expect(verifyEmbeddingAttestation({userId:'owner-1',tenantId:null,library:'global'}, 'text-embedding-3-small','cebolla',result.embeddings[0],result.proofs[0])).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith('https://api.openai.com/v1/embeddings',expect.any(Object));
+  });
   it('returns a generic response when the server key is unavailable', async () => {
     mocks.getGeminiApiKey.mockReturnValue('');
 

@@ -20,6 +20,18 @@ describe('global PDF embedding preparation', () => {
     expect(deadline).toBeGreaterThan(30 * 60 * 1000);
     expect(embeddingDeadlineMs(chunks(1))).toBeLessThan(deadline);
   });
+  it('preserves OpenAI proofs across batches without legacy waits', async () => {
+    const input = chunks(61, 100);
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init: RequestInit) => {
+      const { texts } = JSON.parse(String(init.body)) as { texts: string[] };
+      return Response.json({ modelUsed: 'text-embedding-3-small', embeddings: texts.map((_, i) => vector(i)), proofs: texts.map(t => 'proof-' + t) });
+    }));
+    const wait = vi.fn();
+    const result = await embedPdfChunks(input, undefined, wait);
+    expect(result).toHaveLength(61);
+    expect(result.proofs).toEqual(input.map(c => 'proof-' + c.content));
+    expect(wait).not.toHaveBeenCalled();
+  });
   it('rejects empty extraction without creating a synthetic chunk', () => {
     expect(() => preparePdfChunks([])).toThrow('no contiene texto extraíble');
   });

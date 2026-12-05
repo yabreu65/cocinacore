@@ -110,17 +110,18 @@ export async function embedPdfChunks(
   onWait?: (completed: number, total: number, seconds: number) => void,
   endpoint = '/api/embeddings',
   signal?: AbortSignal,
-): Promise<number[][]> {
+): Promise<number[][] & { proofs?: string[]; modelUsed?: string }> {
   const candidates = preparePdfChunks(chunks);
   const batches = embeddingBatches(candidates);
-  const embeddings: number[][] = [];
+  const embeddings: number[][] & { proofs?: string[]; modelUsed?: string } = [];
+  let receivedSignedBatch: boolean | undefined;
   let retries = 0;
   const pause = async (seconds: number) => {
     onWait?.(embeddings.length, candidates.length, seconds);
     await new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000));
   };
   for (const texts of batches) {
-    if (embeddings.length > 0) await pause(MIN_BATCH_PAUSE_SECONDS);
+    if (embeddings.length > 0 && embeddings.modelUsed !== 'text-embedding-3-small') await pause(MIN_BATCH_PAUSE_SECONDS);
     let batchRetries = 0;
     let response: Response;
     while (true) {
@@ -151,6 +152,20 @@ export async function embedPdfChunks(
       ? payload.embeddings : null;
     if (!Array.isArray(vectors) || vectors.length !== texts.length || !vectors.every(isValidVector)) {
       throw new Error('El servicio de embeddings devolvió un resultado incompleto o inválido. No se indexó el PDF.');
+    }
+    const evidence = payload as { proofs?: unknown; modelUsed?: unknown };
+    const signed = evidence.proofs !== undefined;
+    if (receivedSignedBatch !== undefined && receivedSignedBatch !== signed) throw new Error('Cambió el proveedor durante la indexación.');
+    receivedSignedBatch = signed;
+    if (signed) {
+      if (!Array.isArray(evidence.proofs) || evidence.proofs.length !== texts.length ||
+        !evidence.proofs.every(proof => typeof proof === 'string') ||
+        (evidence.modelUsed !== 'gemini-embedding-001' && evidence.modelUsed !== 'text-embedding-3-small') ||
+        (embeddings.modelUsed && embeddings.modelUsed !== evidence.modelUsed)) {
+        throw new Error('El servicio devolvió un índice sin procedencia válida.');
+      }
+      embeddings.modelUsed = evidence.modelUsed;
+      (embeddings.proofs ??= []).push(...(evidence.proofs as string[]));
     }
     embeddings.push(...vectors);
     onProgress?.(embeddings.length, candidates.length);

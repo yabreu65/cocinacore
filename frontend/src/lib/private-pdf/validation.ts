@@ -9,6 +9,7 @@ export type PrivatePdfChunk = {
   content: string;
   pageNumber: number;
   embedding: number[];
+  embeddingProof?: unknown;
 };
 
 export function validatePrivatePdfFile(type: string, bytes: Uint8Array): boolean {

@@ -82,7 +82,7 @@ export async function uploadPrivatePdf(
     '/api/library/private-pdfs/embeddings',
     AbortSignal.timeout(embeddingDeadlineMs(candidates)),
   );
-  const chunksJson = JSON.stringify(candidates.map((chunk, index) => ({ ...chunk, embedding: embeddings[index] })));
+  const chunksJson = JSON.stringify(candidates.map((chunk, index) => ({ ...chunk, embedding: embeddings[index], ...(embeddings.proofs ? { embeddingProof: embeddings.proofs[index] } : {}) })));
   assertPdfUploadSize(file.size + metadataBytes + new TextEncoder().encode(chunksJson).byteLength);
   const form = new FormData();
   form.set('file', file);
