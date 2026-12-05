@@ -234,6 +234,9 @@ const options = ['Rice bowl', 'Bean soup', 'Tomato pasta'].map((title) => ({
 describe('POST /api/today', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.unstubAllEnvs();
+    vi.stubEnv('AI_PROVIDER', undefined);
+    vi.stubEnv('OPENAI_API_KEY', '');
     vi.stubGlobal('fetch', fetchMock);
     requireUserMock.mockResolvedValue({ id: 'user-1', tenant: { tenantId: 'tenant-1' } });
     rateLimitMock.mockResolvedValue({
@@ -259,6 +262,104 @@ describe('POST /api/today', () => {
     planMock.mockResolvedValue(null);
     ragMock.mockResolvedValue({ context: '', citations: [], ragContextUsed: false });
     fetchMock.mockResolvedValue(providerResponse(options));
+  });
+
+  it('uses OpenAI exclusively and logs only aggregate usage', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'completed',
+          output: [{ content: [{ type: 'output_text', text: JSON.stringify({ options }) }] }],
+          usage: { input_tokens: 12, output_tokens: 34, total_tokens: 46 },
+        })
+      )
+    );
+    const { POST } = await import('./route');
+    const result = await readTodayPayload(await POST(request({ slot: 'lunch' })));
+    expect(result.status).toBe('success');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://api.openai.com/v1/responses');
+    expect(diagnosticText()).toContain('"totalTokens":46');
+    expect(diagnosticText()).not.toContain('test-openai-key');
+    expect(diagnosticText()).not.toContain('Rice bowl');
+  });
+
+  it.each(['openai', 'invalid', ''])(
+    'fails closed for %s without Gemini generation',
+    async (provider) => {
+      vi.stubEnv('AI_PROVIDER', provider);
+      vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+      fetchMock.mockRejectedValueOnce(new Error('private provider failure'));
+      const { POST } = await import('./route');
+      const result = await readTodayPayload(await POST(request({ slot: 'lunch' })));
+      expect(result.status).toBe('degraded');
+      if (provider !== 'openai') {
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(ragMock).not.toHaveBeenCalled();
+      }
+      expect(fetchMock.mock.calls.every(([url]) => !String(url).includes(':generateContent'))).toBe(
+        true
+      );
+      expect(diagnosticText()).not.toContain('private provider failure');
+    }
+  );
+
+  it('does not call either generation provider when the OpenAI key is missing', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    const { POST } = await import('./route');
+    expect((await readTodayPayload(await POST(request({ slot: 'lunch' })))).status).toBe(
+      'degraded'
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(ragMock).not.toHaveBeenCalled();
+  });
+
+  it('records valid usage when OpenAI output is invalid JSON', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'completed',
+          output: [{ content: [{ type: 'output_text', text: 'not json' }] }],
+          usage: { input_tokens: 12, output_tokens: 34, total_tokens: 46 },
+        })
+      )
+    );
+    const { POST } = await import('./route');
+    expect((await readTodayPayload(await POST(request({ slot: 'lunch' })))).status).toBe(
+      'degraded'
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(diagnosticText()).toContain('"totalTokens":46');
+  });
+
+  it('uses Gemini when explicitly selected', async () => {
+    vi.stubEnv('AI_PROVIDER', 'gemini');
+    const { POST } = await import('./route');
+    expect((await readTodayPayload(await POST(request({ slot: 'lunch' })))).status).toBe('success');
+    expect(String(fetchMock.mock.calls[0][0])).toContain(':generateContent');
+  });
+
+  it('applies restrictions to OpenAI output', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    const unsafe = options.map((option) => ({ ...option, ingredients: ['peanuts'] }));
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          status: 'completed',
+          output: [
+            { content: [{ type: 'output_text', text: JSON.stringify({ options: unsafe }) }] },
+          ],
+        })
+      )
+    );
+    const { POST } = await import('./route');
+    const result = await readTodayPayload(await POST(request({ slot: 'lunch' })));
+    expect(result).toMatchObject({ status: 'degraded', options: [] });
   });
 
   it('sends a supported responseSchema without additionalProperties constraints', async () => {
@@ -334,6 +435,7 @@ describe('POST /api/today', () => {
       'inventoryCount',
       'model',
       'profileConfigured',
+      'provider',
       'providerOptionCount',
       'ragOutcome',
       'rankingOutcome',
@@ -855,7 +957,16 @@ describe('POST /api/today', () => {
   it('ranks validated persisted fallback candidates and computes truthful source/reason/ingredient details', async () => {
     const { POST } = await import('./route');
     profileMock.mockResolvedValueOnce({ ...profile, allergies: [] });
-    termsMock.mockResolvedValueOnce([{ user_id: 'user-1', term_id: 'avoid-cilantro', preference_type: 'avoid', term_label: 'cilantro', weight: 1, created_at: '' }]);
+    termsMock.mockResolvedValueOnce([
+      {
+        user_id: 'user-1',
+        term_id: 'avoid-cilantro',
+        preference_type: 'avoid',
+        term_label: 'cilantro',
+        weight: 1,
+        created_at: '',
+      },
+    ]);
     historyMock.mockResolvedValueOnce([
       {
         recipe_title: 'Saved safe lunch',
@@ -1116,7 +1227,7 @@ describe('POST /api/today', () => {
     vi.useFakeTimers();
     try {
       const { POST } = await import('./route');
-    profileMock.mockResolvedValueOnce({ ...profile, allergies: [] });
+      profileMock.mockResolvedValueOnce({ ...profile, allergies: [] });
       historyMock.mockResolvedValueOnce([
         {
           recipe_title: 'Safe timeout fallback',

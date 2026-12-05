@@ -29,6 +29,7 @@ function request(
 
 describe('POST /api/meal-plan/inventory-suggestion error boundary', () => {
   beforeEach(() => {
+    vi.stubEnv('AI_PROVIDER', undefined);
     vi.clearAllMocks();
     mocks.getGeminiApiKey.mockReturnValue('test-key');
     mocks.getGeminiModel.mockReturnValue('test-model');
@@ -44,6 +45,34 @@ describe('POST /api/meal-plan/inventory-suggestion error boundary', () => {
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('uses Luna and validates suggested quantities', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    vi.stubEnv('OPENAI_MODEL', 'gpt-6-luna');
+    const item = { ingredient: 'Tomate', quantity: 2, unit: 'unidad', estimated: true, confidence: 0.8, source: 'Almuerzo' };
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({
+      status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ items: [item] }) }] }],
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const response = await POST(request());
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ items: [item] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
+  });
+
+  it('does not call Gemini when OpenAI fails or is unconfigured', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    const fetchMock = vi.fn().mockResolvedValue(new Response('private', { status: 429 }));
+    vi.stubGlobal('fetch', fetchMock);
+    expect((await POST(request())).status).toBe(502);
+    vi.stubEnv('OPENAI_API_KEY', '');
+    expect((await POST(request())).status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('returns a generic response when the server key is unavailable', async () => {

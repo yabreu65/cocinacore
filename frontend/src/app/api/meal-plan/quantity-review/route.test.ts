@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST, PUT } from './route';
 import type { QuantityReviewItem } from '@/lib/meal-planner/quantity-review';
@@ -16,7 +16,9 @@ const request = (method: string, body: unknown) => new NextRequest('http://local
 type PlanRow = { id: string; user_id: string; tenant_id: string; updated_at: string; period: string; people_count: number; restrictions: string[]; calendar_payload: ReturnType<typeof calendar> };
 let row: PlanRow;
 let query: ReturnType<typeof vi.fn>;
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
+  vi.stubEnv('AI_PROVIDER', undefined);
   vi.clearAllMocks();
   row = { id, user_id: 'user', tenant_id: 'tenant', updated_at: '2026-11-20T00:00:00.000Z', period: 'week', people_count: 4, restrictions: [], calendar_payload: calendar() };
   query = vi.fn().mockResolvedValue({ rows: [row] });
@@ -33,6 +35,29 @@ beforeEach(() => {
 });
 
 describe('quantity review route', () => {
+  it('uses Luna for day batches without persisting unconfirmed amounts', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', 'test-key');
+    vi.stubEnv('OPENAI_MODEL', 'gpt-6-luna');
+    mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+      expect(url).toBe('https://api.openai.com/v1/responses');
+      const payload = JSON.parse(String(init.body)) as { input: string; model: string };
+      expect(payload.model).toBe('gpt-6-luna');
+      const missing = JSON.parse(payload.input.slice(payload.input.indexOf('Pendientes: ') + 'Pendientes: '.length)) as QuantityReviewItem[];
+      return Response.json({ status: 'completed', output: [{ content: [{ type: 'output_text', text: JSON.stringify({ items: missing.map(item => ({ ...item, quantity: 100, unit: 'g' })) }) }] }] });
+    });
+    const response = await POST(request('POST', { mealPlanId: id }));
+    expect(response.status).toBe(200);
+    expect((await response.json() as Proposal).items).toHaveLength(21);
+    expect(mocks.fetch).toHaveBeenCalledTimes(7);
+    expect(query).not.toHaveBeenCalled();
+  });
+  it('rejects missing OpenAI configuration without fallback', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    expect((await POST(request('POST', { mealPlanId: id }))).status).toBe(503);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
   it('requires authentication and does not call the provider', async () => {
     mocks.requireUser.mockRejectedValue(new Error());
     expect((await POST(request('POST', { mealPlanId: id }))).status).toBe(401);

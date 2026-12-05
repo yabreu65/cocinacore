@@ -1,3 +1,4 @@
+import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { assessLocalRecipeRestrictions } from '@/lib/recipes/structured-ingredients';
 import { profileAllergyContext } from '@/lib/profile/culinary-profile-contract';
 import {
@@ -9,6 +10,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse, type OpenAIUsage } from '@/lib/ai/openai-generation';
 import { serverLogger } from '@/lib/serverLogger';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getRetryAfterSeconds } from '@/lib/rate-limit-identity';
@@ -203,6 +206,7 @@ type RagOutcome =
 type GenerationOutcome =
   | 'success'
   | 'not_configured'
+  | 'invalid_provider'
   | 'http_non_2xx'
   | 'timeout'
   | 'network_error'
@@ -219,6 +223,7 @@ type ProviderLoadResult = {
   outcome: GenerationOutcome;
   httpStatus?: number;
   ragOutcome: RagOutcome;
+  usage?: OpenAIUsage;
 };
 type GenerationLoadResult = {
   options: Candidate[] | null;
@@ -248,6 +253,8 @@ function logTodayPipeline(input: {
   profileConfigured: boolean;
   inventoryCount: number;
   model: string;
+  provider: 'openai' | 'gemini' | 'invalid';
+  usage?: OpenAIUsage;
 }): void {
   serverLogger.info('today_pipeline', {
     requestId: input.requestId,
@@ -264,6 +271,14 @@ function logTodayPipeline(input: {
     profileConfigured: input.profileConfigured,
     inventoryCount: input.inventoryCount,
     model: input.model,
+    provider: input.provider,
+    ...(input.usage
+      ? {
+          inputTokens: input.usage.input_tokens,
+          outputTokens: input.usage.output_tokens,
+          totalTokens: input.usage.total_tokens,
+        }
+      : {}),
     schemaId: TODAY_SCHEMA_ID,
     schemaVersion: TODAY_SCHEMA_VERSION,
   });
@@ -295,41 +310,86 @@ async function withProviderTimeout<T>(operation: (signal: AbortSignal) => Promis
 
 async function loadProviderOptions(
   context: TodayProviderContext,
-  apiKey: string,
+  apiKey: string | null,
   tenantId: string,
   userId: string,
-  configuredModel: string
+  configuredModel: string,
+  provider: 'openai' | 'gemini'
 ): Promise<ProviderLoadResult> {
   let ragText = '';
-  let ragOutcome: RagOutcome = 'success';
-  try {
-    const rag = await withProviderTimeout((signal) =>
-      retrieveServerRagContext({
-        apiKey,
-        tenantId,
-        userId,
-        ingredients: context.inventory.map(({ name }) => name).slice(0, 20),
-        mealType: context.slot,
-        restrictions: { allergies: context.allergies, dietaryRules: context.hardAvoid },
-        signal,
-      })
-    );
-    ragText =
-      typeof rag.context === 'string'
-        ? rag.context
-            .replace(/--- CONTEXTO DE RECETARIO CONFIABLE[^\n]*---\s*/gi, '')
-            .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
-            .slice(0, 4000)
-        : '';
-  } catch (error) {
-    ragOutcome =
-      error instanceof ProviderTimeoutError
-        ? 'unavailable_timeout'
-        : error instanceof TypeError || (isRecord(error) && error.name === 'AbortError')
-          ? 'unavailable_network'
-          : 'unavailable_other';
-    // Retrieval is optional; it cannot weaken restrictions or fail the request.
+  const ragApiKey = process.env.EMBEDDING_PROVIDER !== undefined ? getEmbeddingApiKey() : apiKey;
+  let ragOutcome: RagOutcome = ragApiKey ? 'success' : 'not_attempted';
+  if (ragApiKey)
+    try {
+      const rag = await withProviderTimeout((signal) =>
+        retrieveServerRagContext({
+          apiKey: ragApiKey,
+          tenantId,
+          userId,
+          ingredients: context.inventory.map(({ name }) => name).slice(0, 20),
+          mealType: context.slot,
+          restrictions: { allergies: context.allergies, dietaryRules: context.hardAvoid },
+          signal,
+        })
+      );
+      ragText =
+        typeof rag.context === 'string'
+          ? rag.context
+              .replace(/--- CONTEXTO DE RECETARIO CONFIABLE[^\n]*---\s*/gi, '')
+              .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, ' ')
+              .slice(0, 4000)
+          : '';
+    } catch (error) {
+      ragOutcome =
+        error instanceof ProviderTimeoutError
+          ? 'unavailable_timeout'
+          : error instanceof TypeError || (isRecord(error) && error.name === 'AbortError')
+            ? 'unavailable_network'
+            : 'unavailable_other';
+      // Retrieval is optional; it cannot weaken restrictions or fail the request.
+    }
+  if (provider === 'openai') {
+    try {
+      const result = await withProviderTimeout((signal) =>
+        generateOpenAIResponse({
+          prompt: `${promptFor(context, ragText)}\nJSON schema: ${JSON.stringify(RESPONSE_SCHEMA)}`,
+          model: configuredModel,
+          max_output_tokens: 2048,
+          format: { type: 'json_object' },
+          signal,
+        })
+      );
+      const usage =
+        result.usage && Object.values(result.usage).every((n) => Number.isSafeInteger(n) && n >= 0)
+          ? result.usage
+          : undefined;
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(result.text);
+      } catch {
+        return {
+          options: null,
+          outcome: 'json_parse_error',
+          ragOutcome,
+          ...(usage ? { usage } : {}),
+        };
+      }
+      const options = parseProviderOptions(parsed, context.slot);
+      return {
+        options,
+        outcome: options ? 'success' : 'local_validation_failed',
+        ragOutcome,
+        ...(usage ? { usage } : {}),
+      };
+    } catch (error) {
+      return {
+        options: null,
+        outcome: error instanceof ProviderTimeoutError ? 'timeout' : 'network_error',
+        ragOutcome,
+      };
+    }
   }
+  if (!apiKey) return { options: null, outcome: 'not_configured', ragOutcome };
   try {
     const options = await withProviderTimeout(async (signal): Promise<GenerationLoadResult> => {
       const response = await fetch(
@@ -498,12 +558,23 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Today is temporarily unavailable' }, { status: 503 });
   const context = contextResult.providerContext;
   const requestId = randomUUID();
-  const configuredModel = getGeminiModel();
+  const selection = process.env.AI_PROVIDER;
+  const provider =
+    selection === undefined || selection === 'gemini'
+      ? 'gemini'
+      : selection === 'openai'
+        ? 'openai'
+        : 'invalid';
+  const configuredModel =
+    provider === 'openai' ? getOpenAIModel() : provider === 'gemini' ? getGeminiModel() : 'none';
   const model = safeModelIdentifier(configuredModel);
   const apiKey = getGeminiApiKey();
-  const providerLoad = apiKey
-    ? await loadProviderOptions(context, apiKey, tenantId, user.id, configuredModel)
-    : { options: null, outcome: 'not_configured' as const, ragOutcome: 'not_attempted' as const };
+  const providerLoad: ProviderLoadResult =
+    provider === 'invalid'
+      ? { options: null, outcome: 'invalid_provider', ragOutcome: 'not_attempted' }
+      : (provider === 'openai' ? getOpenAIApiKey() : apiKey)
+        ? await loadProviderOptions(context, apiKey, tenantId, user.id, configuredModel, provider)
+        : { options: null, outcome: 'not_configured', ragOutcome: 'not_attempted' };
   const providerOptions = providerLoad.options;
   const rankedProvider = rankOneSlotOptions(providerOptions ?? [], {
     asOf,
@@ -523,38 +594,44 @@ export async function POST(request: NextRequest) {
   ).catch(() => []);
 
   const localCandidates: LocalFirstCandidate[] = [
-    ...persistentRecipes.filter((recipe) => assessLocalRecipeRestrictions(
-      recipe.current_version.ingredients.map(({ name }) => name),
-      [recipe.current_version.title, recipe.current_version.instructions ?? ''],
-      context.allergies, context.hardAvoid
-    ).status === 'clear').map(
-      (recipe): LocalFirstCandidate => ({
-        id: recipe.id,
-        title: recipe.current_version.title,
-        slot,
-        ingredients: recipe.current_version.ingredients.map(({ name, quantity, unit }) => {
-          const parsed = typeof quantity === 'string' ? parseQuantity(quantity) : null;
-          return {
-            name,
-            quantity: parsed?.structured ? parsed.value : null,
-            unit: unit ?? (parsed?.structured ? parsed.unit : null),
-          };
-        }),
-        prepMinutes: null,
-        servings: recipe.current_version.servings,
-        source: 'saved_recipe',
-        ...(recipe.current_version.ingredients.some(
-          ({ quantity }) => typeof quantity === 'string' && quantity.trim().length > 0
-        )
-          ? {
-              quantityProvenance: recipe.current_version.source_recipe_history_id
-                ? ('ai_estimate' as const)
-                : ('unknown' as const),
-            }
-          : {}),
-        identity: { userId: recipe.user_id, tenantId: recipe.tenant_id },
-      })
-    ),
+    ...persistentRecipes
+      .filter(
+        (recipe) =>
+          assessLocalRecipeRestrictions(
+            recipe.current_version.ingredients.map(({ name }) => name),
+            [recipe.current_version.title, recipe.current_version.instructions ?? ''],
+            context.allergies,
+            context.hardAvoid
+          ).status === 'clear'
+      )
+      .map(
+        (recipe): LocalFirstCandidate => ({
+          id: recipe.id,
+          title: recipe.current_version.title,
+          slot,
+          ingredients: recipe.current_version.ingredients.map(({ name, quantity, unit }) => {
+            const parsed = typeof quantity === 'string' ? parseQuantity(quantity) : null;
+            return {
+              name,
+              quantity: parsed?.structured ? parsed.value : null,
+              unit: unit ?? (parsed?.structured ? parsed.unit : null),
+            };
+          }),
+          prepMinutes: null,
+          servings: recipe.current_version.servings,
+          source: 'saved_recipe',
+          ...(recipe.current_version.ingredients.some(
+            ({ quantity }) => typeof quantity === 'string' && quantity.trim().length > 0
+          )
+            ? {
+                quantityProvenance: recipe.current_version.source_recipe_history_id
+                  ? ('ai_estimate' as const)
+                  : ('unknown' as const),
+              }
+            : {}),
+          identity: { userId: recipe.user_id, tenantId: recipe.tenant_id },
+        })
+      ),
     ...contextResult.localSignals.historyCandidates.map(
       (candidate, index): LocalFirstCandidate => ({
         ...candidate,
@@ -611,6 +688,8 @@ export async function POST(request: NextRequest) {
           ? 'sufficient_safe_options'
           : 'insufficient_safe_options',
     model,
+    provider,
+    ...(providerLoad.usage ? { usage: providerLoad.usage } : {}),
     ...(providerLoad.httpStatus === undefined ? {} : { httpStatus: providerLoad.httpStatus }),
     providerOptionCount: Math.min(providerOptions?.length ?? 0, 5),
     safeProviderCount: Math.min(safeProvider.length, 5),

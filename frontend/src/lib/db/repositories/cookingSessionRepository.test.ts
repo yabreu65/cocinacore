@@ -240,6 +240,10 @@ describe('cooking session exact revision and lock ordering', () => {
     };
     fixture(raw, undefined, ['Maní'], preparation, ['Maní'], history);
     expect(await createCookingSession(input)).toMatchObject({ status: 'applied' });
+    fixture(raw, undefined, ['Maní'], preparation, ['Maní'], { ...history, source: 'openai', recipe_payload: { ...history.recipe_payload, provider: 'openai' } });
+    expect(await createCookingSession(input)).toMatchObject({ status: 'applied' });
+    fixture(raw, undefined, ['Maní'], preparation, ['Maní'], { ...history, source: 'openai' });
+    expect(await createCookingSession(input)).toEqual({ status: 'restrictions_changed' });
     fixture(raw, undefined, ['Maní'], 'Añadir otra salsa.', ['Maní'], history);
     expect(await createCookingSession(input)).toEqual({ status: 'restrictions_changed' });
     fixture(raw, undefined, ['Maní'], preparation, ['Maní'], { ...history, restrictions_snapshot: { allergies: [], avoid: [] } });

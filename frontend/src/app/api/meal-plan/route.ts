@@ -4,6 +4,8 @@ import { extractGeminiTextResponse } from '@/services/apiDtos';
 import { validateRequest, MealPlanRequestSchema, type MealPlanBody } from '@/lib/validation';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
 import { listInventoryItemsByTenant } from '@/lib/db/repositories/inventoryRepository';
@@ -40,6 +42,12 @@ const AI_REQUEST_TIMEOUT_MS: Record<MealPlanBody['period'], number> = {
   week: 60_000,
   fortnight: 120_000,
   month: 180_000,
+};
+
+const OPENAI_OUTPUT_TOKENS: Record<MealPlanBody['period'], number> = {
+  week: 8192,
+  fortnight: 16384,
+  month: 32768,
 };
 
 class MealPlanProviderError extends Error {
@@ -136,9 +144,13 @@ export async function POST(request: NextRequest) {
 
   const tenantId = user.tenant.tenantId;
 
-  const apiKey = getGeminiApiKey();
+  const provider = process.env.AI_PROVIDER ?? 'gemini';
+  if (provider !== 'openai' && provider !== 'gemini') {
+    return NextResponse.json({ error: 'El proveedor de generación no está configurado correctamente.' }, { status: 503 });
+  }
+  const apiKey = provider === 'openai' ? getOpenAIApiKey() : getGeminiApiKey();
   const baseUrl = getGeminiBaseUrl();
-  const model = getGeminiModel();
+  const model = provider === 'openai' ? getOpenAIModel() : getGeminiModel();
 
   const validation = await validateRequest(request, MealPlanRequestSchema);
   if (!validation.success) {
@@ -190,7 +202,7 @@ export async function POST(request: NextRequest) {
     serverLogger.warn('meal_plan.misconfigured', { requestId });
     return NextResponse.json(
       {
-        error: 'No hay proveedor IA configurado. Definí GEMINI_API_KEY.',
+        error: 'El planificador no está disponible temporalmente.',
       },
       { status: 503 }
     );
@@ -332,7 +344,7 @@ Reglas:
       controller.abort();
     }, AI_REQUEST_TIMEOUT_MS[period]);
     let removeAbortListener = () => {};
-    let payload: unknown;
+    let candidateText: string | null;
     try {
       if (request.signal.aborted) controller.abort();
       const aborted = new Promise<never>((_, reject) => {
@@ -341,8 +353,24 @@ Reglas:
         if (controller.signal.aborted) onAbort();
         else controller.signal.addEventListener('abort', onAbort, { once: true });
       });
-      const providerRequest = async (): Promise<unknown> => {
+      const providerRequest = async (): Promise<string | null> => {
         if (controller.signal.aborted) throw new Error('provider_request_aborted');
+        if (provider === 'openai') {
+          const result = await generateOpenAIResponse({
+            prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(structuredMealPlanResponseJsonSchema), model, max_output_tokens: OPENAI_OUTPUT_TOKENS[period],
+            signal: controller.signal, timeoutMs: AI_REQUEST_TIMEOUT_MS[period],
+            format: { type: 'json_object' },
+          });
+          if (result.usage && Object.values(result.usage).every((n) => Number.isSafeInteger(n) && n >= 0)) {
+            serverLogger.info('meal_plan.provider_usage', {
+              requestId, provider, period,
+              inputTokens: result.usage.input_tokens,
+              outputTokens: result.usage.output_tokens,
+              totalTokens: result.usage.total_tokens,
+            });
+          }
+          return result.text;
+        }
         const response = await fetch(`${baseUrl}/models/${model}:generateContent?key=${apiKey}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -363,17 +391,15 @@ Reglas:
           });
           throw new MealPlanProviderError(response.status);
         }
-        return response.json() as Promise<unknown>;
+        return extractGeminiTextResponse(await response.json());
       };
-      payload = await Promise.race([providerRequest(), aborted]);
+      candidateText = await Promise.race([providerRequest(), aborted]);
       if (controller.signal.aborted) throw new Error(timedOut ? 'provider_request_timeout' : 'provider_request_aborted');
     } finally {
       clearTimeout(timeoutId);
       request.signal.removeEventListener('abort', abortFromClient);
       removeAbortListener();
     }
-
-    const candidateText = extractGeminiTextResponse(payload);
 
     if (!candidateText) {
       serverLogger.warn('meal_plan.invalid_provider_response', {
@@ -481,8 +507,8 @@ Reglas:
     });
     return NextResponse.json({ id: persistedPlan.id, content, plan: parsedPlan.plan });
   } catch (error) {
-    const providerBusy = error instanceof MealPlanProviderError && (error.status === 429 || error.status === 503);
-    const timedOut = error instanceof Error && error.message === 'provider_request_timeout';
+    const providerBusy = (error instanceof MealPlanProviderError || error instanceof OpenAIHttpError) && (error.status === 429 || error.status === 503);
+    const timedOut = error instanceof Error && ['provider_request_timeout', 'OpenAI request timed out'].includes(error.message);
     serverLogger.warn('meal_plan.failed', {
       requestId,
       durationMs: Date.now() - startedAt,

@@ -147,7 +147,7 @@ export default function OwnerGlobalPdfsUploadPage() {
       const chunksJson = JSON.stringify(
         chunkCandidates.map((chunk, index) => ({
           ...chunk,
-          embedding: embeddings[index],
+          embedding: embeddings[index], ...(embeddings.proofs ? { embeddingProof: embeddings.proofs[index] } : {}),
         }))
       );
       assertPdfUploadSize(

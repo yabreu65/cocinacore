@@ -1,3 +1,4 @@
+import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getGeminiApiKey } from '@/lib/ai/gemini-config';
@@ -128,15 +129,16 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
 
     const apiKey = getGeminiApiKey();
     const provider = createCookingTeacherProvider();
-    if (!apiKey || !provider) {
+    if (!provider || (!apiKey && (process.env.AI_PROVIDER ?? 'gemini') === 'gemini')) {
       return NextResponse.json(
         { error: 'El profesor no está disponible temporalmente.' },
         { status: 503 }
       );
     }
 
-    const rag = await retrieveServerRagContext({
-      apiKey,
+    const ragApiKey = process.env.EMBEDDING_PROVIDER !== undefined ? getEmbeddingApiKey() : apiKey;
+    const rag = ragApiKey ? await retrieveServerRagContext({
+      apiKey: ragApiKey,
       tenantId: user.tenant.tenantId,
       userId: user.id,
       ingredients: teacherContext.ingredients.map((ingredient) => ingredient.name),
@@ -148,7 +150,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       },
       signal: budget.controller.signal,
       deadlineAt: budget.deadlineAt,
-    });
+    }) : { context: '', citations: [], ragContextUsed: false };
     const authorizedCitations = rag.citations
       .map(toCookingTeacherKnowledgeReference)
       .filter((citation): citation is NonNullable<typeof citation> => citation !== null);

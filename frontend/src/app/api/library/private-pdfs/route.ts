@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import { scopedTransaction } from '@/lib/db';
 import { checkRateLimit } from '@/lib/rate-limit';
+import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
+import { verifyEmbeddingAttestation } from '@/lib/ai/embedding-provenance';
 import { serverLogger } from '@/lib/serverLogger';
 import { privatePdfStorageConfigured } from '@/lib/private-pdf/config';
 import {
@@ -95,6 +97,12 @@ export async function POST(request: NextRequest) {
   ) {
     return NextResponse.json({ error: 'Invalid upload' }, { status: 400 });
   }
+  const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
+  const selectedModel = explicitSelection ? getSelectedEmbeddingModel() : null;
+  if (explicitSelection && (!selectedModel || chunks.some(chunk =>
+    !verifyEmbeddingAttestation({ userId: user.id, tenantId, library: 'private' }, selectedModel, chunk.content, chunk.embedding, chunk.embeddingProof)))) {
+    return NextResponse.json({ error: 'Invalid embedding provenance' }, { status: 400 });
+  }
   const bytes = await file.arrayBuffer();
   if (!validatePrivatePdfFile(file.type, new Uint8Array(bytes)))
     return NextResponse.json({ error: 'Invalid upload' }, { status: 400 });
@@ -143,7 +151,7 @@ export async function POST(request: NextRequest) {
             tenantId,
             bookId,
             chunk.content,
-            JSON.stringify({ book_title: title.trim(), page_number: chunk.pageNumber }),
+            JSON.stringify({ book_title: title.trim(), page_number: chunk.pageNumber, ...(selectedModel ? { embedding_model: selectedModel } : {}) }),
             `[${chunk.embedding.join(',')}]`
           );
           return `($${n + 1}, $${n + 2}, 'tenant_pdf', $${n + 3}, $${n + 4}::jsonb, $${n + 5}::vector(1536))`;

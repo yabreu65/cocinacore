@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import type {
   RecipeInventoryItemRow,
@@ -217,7 +217,11 @@ function geminiPrompt(): string {
 }
 
 describe('POST /api/meal-plan', () => {
+  afterEach(() => { vi.unstubAllEnvs(); });
   beforeEach(() => {
+    vi.stubEnv('AI_PROVIDER', undefined);
+    vi.stubEnv('OPENAI_API_KEY', 'test-openai-key');
+    vi.stubEnv('OPENAI_MODEL', 'gpt-6-luna');
     requireUserMock.mockReset();
     listInventoryItemsByTenantMock.mockReset();
     findCulinaryProfileByUserIdMock.mockReset();
@@ -255,6 +259,81 @@ describe('POST /api/meal-plan', () => {
     );
     vi.stubGlobal('fetch', fetchMock);
   });
+
+  it.each([['week', 7, 8192], ['fortnight', 14, 16384], ['month', 30, 32768]] as const)(
+    'generates and persists a complete OpenAI %s plan without using Gemini', async (period, dayCount, maxTokens) => {
+      vi.stubEnv('AI_PROVIDER', 'openai');
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        status: 'completed',
+        output: [{ type: 'message', content: [{ type: 'output_text', text: structuredPlanJson(period) }] }],
+        usage: { input_tokens: 120, output_tokens: 250, total_tokens: 370 },
+      })));
+      const response = await POST(request({ mode: 'balanced_ai', period }) as unknown as NextRequest);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ plan: { period, dayCount } });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe('https://api.openai.com/v1/responses');
+      expect(JSON.parse(String(init.body))).toMatchObject({
+        model: 'gpt-6-luna', max_output_tokens: maxTokens, store: false,
+        text: { format: { type: 'json_object' } },
+      });
+      expect(createMealPlanMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it.each([429, 503, 401])('does not fall back after OpenAI HTTP %s', async (status) => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    fetchMock.mockResolvedValueOnce(new Response('private response', { status }));
+    const response = await POST(request({ mode: 'balanced_ai' }) as unknown as NextRequest);
+    expect(response.status).toBe(status === 401 ? 502 : 503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(createMealPlanMock).not.toHaveBeenCalled();
+    expect(await response.text()).not.toContain('private response');
+  });
+
+  it('rejects invalid provider configuration without making a request', async () => {
+    vi.stubEnv('AI_PROVIDER', 'unknown');
+    const response = await POST(request({ mode: 'balanced_ai' }) as unknown as NextRequest);
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(createMealPlanMock).not.toHaveBeenCalled();
+  });
+
+  it('does not fall back when the OpenAI key is missing', async () => {
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    const response = await POST(request({ mode: 'balanced_ai' }) as unknown as NextRequest);
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(createMealPlanMock).not.toHaveBeenCalled();
+  });
+
+  it.each([['week', 60000], ['fortnight', 120000], ['month', 180000]] as const)(
+    'preserves the OpenAI %s deadline even if the response stalls', async (period, timeout) => {
+      vi.stubEnv('AI_PROVIDER', 'openai');
+      vi.useFakeTimers();
+      try {
+        let signal: AbortSignal | undefined;
+        let notify: () => void = () => {};
+        const started = new Promise<void>((resolve) => { notify = resolve; });
+        fetchMock.mockImplementationOnce((_url: string, init: RequestInit) => {
+          signal = init.signal ?? undefined;
+          notify();
+          return new Promise<Response>(() => {});
+        });
+        const pending = POST(request({ mode: 'balanced_ai', period }) as unknown as NextRequest);
+        await started;
+        await vi.advanceTimersByTimeAsync(timeout - 1);
+        expect(signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        expect((await pending).status).toBe(504);
+        expect(signal?.aborted).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(createMealPlanMock).not.toHaveBeenCalled();
+      } finally { vi.useRealTimers(); }
+    }
+  );
 
   it('loads authenticated inventory and persisted profile, ignoring browser-controlled values', async () => {
     findCulinaryProfileByUserIdMock.mockResolvedValue(profile());

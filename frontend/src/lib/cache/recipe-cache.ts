@@ -10,7 +10,7 @@ export type CachedRecipe = {
   recipe: string;
   preparation?: string;
   title: string;
-  provider: 'gemini';
+  provider: 'gemini' | 'openai';
   model?: string;
   mode: 'free' | 'rag';
   structuredIngredients: StructuredRecipeIngredient[];
@@ -35,6 +35,7 @@ export type RecipeCacheKeyInput = {
   inventoryContextHash?: string;
   profileContextHash?: string;
   contextVersion?: string;
+  provider?: 'gemini' | 'openai';
   model?: string;
   /** @deprecated Private profile fields are represented by profileContextHash. */
   identity?: string[];
@@ -55,7 +56,7 @@ const RECIPE_CACHE_TTL_SECONDS = 21600; // 6 hours
 const RECIPE_CACHE_TTL_MS = RECIPE_CACHE_TTL_SECONDS * 1000;
 // Version the cache key locally so changes to cache identity do not require
 // modifying the recipe-generation route.
-const RECIPE_CACHE_KEY_VERSION = 2;
+const RECIPE_CACHE_KEY_VERSION = 3;
 const MEMORY_MAX_ENTRIES = 128;
 const MEMORY_MAX_ENTRY_BYTES = 256 * 1024;
 const CACHE_NAMESPACE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/;
@@ -125,7 +126,7 @@ const cachedRecipeSchema = z.object({
   recipe: z.string().min(1).max(20_000),
   preparation: z.string().min(1).max(20_000).optional(),
   title: z.string().trim().min(1).max(200),
-  provider: z.literal('gemini'),
+  provider: z.enum(['gemini', 'openai']),
   model: z.string().optional(),
   mode: z.enum(['free', 'rag']),
   structuredIngredients: z.array(StructuredWarmupIngredientSchema).min(1).max(100),
@@ -198,6 +199,7 @@ export function buildRecipeCacheKey(input: RecipeCacheKeyInput): string {
     inventoryContextHash: input.inventoryContextHash ?? null,
     profileContextHash: input.profileContextHash ?? null,
     contextVersion: input.contextVersion ?? null,
+    provider: input.provider ?? null,
     model: input.model ?? null,
     chunks: [...input.chunks],
   });

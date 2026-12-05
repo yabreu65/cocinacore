@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
 import { serverLogger } from '@/lib/serverLogger';
 import {
   assertCookingTeacherBudget,
@@ -527,7 +529,57 @@ export class GeminiCookingTeacherProvider implements CookingTeacherProvider {
   }
 }
 
+export class OpenAICookingTeacherProvider implements CookingTeacherProvider {
+  async answer(input: CookingTeacherProviderInput): Promise<CookingTeacherResponse> {
+    const remaining = assertCookingTeacherBudget(input.deadlineAt, input.signal);
+    if (isOutOfScopeCookingTeacherQuestion(input.question)) {
+      return {
+        kind: 'safe_refusal',
+        answer: 'Puedo explicar el paso y la técnica, pero no puedo confirmar seguridad de alergias, proponer sustituciones ni ejecutar cambios en la sesión.',
+        evidence: 'unknown', citations: [],
+        limitations: ['La solicitud está fuera del alcance seguro del profesor.'],
+        sessionMutation: 'none',
+      };
+    }
+    const startedAt = Date.now();
+    try {
+      const result = await generateOpenAIResponse({
+        prompt: buildCookingTeacherPrompt(input),
+        model: getOpenAIModel(),
+        max_output_tokens: maxOutputTokens(),
+        signal: input.signal,
+        timeoutMs: Math.min(remaining, getCookingTeacherTimeoutMs()),
+        format: { type: 'json_object' },
+      });
+      if (result.usage && Object.values(result.usage).every((n) => Number.isSafeInteger(n) && n >= 0)) {
+        serverLogger.info('cooking_teacher.provider_usage', {
+          provider: 'openai', inputTokens: result.usage.input_tokens,
+          outputTokens: result.usage.output_tokens, totalTokens: result.usage.total_tokens,
+        });
+      }
+      assertCookingTeacherBudget(input.deadlineAt, input.signal);
+      const parsed = ProviderResponseSchema.safeParse(extractJson(result.text));
+      if (!parsed.success) throw new Error('Invalid teacher response');
+      return toPublicResponse(parsed.data, input.citations, input.context);
+    } catch {
+      serverLogger.warn('cooking_teacher.provider_unavailable', {
+        provider: 'openai', latencyMs: Date.now() - startedAt,
+      });
+      return {
+        kind: 'provider_unavailable',
+        answer: 'El profesor no está disponible ahora. La sesión de cocina continúa sin cambios.',
+        evidence: 'unavailable', citations: [],
+        limitations: ['No se pudo obtener una explicación del proveedor.'],
+        sessionMutation: 'none',
+      };
+    }
+  }
+}
+
 export function createCookingTeacherProvider(): CookingTeacherProvider | null {
+  const provider = process.env.AI_PROVIDER ?? 'gemini';
+  if (provider === 'openai') return getOpenAIApiKey() ? new OpenAICookingTeacherProvider() : null;
+  if (provider !== 'gemini') return null;
   const apiKey = getGeminiApiKey();
   return apiKey ? new GeminiCookingTeacherProvider(apiKey) : null;
 }

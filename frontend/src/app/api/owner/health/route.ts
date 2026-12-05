@@ -4,7 +4,9 @@ import { requireUser } from '@/lib/auth/server';
 import { query } from '@/lib/db';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 import { serverLogger } from '@/lib/serverLogger';
-import { getGeminiApiKey } from '@/lib/ai/gemini-config';
+import { getGeminiApiKey, getGeminiModel, getGeminiBaseUrl } from '@/lib/ai/gemini-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
+import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
 
 export const runtime = 'nodejs';
 
@@ -23,10 +25,12 @@ interface HealthResponse {
   status: 'ok' | 'degraded';
   timestamp: string;
   version: string;
+  providers: { generation: string; embeddings: string };
   checks: {
     postgresql: SingleCheck;
     redis: SingleCheck;
-    gemini: SingleCheck;
+    generation: SingleCheck;
+    embeddings: SingleCheck;
   };
 }
 
@@ -144,52 +148,28 @@ async function checkRedis(): Promise<SingleCheck> {
 }
 
 // ---------------------------------------------------------------------------
-// Gemini check: GET models list (no token consumption)
+// Active provider model checks (no generation or embedding token consumption)
 // ---------------------------------------------------------------------------
 
-async function checkGemini(): Promise<SingleCheck> {
+async function checkProvider(provider: string, model: string): Promise<SingleCheck> {
   const start = Date.now();
-  let status: CheckStatus = 'fail';
-  let latency = 0;
-
-  const apiKey = getGeminiApiKey();
-  if (!apiKey) {
-    serverLogger.info('health.gemini.not_configured', {});
-    return { status: 'not_configured', latency: 0 };
-  }
-
+  if (provider !== 'openai' && provider !== 'gemini') return { status: 'not_configured', latency: 0 };
+  const apiKey = provider === 'openai' ? getOpenAIApiKey() : getGeminiApiKey();
+  if (!apiKey || !model) return { status: 'not_configured', latency: 0 };
+  const signal = AbortSignal.timeout(HEALTH_CHECK_TIMEOUT_MS);
   try {
-    const response = await withTimeout(
-      fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`, {
-        method: 'GET',
-      }),
-      HEALTH_CHECK_TIMEOUT_MS,
-      'health_gemini'
-    );
-
-    latency = measureLatency(start);
-
-    if (response.ok) {
-      status = 'ok';
-    } else {
-      serverLogger.warn('health.gemini.non_ok_response', {
-        status: response.status,
-      });
-      status = 'fail';
-    }
-  } catch (err) {
-    latency = measureLatency(start);
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('timeout')) {
-      status = 'timeout';
-      serverLogger.warn('health.gemini.timeout', { latency });
-    } else {
-      status = 'fail';
-      serverLogger.warn('health.gemini.failed', { error: msg, latency });
-    }
+    const url = provider === 'openai'
+      ? `https://api.openai.com/v1/models/${encodeURIComponent(model)}`
+      : `${getGeminiBaseUrl()}/models/${encodeURIComponent(model)}`;
+    const response = await fetch(url, {
+      headers: provider === 'openai' ? { Authorization: `Bearer ${apiKey}` } : { 'x-goog-api-key': apiKey },
+      signal, cache: 'no-store',
+    });
+    return { status: response.ok ? 'ok' : 'fail', latency: measureLatency(start) };
+  } catch {
+    // Do not expose URLs, credentials or upstream response bodies.
+    return { status: signal.aborted ? 'timeout' : 'fail', latency: measureLatency(start) };
   }
-
-  return { status, latency };
 }
 
 // ---------------------------------------------------------------------------
@@ -213,22 +193,27 @@ export async function GET(request: NextRequest) {
   serverLogger.info('health.check_started', { requestId });
 
   // Run all checks in parallel
-  const [postgresql, redis, gemini] = await Promise.all([
-    checkPostgreSQL(),
-    checkRedis(),
-    checkGemini(),
+  const generationProvider = process.env.AI_PROVIDER ?? 'gemini';
+  const generationModel = generationProvider === 'openai' ? getOpenAIModel() : generationProvider === 'gemini' ? getGeminiModel() : '';
+  const embeddingModel = getSelectedEmbeddingModel();
+  const embeddingProvider = embeddingModel === 'text-embedding-3-small' ? 'openai' : embeddingModel === 'gemini-embedding-001' ? 'gemini' : 'invalid';
+  const [postgresql, redis, generation, embeddings] = await Promise.all([
+    checkPostgreSQL(), checkRedis(),
+    checkProvider(generationProvider, generationModel),
+    checkProvider(embeddingProvider, embeddingModel ?? ''),
   ]);
 
   const allOk =
     postgresql.status === 'ok' &&
     redis.status === 'ok' &&
-    (gemini.status === 'ok' || gemini.status === 'not_configured');
+    generation.status === 'ok' && embeddings.status === 'ok';
 
   const body: HealthResponse = {
     status: allOk ? 'ok' : 'degraded',
     timestamp: new Date().toISOString(),
     version: APP_VERSION,
-    checks: { postgresql, redis, gemini },
+    providers: { generation: generationModel || 'No configurado', embeddings: embeddingModel ?? 'No configurado' },
+    checks: { postgresql, redis, generation, embeddings },
   };
 
   serverLogger.info('health.check_completed', {
@@ -237,7 +222,8 @@ export async function GET(request: NextRequest) {
     overall: body.status,
     postgresql: postgresql.status,
     redis: redis.status,
-    gemini: gemini.status,
+    generation: generation.status,
+    embeddings: embeddings.status,
   });
 
   // Always return 200 so load balancers don't mark the instance as down

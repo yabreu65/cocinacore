@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import { getGeminiApiKey, isConfiguredEmbedding } from '@/lib/ai/gemini-config';
+import { getSelectedEmbeddingModel, getEmbeddingApiKey } from '@/lib/ai/embedding-config';
+import { attestEmbedding } from '@/lib/ai/embedding-provenance';
+import { OpenAIEmbeddingService, OpenAIEmbeddingHttpError } from '@/services/openai-embeddings';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { GeminiBatchRateLimitError, GeminiEmbeddingService } from '@/services/gemini';
 
@@ -10,8 +13,10 @@ export async function POST(request: NextRequest) {
   try { user = await requireUser(request, 'Unauthorized'); }
   catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
   if (!user.tenant) return NextResponse.json({ error: 'Tenant context required' }, { status: 403 });
-  const key = getGeminiApiKey();
-  if (!key) return NextResponse.json({ error: 'Embeddings unavailable' }, { status: 503 });
+  const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
+  const selectedModel = explicitSelection ? getSelectedEmbeddingModel() : null;
+  const key = explicitSelection ? getEmbeddingApiKey() : getGeminiApiKey();
+  if (!key || (explicitSelection && !selectedModel)) return NextResponse.json({ error: 'Embeddings unavailable' }, { status: 503 });
   const limit = await checkRateLimit('private-pdf-embeddings', user.tenant.tenantId, user.id, { requireSharedStore: true });
   if (!limit.success) return NextResponse.json({ error: 'Embeddings unavailable' }, { status: limit.storage === 'unavailable' ? 503 : 429 });
   let body: unknown;
@@ -39,11 +44,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
   try {
-    const embeddings = await new GeminiEmbeddingService(key).generateEmbeddings(texts as string[], request.signal);
+    const embedder = selectedModel === 'text-embedding-3-small' ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(key);
+    const embeddings = await embedder.generateEmbeddings(texts as string[], request.signal);
     if (embeddings.length !== texts.length || !embeddings.every(isConfiguredEmbedding)) throw new Error('Invalid embeddings');
-    return NextResponse.json({ embeddings });
+    const scope = { userId: user.id, tenantId: user.tenant.tenantId, library: 'private' as const };
+    const proofs = selectedModel ? embeddings.map((vector, index) => attestEmbedding(scope, selectedModel, (texts as string[])[index], vector)) : undefined;
+    return NextResponse.json({ embeddings, ...(proofs ? { proofs, modelUsed: selectedModel } : {}) });
   } catch (error) {
-    if (error instanceof GeminiBatchRateLimitError) {
+    if (error instanceof GeminiBatchRateLimitError || (error instanceof OpenAIEmbeddingHttpError && error.status === 429)) {
       const seconds = error.retryAfterSeconds;
       return NextResponse.json(
         { error: 'Embedding quota temporarily exceeded' },

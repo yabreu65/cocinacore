@@ -2,6 +2,8 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import { createGlobalUpload } from '@/lib/owner/global-writer';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
+import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
+import { verifyEmbeddingAttestation } from '@/lib/ai/embedding-provenance';
 import { getStorageAdapter } from '@/lib/storage';
 
 export const runtime = 'nodejs';
@@ -10,6 +12,7 @@ interface ChunkPayload {
   content: string;
   pageNumber: number;
   embedding: number[];
+  embeddingProof?: unknown;
 }
 
 function sanitizeFileName(fileName: string): string {
@@ -47,7 +50,7 @@ function parseChunks(value: FormDataEntryValue | null): ChunkPayload[] {
       : [];
 
     if (!content.trim() || embedding.length === 0) return [];
-    return [{ content, pageNumber, embedding }];
+    return [{ content, pageNumber, embedding, embeddingProof: record.embeddingProof }];
   });
 }
 
@@ -87,6 +90,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
+    const selectedModel = explicitSelection ? getSelectedEmbeddingModel() : null;
+    if (explicitSelection && (!selectedModel || chunks.some(chunk =>
+      !verifyEmbeddingAttestation({ userId: user.id, tenantId: null, library: 'global' }, selectedModel, chunk.content, chunk.embedding, chunk.embeddingProof)))) {
+      return NextResponse.json({ error: 'El índice no tiene procedencia válida. Volvé a indexar el PDF.' }, { status: 400 });
+    }
     const checksum = await sha256Hex(file);
     const safeName = sanitizeFileName(file.name);
     const storedFile = await storage.saveFile({
@@ -124,6 +133,7 @@ export async function POST(request: NextRequest) {
           style: style || null,
           tags,
           storage_path: storedFile.storagePath,
+          ...(selectedModel ? { embedding_model: selectedModel } : {}),
         },
         embedding: chunk.embedding,
       })),

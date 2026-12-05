@@ -1,3 +1,4 @@
+import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { todaySlotForMealType } from '@/lib/recipes/today-handoff';
 import { profileAllergyContext, readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import { assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
@@ -6,6 +7,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { serverLogger } from '@/lib/serverLogger';
 import { extractGeminiTextResponse } from '@/services/apiDtos';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
+import { getOpenAIModel } from '@/lib/ai/openai-config';
+import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
 import {
   buildRecipeCacheKey,
   getCachedRecipe,
@@ -77,7 +80,7 @@ interface CanonicalRecipeResult {
   recipe: string;
   preparation?: string;
   title: string;
-  provider: 'gemini';
+  provider: 'gemini' | 'openai';
   model?: string;
   mode: 'free' | 'rag';
   structuredIngredients: StructuredRecipeIngredient[];
@@ -225,8 +228,12 @@ export async function POST(request: NextRequest) {
   const body: RecipeGenerateBody = validation.data;
   const providerPreference = body.provider ?? 'auto';
   const mode = body.mode === 'rag' ? 'rag' : 'free';
+  const provider = process.env.AI_PROVIDER ?? 'gemini';
+  if (provider !== 'gemini' && provider !== 'openai') {
+    return NextResponse.json({ error: 'El proveedor de generación no está configurado correctamente.' }, { status: 500 });
+  }
   const apiKey = getGeminiApiKey();
-  const model = getGeminiModel();
+  const model = provider === 'openai' ? getOpenAIModel() : getGeminiModel();
   const geminiBaseUrl = getGeminiBaseUrl();
   const warmupCapability = request.headers.get('X-CocinaCore-Warmup-Capability');
 
@@ -342,7 +349,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (!apiKey) {
+    const ragApiKey = process.env.EMBEDDING_PROVIDER !== undefined ? getEmbeddingApiKey() : apiKey;
+    if (!ragApiKey) {
       return NextResponse.json(
         { error: 'Servicio de recetas RAG no disponible.' },
         { status: 503 }
@@ -356,7 +364,7 @@ export async function POST(request: NextRequest) {
 
     try {
       ragContext = await retrieveServerRagContext({
-        apiKey,
+        apiKey: ragApiKey,
         tenantId: ragUser.tenant.tenantId,
         userId: ragUser.id,
         ingredients: ragIngredients,
@@ -465,6 +473,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
     contextVersion: RECIPE_PROMPT_CONTEXT_VERSION,
+    provider,
     model,
     chunks: mode === 'rag' && ragContext.context ? [ragContext.context] : [],
   };
@@ -531,15 +540,29 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
   }
 
   try {
-    if (!apiKey) {
-      throw new Error('Provider unavailable');
+    let raw: string;
+    if (provider === 'openai') {
+      const result = await generateOpenAIResponse({
+        prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(generatedRecipeResponseJsonSchema),
+        model,
+        max_output_tokens: 4096,
+        signal: request.signal,
+        format: { type: 'json_object' },
+      });
+      raw = result.text;
+      if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
+        serverLogger.info('recipe_generate.provider_usage', { requestId, provider,
+          inputTokens: result.usage.input_tokens, outputTokens: result.usage.output_tokens,
+          totalTokens: result.usage.total_tokens });
+      }
+    } else {
+      if (!apiKey) throw new Error('Provider unavailable');
+      raw = await requestGeminiRecipe(
+        `${geminiBaseUrl}/models/${model}:generateContent?key=${apiKey}`,
+        prompt,
+        request.signal
+      );
     }
-
-    const raw = await requestGeminiRecipe(
-      `${geminiBaseUrl}/models/${model}:generateContent?key=${apiKey}`,
-      prompt,
-      request.signal
-    );
     const parsed = parseGeneratedRecipeResponse(raw, peopleCount);
     if (!parsed.success) {
       if (parsed.reason === 'no_compatible_recipe') {
@@ -562,7 +585,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     }
     const { recipe, preparation, title, structuredIngredients } = parsed.value;
     const result: CanonicalRecipeResult = {
-      recipe, preparation, title, provider: 'gemini', model, mode, structuredIngredients,
+      recipe, preparation, title, provider, model, mode, structuredIngredients,
     };
     const rejection = restrictionRejection(result, hardAllergies, requestId);
     if (rejection) return rejection;
@@ -597,7 +620,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     serverLogger.info('recipe_generate.success', {
       requestId,
       durationMs: Date.now() - startedAt,
-      provider: 'gemini',
+      provider,
       mode,
       titleLength: title.length,
     });
@@ -609,7 +632,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
       recipe,
       preparation,
       title,
-      provider: 'gemini',
+      provider,
       model,
       mode,
       structuredIngredients,

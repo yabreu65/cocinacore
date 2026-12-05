@@ -153,6 +153,20 @@ describe('serverLogger', () => {
       }
     });
 
+    it('preserves only validated numeric usage counters without exposing credentials', async () => {
+      const { serverLogger } = await import('./serverLogger');
+      serverLogger.info('usage.event', {
+        inputTokens: 120, outputTokens: 30, totalTokens: 150,
+        thinkingTokens: 'private', accessToken: 12345,
+        nested: { inputTokens: -1, outputTokens: 1.5, totalTokens: 'secret' },
+      });
+      expect(getLastOutput(stdoutSpy)).toMatchObject({
+        inputTokens: 120, outputTokens: 30, totalTokens: 150,
+        thinkingTokens: '[REDACTED]', accessToken: '[REDACTED]',
+        nested: { inputTokens: '[REDACTED]', outputTokens: '[REDACTED]', totalTokens: '[REDACTED]' },
+      });
+    });
+
     it('redacts secret fields', async () => {
       const { serverLogger } = await import('./serverLogger');
 

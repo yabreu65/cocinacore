@@ -31,7 +31,11 @@ function sanitizePayload(payload: LogPayload): LogPayload {
 
   const sanitized: LogPayload = {};
   for (const [key, value] of Object.entries(payload)) {
-    if (SECRET_FIELD_PATTERNS.some((pattern) => pattern.test(key))) {
+    const isUsageCount = ['inputTokens', 'outputTokens', 'totalTokens', 'thinkingTokens'].includes(key)
+      && typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+    if (isUsageCount) {
+      sanitized[key] = value;
+    } else if (SECRET_FIELD_PATTERNS.some((pattern) => pattern.test(key))) {
       sanitized[key] = '[REDACTED]';
     } else if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
       sanitized[key] = sanitizePayload(value as LogPayload);
