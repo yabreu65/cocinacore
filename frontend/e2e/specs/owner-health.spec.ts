@@ -25,6 +25,15 @@ test.describe('Owner System Health', () => {
     await healthPage.goto();
 
     await expect(healthPage.title).toBeVisible();
-    await expect(healthPage.statusCards).toHaveCount(4);
+    await expect(healthPage.statusCards).toHaveCount(5);
+    for (const label of [
+      'PostgreSQL',
+      'Redis',
+      'Generación de CocinaCore',
+      'Búsqueda en recetarios',
+      'Almacenamiento S3 (RustFS)',
+    ]) {
+      await expect(healthPage.statusCards.getByRole('heading', { name: label, exact: true })).toBeVisible();
+    }
   });
 });
