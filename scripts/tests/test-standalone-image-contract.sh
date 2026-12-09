@@ -15,6 +15,7 @@ for path in frontend/scripts/activate-020-capabilities.js frontend/scripts/activ
   grep -Fq "$path" "$D" || fail "missing operational input $path"
   grep -Fqx "!$path" "$I" || fail "missing context input $path"
 done
+grep -Fqx 'COPY frontend/scripts/activated-capabilities-attestation.js frontend/scripts/bootstrap-first-platform-admin.js ./scripts/' "$D" || fail 'missing compiler-only TypeScript integration helpers'
 helper='frontend/e2e/fixtures/family-week-cleanup-contract.ts'
 grep -Fqx "COPY $helper ./e2e/fixtures/" "$D" || fail "missing TypeScript fixture helper"
 grep -Fqx "!$helper" "$I" || fail "missing TypeScript fixture context input"
