@@ -20,13 +20,7 @@ import {
   findActivePasswordResetToken,
   markPasswordResetTokenUsed,
 } from '@/lib/db/repositories/passwordResetRepository';
-import {
-  createInventoryItem,
-  deleteInventoryItem,
-  findInventoryItemById,
-  listInventoryItemsScoped,
-} from '@/lib/db/repositories/inventoryRepository';
-import { manageInventoryItem } from '@/lib/db/repositories/inventoryManagementRepository';
+import { createInventoryItem } from '@/lib/db/repositories/inventoryRepository';
 import {
   createShoppingListItem,
   deleteShoppingListItem,
@@ -164,23 +158,32 @@ describe.skipIf(!enabled)('provisioned runtime PostgreSQL access', () => {
       quantity: '2',
       unit: 'kg',
     });
-    const scope = { tenantId, userId };
-    expect((await findInventoryItemById(inventory.id, tenantId, scope))?.id).toBe(inventory.id);
-    const current = (await listInventoryItemsScoped(scope)).find((row) => row.id === inventory.id);
-    if (!inventory.revision) throw new Error('Missing created inventory revision');
-    expect(current?.revision).toBe(inventory.revision);
-    expect(
-      await manageInventoryItem(scope, {
-        id: inventory.id,
-        revision: inventory.revision,
-        action: 'stock',
-        command: { kind: 'convert', unit: 'g' },
-      })
-    ).toMatchObject({ status: 'updated', item: { quantity: '2000', unit: 'g' } });
-    // Legacy 017/019 grants INSERT, not SELECT, on the movement ledger.
-    // Verify fail-closed deletion here; active RLS CRUD is exercised separately.
-    expect(await deleteInventoryItem(inventory.id, tenantId, scope)).toBe('history_unavailable');
-    expect((await findInventoryItemById(inventory.id, tenantId, scope))?.id).toBe(inventory.id);
+    // This test certifies the historical 019 ACL, not a current application
+    // deployment. Modern inventory reads/edits require 028; exercise the
+    // historical SQL contract here and the real repositories on 029 in the
+    // separate current-schema RLS suite.
+    expect((await admin!.query<{ count: number }>('select count(*)::int as count from public.schema_migrations')).rows[0].count).toBe(19);
+    const readLegacyLot = () => query<{ id: string; quantity: string; unit: string; revision: string }>(
+      `select id, quantity, unit, xmin::text || ':' || extract(epoch from updated_at)::text as revision
+       from public.recipe_inventory_items where id=$1 and tenant_id=$2`, [inventory.id, tenantId]
+    );
+    const initial = (await readLegacyLot()).rows[0];
+    expect(initial).toMatchObject({ id: inventory.id, quantity: '2', unit: 'kg', revision: inventory.revision });
+    expect((await query('select id from public.recipe_inventory_items where tenant_id=$1', [tenantId])).rows).toContainEqual({ id: inventory.id });
+    const converted = await query(
+      `update public.recipe_inventory_items set quantity=$1, unit=$2, updated_at=now()
+       where id=$3 and tenant_id=$4 returning id,quantity,unit`, ['2000', 'g', inventory.id, tenantId]
+    );
+    expect(converted.rows[0]).toEqual({ id: inventory.id, quantity: '2000', unit: 'g' });
+    expect((await readLegacyLot()).rows[0].revision).not.toBe(initial.revision);
+    // 019 has the historical cascading FK and no movement SELECT permission.
+    // Do not delete this lot: certify the actual FK and ACL instead.
+    const retention = await admin!.query<{ protected: boolean }>(
+      `select confdeltype = 'a' as protected from pg_catalog.pg_constraint
+       where conname='inventory_movements_inventory_item_id_fkey'
+       and conrelid='public.inventory_movements'::regclass`
+    );
+    expect(retention.rows).toEqual([{ protected: false }]);
     const permissions = await query<{ can_read: boolean; can_update: boolean; can_delete: boolean }>(
       `select has_table_privilege(current_user, 'public.inventory_movements', 'SELECT') as can_read,
               has_table_privilege(current_user, 'public.inventory_movements', 'UPDATE') as can_update,
@@ -193,8 +196,7 @@ describe.skipIf(!enabled)('provisioned runtime PostgreSQL access', () => {
        values ($1, $2, $3, 'purchase', 1, 'g', 'acl smoke rice')`,
       [tenantId, userId, inventory.id]
     );
-    expect(await deleteInventoryItem(inventory.id, tenantId, scope)).toBe('history_unavailable');
-    expect((await findInventoryItemById(inventory.id, tenantId, scope))?.id).toBe(inventory.id);
+    expect((await readLegacyLot()).rows[0].id).toBe(inventory.id);
     const history = await admin!.query<{ count: string }>(
       'select count(*)::text as count from public.inventory_movements where inventory_item_id = $1 and tenant_id = $2',
       [inventory.id, tenantId]

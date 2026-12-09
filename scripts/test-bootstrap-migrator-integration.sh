@@ -4,7 +4,7 @@ set -eu
 STAGE=initialization
 CHECK=initialization
 ROOT=
-IMAGE='pgvector/pgvector:pg16'
+IMAGE='pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f'
 PREFIX=
 CONTAINER=
 TMP_ROOT=
@@ -611,7 +611,15 @@ expect_provision_failure VECTOR_STATE_MISMATCH
 admin_sql "$DB" 'drop extension vector; drop schema vector_wrong'
 
 set_check provision
-provision >"$LOG" 2>&1
+if provision >"$LOG" 2>&1; then :; else
+  provision_status=$?
+  if grep -Fq 'VECTOR_STATE_MISMATCH: extension vector membership is outside policy.' "$LOG"; then
+    printf '%s\n' 'integration diagnostic: provision vector membership is outside policy' >&2
+  else
+    printf 'integration diagnostic: provision error_class_phase=%s exit_code=%s\n' "$(classify_provisioner_error "$LOG")" "$provision_status" >&2
+  fi
+  exit "$provision_status"
+fi
 grep -q 'trusted ownership are provisioned' "$LOG" || fail 'fresh bootstrap did not finish'
 [ "$(admin_sql "$DB" "select n.nspname||','||r.rolname||','||r.rolsuper from pg_extension e join pg_namespace n on n.oid=e.extnamespace join pg_roles r on r.oid=e.extowner where e.extname='vector'")" = 'public,cocinacore,true' ] || fail 'fresh vector state is invalid'
 [ "$(admin_sql "$DB" "select count(*) from pg_extension where extname='pgcrypto'")" = 0 ] || fail 'bootstrap preinstalled pgcrypto'
@@ -661,13 +669,13 @@ set_check boundary-order-denial
 BOUNDARY_TIMESTAMP=$(admin_sql "$DB" "select applied_at from schema_migrations where filename='019_real_consumption_reconciliation.sql'")
 admin_sql "$DB" "update schema_migrations set applied_at=(select applied_at from schema_migrations where filename='018_cooking_sessions.sql') where filename='019_real_consumption_reconciliation.sql'"
 if MIGRATIONS_DIR="$BOUNDARY_DIR" migrate --verify-boundary 019 >"$LOG" 2>&1; then fail 'ambiguous ledger timestamps were accepted'; fi
-grep -q BOUNDARY_INVALID "$LOG" || fail 'ledger order failure was not explicit'
+grep -q BOUNDARY_INVALID "$LOG" || { printf 'integration diagnostic: ledger order rejection class=%s\n' "$(classify_verify_error "$LOG")" >&2; fail 'ledger order failure was not explicit'; }
 admin_sql "$DB" "update schema_migrations set applied_at='$BOUNDARY_TIMESTAMP' where filename='019_real_consumption_reconciliation.sql'"
 if MIGRATIONS_DIR="$BOUNDARY_DIR" migrate --verify-complete >"$LOG" 2>&1; then fail 'partial ledger was treated as complete'; fi
 grep -q 'Pending migration' "$LOG" || fail 'complete verification did not detect pending fixture'
 for bad_args in '--stop-after 018' '--stop-after 019 --dry-run' '--verify-boundary 019 --verify-complete' '--stop-after' '--unknown' '--lane migration'; do
   # The last case duplicates --lane, supplied by migrate().
-  if migrate $bad_args >"$LOG" 2>&1; then fail 'invalid boundary arguments were accepted'; fi
+  if migrate $bad_args >"$LOG" 2>&1; then printf 'integration diagnostic: unexpected accepted boundary arguments: %s\n' "$bad_args" >&2; fail 'invalid boundary arguments were accepted'; fi
 done
 [ "$(admin_sql "$DB" "select count(*) from schema_migrations")" = 19 ] || fail 'invalid arguments modified ledger'
 set_check migration-marker
@@ -2019,7 +2027,36 @@ after=$(activation_catalog_fingerprint)
 admin_sql "$DB" "INSERT INTO public.schema_migrations(filename,applied_at,checksum) VALUES ('$R3_FILENAME',(SELECT max(applied_at)+interval '1 second' FROM public.schema_migrations),'$R3_CHECKSUM')" >/dev/null
 printf '%s\n' 'PASS: incomplete and ledgerless states fail closed without mutating protected data'
 
-set_check canonical-020-http-and-application-regressions
+# Preserve the historical 020 evidence before advancing the isolated fixture.
+STAGE=activation-contract-policy-fingerprints
+admin_sql "$DB" "select c.relname,p.polname,p.polcmd,p.polpermissive,case when cardinality(p.polroles)=1 then coalesce(r.rolname,'PUBLIC') else 'MULTI' end,coalesce(md5(pg_get_expr(p.polqual,p.polrelid)),'-'),coalesce(md5(pg_get_expr(p.polwithcheck,p.polrelid)),'-') from pg_policy p join pg_class c on c.oid=p.polrelid left join pg_roles r on r.oid=p.polroles[1] where c.relnamespace='public'::regnamespace order by c.relname,p.polname"
+
+
+# The application suite imports current repository code (including 028 archive
+# and 029 metrics). A 020 catalog is not a valid runtime for that code.
+STAGE=current-schema-application-regressions
+set_check current-schema-migrations
+MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql migrate --stop-after 023 >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture migrations 021-023 failed'; }
+# Use the same first-admin role preparer as the standalone installer, with
+# disposable input and no account provisioning. No historical SQL is edited.
+FIRST_ADMIN_FIXTURE_PASSWORD=$(openssl rand -hex 32)
+docker cp "$ROOT/scripts/provision-first-platform-admin-roles.sql" "$CONTAINER:/tmp/provision-first-platform-admin-roles.sql" >/dev/null
+printf '%s\n%s\n%s\n' "$DB" "$FIRST_ADMIN_FIXTURE_PASSWORD" "$FIRST_ADMIN_FIXTURE_PASSWORD" |
+  docker exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U cocinacore -d "$DB" -f /tmp/provision-first-platform-admin-roles.sql >"$LOG" 2>&1 || fail 'current fixture first-admin role preparation failed'
+unset FIRST_ADMIN_FIXTURE_PASSWORD
+MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql migrate --stop-after 024 >"$LOG" 2>&1 || fail 'current fixture migration 024 failed'
+MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql migrate --stop-after 025 >"$LOG" 2>&1 || fail 'current fixture migration 025 failed'
+MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql migrate --stop-after 026 >"$LOG" 2>&1 || fail 'current fixture migration 026 failed'
+MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql migrate --stop-after 028 >"$LOG" 2>&1 || fail 'current fixture migrations 027-028 failed'
+COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" \
+  MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql \
+  node "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap >"$LOG" 2>&1 || fail 'current fixture migration 029 failed'
+migrate --verify-complete >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture verification failed'; }
+grep -q 'Migration ledger is complete' "$LOG" || fail 'current fixture did not attest complete'
+[ "$(admin_sql "$DB" 'select count(*) from public.schema_migrations')" = "$(manifest_migration_count "$ROOT/db/migrations/manifest.json")" ] || fail 'current fixture has an incomplete migration ledger'
+printf '%s\n' 'PASS: current application fixture migrated and attested through 029'
+
+set_check current-schema-http-and-application-regressions
 admin_sql postgres "CREATE DATABASE signup_real_disposable TEMPLATE $DB"
 admin_sql postgres "COMMENT ON DATABASE signup_real_disposable IS 'cocinacore-signup-real-disposable'; REVOKE CREATE,TEMP ON DATABASE signup_real_disposable FROM PUBLIC; GRANT CONNECT ON DATABASE signup_real_disposable TO cocinacore_runtime_rls,cocinacore_auth,cocinacore_owner_metrics,cocinacore_global_writer"
 if [ "$(admin_sql "$DB" "select count(*) from pg_roles where rolname='postgres'")" -ne 0 ]; then fail 'test-only postgres administrator role unexpectedly exists'; fi
@@ -2097,7 +2134,7 @@ for (const secret of [process.argv[3], 'disposable_boundary_only', 'disposable_p
 output = output.replace(/postgres(?:ql)?:\/\/[^\s)'"`]+/g, '[database-url-redacted]');
 process.stderr.write(output.split('\n').slice(-100).join('\n'));
 NODE
-  fail 'canonical 020 PostgreSQL-backed application regressions failed'
+  fail 'current-schema PostgreSQL-backed application regressions failed'
 fi
 if (
   cd "$ROOT/frontend"
@@ -2124,7 +2161,7 @@ for (const secret of [process.argv[3], 'disposable_boundary_only', 'disposable_p
 output = output.replace(/postgres(?:ql)?:\/\/[^\s)'"`]+/g, '[database-url-redacted]');
 process.stderr.write(output.split('\n').slice(-60).join('\n'));
 NODE
-  fail 'canonical 020 PostgreSQL-backed owner-metrics application regressions failed'
+  fail 'current-schema PostgreSQL-backed owner-metrics application regressions failed'
 fi
 if (
   cd "$ROOT/frontend"
@@ -2151,16 +2188,14 @@ for (const secret of [process.argv[3], 'disposable_boundary_only', 'disposable_p
 output = output.replace(/postgres(?:ql)?:\/\/[^\s)'"`]+/g, '[database-url-redacted]');
 process.stderr.write(output.split('\n').slice(-60).join('\n'));
 NODE
-  fail 'canonical 020 PostgreSQL-backed global-writer application regressions failed'
+  fail 'current-schema PostgreSQL-backed global-writer application regressions failed'
 fi
 admin_sql postgres "REVOKE CONNECT ON DATABASE signup_real_disposable FROM cocinacore_metrics_public_probe,cocinacore_writer_public_probe,cocinacore_global_public_probe,postgres" >/dev/null
 admin_sql postgres "DROP DATABASE signup_real_disposable WITH (FORCE)" >/dev/null
 admin_sql postgres "DROP ROLE cocinacore_metrics_public_probe; DROP ROLE cocinacore_writer_public_probe; DROP ROLE cocinacore_global_public_probe; DROP ROLE postgres" >/dev/null
 [ "$(admin_sql postgres "select count(*) from pg_database where datname='signup_real_disposable'")" = 0 ] || fail 'application-regression disposable clone was not dropped'
-printf '%s\n' 'PASS: actual HTTP signup, login, sessions, password reset and directed RLS application regressions passed on canonical 020'
+printf '%s\n' 'PASS: actual HTTP signup, login, sessions, password reset and directed RLS application regressions passed on current schema 029'
 
-STAGE=activation-contract-policy-fingerprints
-admin_sql "$DB" "select c.relname,p.polname,p.polcmd,p.polpermissive,case when cardinality(p.polroles)=1 then coalesce(r.rolname,'PUBLIC') else 'MULTI' end,coalesce(md5(pg_get_expr(p.polqual,p.polrelid)),'-'),coalesce(md5(pg_get_expr(p.polwithcheck,p.polrelid)),'-') from pg_policy p join pg_class c on c.oid=p.polrelid left join pg_roles r on r.oid=p.polroles[1] where c.relnamespace='public'::regnamespace order by c.relname,p.polname"
 
 STAGE=final-cleanup
 set_check cleanup

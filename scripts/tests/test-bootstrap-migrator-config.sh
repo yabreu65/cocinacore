@@ -8,12 +8,16 @@ RUNNER="$ROOT/frontend/scripts/run-migrations.js"
 MANIFEST="$ROOT/db/migrations/manifest.json"
 LOCK_PREFIX='cocinacore:database-change:v1:'
 IMAGE='pgvector/pgvector:pg16'
+# CI must exercise the same immutable, portable image as standalone.
+CI_IMAGE=$(awk '$1 == "image:" && $2 ~ /^pgvector\/pgvector:pg16@sha256:/ { print $2 }' "$ROOT/docker-compose.standalone.yml")
 CI_WORKFLOW="$ROOT/.github/workflows/ci.yml"
 
 fail() {
   printf '%s\n' "config failure: $1" >&2
   exit 1
 }
+
+printf '%s\n' "$CI_IMAGE" | grep -Eq '^pgvector/pgvector:pg16@sha256:[0-9a-f]{64}$' || fail 'standalone PostgreSQL digest is missing'
 
 # Validate the lane opt-in in the E2E step's actual shell run block. The
 # optional --check-ci-workflow mode keeps this contract testable against a
@@ -46,7 +50,7 @@ check_ci_lanes_gate() {
 
 check_ci_postgres_image_prep() {
   workflow=$1
-  awk '
+  awk -v image="$CI_IMAGE" '
     /^  frontend-quality:$/ { in_job = 1; next }
     in_job && /^  [[:alnum:]_-]+:$/ { in_job = 0 }
     in_job && /^      - name: Prepare PostgreSQL integration image$/ {
@@ -59,9 +63,9 @@ check_ci_postgres_image_prep() {
       if ($0 == "      - name: Test bootstrap and migrator PostgreSQL boundary") bootstrap = NR
       if ($0 == "      - name: Test canonical email PostgreSQL invariant") canonical = NR
     }
-    in_job && in_prep && $0 == "        run: docker pull pgvector/pgvector:pg16" { pull = NR }
+    in_job && in_prep && $0 == "        run: docker pull " image { pull = NR }
     END { exit !(prep && pull && bootstrap && canonical && prep < bootstrap && pull < bootstrap && prep < canonical && pull < canonical) }
-  ' "$workflow" || fail 'frontend-quality must explicitly docker pull pgvector/pgvector:pg16 before both PostgreSQL integration tests'
+  ' "$workflow" || fail 'frontend-quality must pull the standalone-pinned PostgreSQL image before both integration tests'
 }
 
 check_standalone_first_admin_sequence() {
@@ -105,6 +109,7 @@ fi
 
 for helper in test-bootstrap-migrator-integration.sh test-canonical-email-integration.sh; do
   helper_path="$ROOT/scripts/$helper"
+  grep -Fxq "IMAGE='${CI_IMAGE}'" "$helper_path" || fail "$helper PostgreSQL image differs from standalone"
   grep -Fq 'until docker exec "$CONTAINER" pg_isready -h 127.0.0.1 -U cocinacore -d "$DB"' "$helper_path" \
     || fail "$helper TCP readiness probe is missing"
   ! grep -Fq 'pg_isready -U cocinacore -d "$DB"' "$helper_path" \
@@ -282,13 +287,15 @@ grep -Fq 'grant select, insert, update on table public.cooking_sessions to cocin
 grep -Fq 'grant select, insert on table public.cooking_session_events to cocinacore_user' "$ROOT/db/migrations/018_cooking_sessions.sql" || fail '018 event runtime grant is missing'
 grep -Fq 'from public, cocinacore_user;' "$ROOT/db/migrations/019_real_consumption_reconciliation.sql" || fail '019 runtime grants are not preceded by a fail-closed revoke'
 grep -Fq 'to cocinacore_user;' "$ROOT/db/migrations/019_real_consumption_reconciliation.sql" || fail '019 runtime grant is missing'
-pull_line=$(grep -nF 'run: docker pull pgvector/pgvector:pg16' "$ROOT/.github/workflows/ci.yml" | head -n 1 | cut -d: -f1)
+pull_line=$(grep -nF "run: docker pull $CI_IMAGE" "$ROOT/.github/workflows/ci.yml" | head -n 1 | cut -d: -f1)
 contract_line=$(grep -nF 'run: sh ../scripts/tests/test-bootstrap-migrator-config.sh' "$ROOT/.github/workflows/ci.yml" | head -n 1 | cut -d: -f1)
-integration_line=$(grep -nF 'run: sh ../scripts/test-bootstrap-migrator-integration.sh' "$ROOT/.github/workflows/ci.yml" | head -n 1 | cut -d: -f1)
+integration_line=$(grep -nF 'run: bash ../scripts/test-bootstrap-migrator-integration.sh' "$ROOT/.github/workflows/ci.yml" | head -n 1 | cut -d: -f1)
 [ -n "$pull_line" ] && [ -n "$contract_line" ] && [ -n "$integration_line" ] &&
   [ "$pull_line" -lt "$integration_line" ] ||
   fail 'CI must pull the PostgreSQL test image before the bootstrap/migrator PostgreSQL integration test'
 check_ci_lanes_gate "$CI_WORKFLOW"
+check_ci_postgres_image_prep "$CI_WORKFLOW"
+grep -Fxq "        image: $CI_IMAGE" "$CI_WORKFLOW" || fail 'E2E PostgreSQL image differs from standalone'
 grep -Fq "$IMAGE" "$ROOT/docker-compose.prod.yml" || fail 'production PostgreSQL image policy is missing'
 grep -q 'arm64 platform manifest' "$ROOT/docs/production/runbook.md" || fail 'portable digest risk is undocumented'
 
