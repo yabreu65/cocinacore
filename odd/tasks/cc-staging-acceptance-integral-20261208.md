@@ -19,3 +19,8 @@ Rama fix/cc-staging-acceptance-20261207; base aeb1845. Conservar candidato; sin 
 - R2 completo: 114/114 aprobadas (Chromium, PostgreSQL/Redis desechables, proveedor simulado, perfil y Today habilitados). Salida 0, limpieza 0. Regresión Vitest 2674 aprobadas, 130 omitidas por condiciones opt-in, cero fallos. TypeScript y ESLint completo aprobados; controles de contratos 95/95 y migraciones 29/29 previamente aprobados.
 - OpenAI real, 8 dic: 3/3 aprobadas, receta 1239 tokens, menú 3053 tokens, tutor 640 tokens; total 4932. Solo datos sintéticos, clave configurada localmente, no expuesta; sin modificar configuración de staging. No se validó consulta oficial de costos: clave administrativa, proyecto y presupuesto aún no configurados.
 - Candidato local aceptado para revisión e integración; CI remoto, revisión del diff y autorización de merge pendientes. Staging y producción no modificados.
+
+## PR 169: corrección del contrato Step 4 (2026-12-09)
+- CI 48217329860 falló en la prueba offline que asumía que la última migración era ordinaria. Reproducción local: límite 029 bootstrap, sin ejecución de SQL de migración.
+- Separados los casos: límite administrativo sin aplicar SQL y rechazo explícito de la migración histórica 020 con la vía legacy. No se modifica migrador, manifiesto, SQL, permisos ni workflows.
+- Step 4 y 12 contratos de CI locales aprobados; actionlint sin hallazgos. Se conserva el requisito de CI remoto aprobado antes del merge.

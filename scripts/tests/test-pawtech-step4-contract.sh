@@ -185,6 +185,7 @@ const functionIdentity = ({ schema, name, arguments: args }) => schema + '.' + n
 const appliedManifestMigrations = () => {
   if (process.env.LEDGER === 'adopted-017') return manifest.migrations.slice(0, 17);
   if (process.env.LEDGER === 'pending-019') return manifest.migrations.slice(0, 18);
+  if (process.env.LEDGER === 'pending-020') return manifest.migrations.slice(0, 19);
   if (process.env.LEDGER === 'pending') return manifest.migrations.slice(0, -1);
   return manifest.migrations;
 };
@@ -319,6 +320,9 @@ class Pool {
               appliedFilenames.delete('019_real_consumption_reconciliation.sql');
               appliedFilenames.delete(manifest.migrations.at(-1).filename);
             }
+            if (process.env.LEDGER === 'pending-020') {
+              for (const migration of manifest.migrations.slice(19)) appliedFilenames.delete(migration.filename);
+            }
             if (process.env.LEDGER === 'adopted-017') {
               for (const migration of manifest.migrations.slice(17)) appliedFilenames.delete(migration.filename);
             }
@@ -398,6 +402,7 @@ class Pool {
           if (process.env.LEDGER === 'altered') entries[0].checksum = 'f'.repeat(64);
           if (process.env.LEDGER === 'pending' || (process.env.LEDGER === 'pending-018' && process.env.FUTURE_018 === 'yes')) entries = entries.slice(0, -1);
           if (process.env.LEDGER === 'pending-019') entries = entries.slice(0, 18);
+          if (process.env.LEDGER === 'pending-020') entries = entries.slice(0, 19);
           if (process.env.DRIFT_AFTER_PROVISION === 'yes' && queries.some((sql) => sql.startsWith('create table if not exists public.schema_migrations'))) {
             entries = manifest.migrations.map((entry, index) => ({
               filename: entry.filename, checksum: entry.sha256,
@@ -602,10 +607,18 @@ for (const mode of ['--dry-run', '']) {
   const matching = run(mode, 'pending', false, false, 'none', 'valid', 'valid', { MIGRATION_EXPECTED_PENDING: expectedPending });
   if (mode === '') {
     const output = `${matching.stdout}${matching.stderr}`;
-    if (matching.status !== 1 ||
+    if (migrations.at(-1).lane === 'bootstrap') {
+      if (matching.status !== 0 ||
+          !output.includes(`BOUNDARY ${expectedPending} requires --lane bootstrap`) ||
+          output.includes('APPLY ') || output.includes('DONE ') ||
+          output.match(/MIGRATION_SQL_QUERIES=(.*)/)?.[1] !== '[]') {
+        console.error(`offline migration lane must stop at bootstrap boundary without SQL: ${output}`);
+        process.exit(1);
+      }
+    } else if (matching.status !== 1 ||
         !output.includes('PREPARED_CAPABILITIES_RESTRICTED_LANE_REQUIRED') ||
         output.match(/MIGRATION_SQL_QUERIES=(.*)/)?.[1] !== '[]') {
-      console.error(`offline legacy runner must reject migration 020 before SQL: status=${matching.status} stdout=${matching.stdout} stderr=${matching.stderr}`);
+      console.error(`offline legacy runner must reject ordinary post-020 migration before SQL: status=${matching.status} stdout=${matching.stdout} stderr=${matching.stderr}`);
       process.exit(1);
     }
     continue;
@@ -614,6 +627,23 @@ for (const mode of ['--dry-run', '']) {
     console.error(`offline matching expected-pending set failed for ${mode || 'mutating'} mode: status=${matching.status} stdout=${matching.stdout} stderr=${matching.stderr}`);
     process.exit(1);
   }
+}
+// The original 020 rejection must not depend on the final migration's lane.
+const pending020 = migrations.slice(19);
+if (pending020[0]?.id !== '020' || pending020[0]?.lane !== 'migration') {
+  throw new Error('Expected the fixed historical migration 020 boundary.');
+}
+const rejected020 = run('', 'pending-020', false, false, 'none', 'valid', 'valid', {
+  MIGRATION_EXPECTED_PENDING: pending020.map(migration => migration.filename).join(','),
+});
+const rejected020Output = `${rejected020.stdout}${rejected020.stderr}`;
+if (rejected020.status !== 1 ||
+    !rejected020Output.includes('PREPARED_CAPABILITIES_RESTRICTED_LANE_REQUIRED') ||
+    !rejected020Output.includes(`APPLY ${pending020[0].filename}`) ||
+    rejected020Output.includes('DONE ') ||
+    rejected020Output.match(/MIGRATION_SQL_QUERIES=(.*)/)?.[1] !== '[]') {
+  console.error(`offline legacy runner must reject migration 020 before SQL: ${rejected020Output}`);
+  process.exit(1);
 }
 for (const [ledger, expectedStatus, marker] of [
   ['complete', 0, 'Migration ledger is complete.'],
