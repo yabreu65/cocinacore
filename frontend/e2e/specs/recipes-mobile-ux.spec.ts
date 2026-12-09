@@ -59,7 +59,7 @@ test.describe('UX mobile — Mis recetas', () => {
       has: page.getByRole('link', { name: 'Ensalada fresca', exact: true }),
     });
     await card.getByText('Más opciones', { exact: true }).click();
-    await expect(card.getByRole('link', { name: 'Revisar preparación' })).toBeVisible();
+    await expect(card.getByRole('link', { name: 'Revisar preparación' })).toHaveCount(0);
     await expect(card.getByRole('button', { name: 'Añadir a una comida del menú' })).toBeVisible();
 
     await page.getByLabel('Estado de recetas').selectOption('archived');

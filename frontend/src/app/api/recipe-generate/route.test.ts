@@ -253,6 +253,124 @@ describe('POST /api/recipe-generate', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  it.each(['free', 'rag'] as const)('accepts only confirmed ingredients in strict %s mode', async (mode) => {
+    fetchMock.mockResolvedValueOnce(providerResponse({
+      outcome: 'recipe', title: 'Arroz con tomate y huevo', servings: 4,
+      ingredients: ['arroz', 'tomate', 'huevos'].map(name => ({ name, quantity: '1', unit: 'unidad', quantityNote: null })),
+      steps: ['Cocina el arroz y el tomate. Añade los huevos.'],
+    }));
+    const response = await POST(request({ mode, strictIngredients: true, ingredients: ['arroz', 'Tomates', 'huevo'] }) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(geminiPrompt()).toContain('LISTA CERRADA OBLIGATORIA');
+    expect(geminiPrompt()).not.toContain('El inventario no limita los ingredientes');
+    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({ contextVersion: 'recipe-structured-v10-strict-v2' }));
+    expect(createRecipeHistoryMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['aceite de oliva', 'sal', 'agua', 'cebolla', 'ajo', 'tomate seco'])('rejects undeclared %s before caching or persistence in strict mode', async (name) => {
+    fetchMock.mockResolvedValueOnce(providerResponse({
+      outcome: 'recipe', title: 'Arroz', servings: 4,
+      ingredients: ['arroz', name].map(name => ({ name, quantity: '1', unit: 'g', quantityNote: null })),
+      steps: ['Preparar los ingredientes.'],
+    }));
+    const response = await POST(request({ strictIngredients: true, ingredients: ['arroz', 'tomate', 'huevo'] }) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'RECIPE_UNAVAILABLE_INGREDIENT' });
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an extra ingredient from OpenAI and from the cache without persistence', async () => {
+    const candidate = fixtureCandidate('Sopa de tomate\n\nINGREDIENTES\n- 2 unidades tomate\n- 5 g sal');
+    vi.stubEnv('AI_PROVIDER', 'openai');
+    openAIMock.mockResolvedValue({ text: JSON.stringify(candidate), usage: null });
+    const ordinary = await POST(request({ ingredients: ['tomate'] }) as unknown as NextRequest);
+    expect(ordinary.status).toBe(200);
+    const cached: unknown = setCachedRecipeMock.mock.calls[0]?.[1];
+    createRecipeHistoryMock.mockClear();
+    setCachedRecipeMock.mockClear();
+    const strict = { strictIngredients: true, ingredients: ['tomate'] };
+    expect((await POST(request(strict) as unknown as NextRequest)).status).toBe(422);
+    getCachedRecipeMock.mockResolvedValueOnce(cached);
+    expect((await POST(request(strict) as unknown as NextRequest)).status).toBe(422);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
+  it.each([{ ingredients: [] }, { ingredients: ['  '] }, { ingredients: ['123'] }])('rejects missing confirmed ingredient names: %j', async ({ ingredients }) => {
+    const response = await POST(request({ strictIngredients: true, ingredients }) as unknown as NextRequest);
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(openAIMock).not.toHaveBeenCalled();
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['comino', 'tomate', 'sal', 'agua'])('rejects an ingredient introduced only in planned preparation: %s', async (extra) => {
+    const plannedIngredients = [{ name: 'arroz', quantity: 100, unit: 'g' }, { name: 'pollo', quantity: 200, unit: 'g' }];
+    fetchMock.mockResolvedValueOnce(providerResponse({
+      outcome: 'recipe', title: 'Arroz con pollo', servings: 4,
+      ingredients: plannedIngredients.map(i => ({ ...i, quantity: String(i.quantity), quantityNote: null })),
+      steps: ['Prepara el pollo y el arroz. Añade ' + extra + '.'],
+    }));
+    const response = await POST(request({ plannedIngredients, recipeName: 'Arroz con pollo' }) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'RECIPE_PREPARATION_MISMATCH' });
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts a coherent planned preparation and rejects altered quantities from provider or cache', async () => {
+    const plannedIngredients = [{ name: 'arroz', quantity: 100, unit: 'g' }, { name: 'pollo', quantity: 200, unit: 'g' }];
+    const candidate = {
+      outcome: 'recipe', title: 'Arroz con pollo', servings: 4,
+      ingredients: plannedIngredients.map(i => ({ ...i, quantity: String(i.quantity), quantityNote: null })),
+      steps: ['Prepara el pollo y el arroz.'],
+    };
+    const body = { plannedIngredients, recipeName: 'Arroz con pollo' };
+    fetchMock.mockResolvedValueOnce(providerResponse(candidate));
+    expect((await POST(request(body) as unknown as NextRequest)).status).toBe(200);
+    expect(geminiPrompt()).toContain('INGREDIENTES Y CANTIDADES DEL MENÚ (OBLIGATORIO)');
+    expect(geminiPrompt()).toContain('"quantity":100');
+    const cached: unknown = setCachedRecipeMock.mock.calls[0]?.[1];
+    createRecipeHistoryMock.mockClear();
+    setCachedRecipeMock.mockClear();
+    fetchMock.mockResolvedValueOnce(providerResponse({ ...candidate, ingredients: [{ ...candidate.ingredients[0], quantity: '150' }, candidate.ingredients[1]] }));
+    const bad = await POST(request(body) as unknown as NextRequest);
+    expect(bad.status).toBe(422);
+    expect(await bad.json()).toMatchObject({ code: 'RECIPE_PLAN_INGREDIENT_MISMATCH' });
+    getCachedRecipeMock.mockResolvedValueOnce(cached);
+    const wrongPlan = { ...body, plannedIngredients: [{ ...plannedIngredients[0], quantity: 150 }, plannedIngredients[1]] };
+    expect((await POST(request(wrongPlan) as unknown as NextRequest)).status).toBe(422);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a common extra in strict free preparation even when all structured rows are allowed', async () => {
+    fetchMock.mockResolvedValueOnce(providerResponse({
+      outcome: 'recipe', title: 'Arroz', servings: 4,
+      ingredients: [{ name: 'arroz', quantity: '100', unit: 'g', quantityNote: null }],
+      steps: ['Agrega sal al arroz.'],
+    }));
+    const response = await POST(request({ strictIngredients: true, ingredients: ['arroz'] }) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'RECIPE_PREPARATION_MISMATCH' });
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a step that specifies more than the declared quantity', async () => {
+    const plannedIngredients = [{ name: 'arroz', quantity: 100, unit: 'g' }];
+    fetchMock.mockResolvedValueOnce(providerResponse({
+      outcome: 'recipe', title: 'Arroz', servings: 4,
+      ingredients: [{ name: 'arroz', quantity: '100', unit: 'g', quantityNote: null }],
+      steps: ['Agrega 200 g de arroz.'],
+    }));
+    const response = await POST(request({ plannedIngredients }) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ code: 'RECIPE_PREPARATION_MISMATCH' });
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+
   it('routes OpenAI through the shared validation and records real metadata', async () => {
     vi.stubEnv('AI_PROVIDER', 'openai');
     vi.stubEnv('OPENAI_MODEL', 'shared-model');
@@ -699,6 +817,32 @@ describe('POST /api/recipe-generate', () => {
     );
   });
 
+  it('passes the explicit selection into retrieval and partitions its cache context',async()=>{
+    const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope:{kind:'global'}}) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(retrieveServerRagContextMock).toHaveBeenCalledWith(expect.objectContaining({libraryScope:{kind:'global'}}));
+    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({contextVersion:expect.stringContaining('-library-') as unknown}));
+  });
+  it.each([{kind:'private'},{kind:'global'},{kind:'book',library:'private',bookId:'00000000-0000-4000-8000-000000000001'}])('does not silently broaden an explicit source without relevant context (%j)',async(libraryScope)=>{
+    retrieveServerRagContextMock.mockResolvedValueOnce({context:'',citations:[],ragContextUsed:false});
+    const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope}) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({code:'RECIPE_SOURCE_NO_CONTEXT'});
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(getCachedRecipeMock).not.toHaveBeenCalled();
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+  });
+  it('allows an explicitly automatic search to return a clearly unsourced proposal',async()=>{
+    retrieveServerRagContextMock.mockResolvedValueOnce({context:'',citations:[],ragContextUsed:false});
+    const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope:{kind:'all'}}) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ragContextUsed:false,sources:[]});
+  });
+  it.each([{mode:'free',libraryScope:{kind:'private'}},{mode:'rag',libraryScope:{kind:'private',tenantId:'other'}},{mode:'rag',libraryScope:{kind:'book',library:'private',bookId:'invalid'}}])('rejects inconsistent or forged source selection (%j)',async(body)=>{
+    expect((await POST(request(body) as unknown as NextRequest)).status).toBe(400);
+    expect(retrieveServerRagContextMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it('ignores browser chunks for RAG prompts and cache keys', async () => {
     const response = await POST(
       request({

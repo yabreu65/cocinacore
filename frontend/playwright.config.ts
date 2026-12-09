@@ -82,7 +82,7 @@ console.info('[e2e] validated targets (credentials redacted)', {
 });
 
 const standaloneServerCommand = [
-  'env -u DATABASE_URL -u AUTH_DATABASE_URL -u OWNER_METRICS_DATABASE_URL -u OWNER_GLOBAL_WRITER_DATABASE_URL -u BOOTSTRAP_DATABASE_URL -u MIGRATION_DATABASE_URL -u COCINACORE_ACTIVATION_DATABASE_URL npm run build',
+  'env -u DATABASE_URL -u AUTH_DATABASE_URL -u OWNER_METRICS_DATABASE_URL -u OWNER_GLOBAL_WRITER_DATABASE_URL -u BOOTSTRAP_DATABASE_URL -u MIGRATION_DATABASE_URL -u COCINACORE_ACTIVATION_DATABASE_URL npm run build -- --webpack',
   `mkdir -p ${distDir}/standalone/${distDir}`,
   `node -e 'const fs=require("node:fs");const path=require("node:path");const d=process.argv[1];if(!/^\\.next-e2e-[A-Za-z0-9_-]{1,96}$/.test(d))process.exit(1);for(const child of [path.join("standalone",d,"static"),"standalone/public"])fs.rmSync(path.join(d,child),{recursive:true,force:true})' ${distDir}`,
   `cp -R ${distDir}/static ${distDir}/standalone/${distDir}/static`,
@@ -119,6 +119,7 @@ export default defineConfig({
     },
     {
       command: standaloneServerCommand,
+      timeout: 180_000,
       url: `http://127.0.0.1:${appPort}`,
       reuseExistingServer: false,
       env: {

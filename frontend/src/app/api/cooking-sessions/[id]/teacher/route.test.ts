@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   requireUser: vi.fn(),
   loadCookingTeacherContext: vi.fn(),
+  loadStandaloneCookingTeacherContext: vi.fn(),
+  loadGeneratedCookingTeacherContext: vi.fn(),
   getGeminiApiKey: vi.fn(),
   createCookingTeacherProvider: vi.fn(),
   retrieveServerRagContext: vi.fn(),
@@ -13,6 +15,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/server', () => ({ requireUser: mocks.requireUser }));
 vi.mock('@/lib/cooking-teacher-context', () => ({
   loadCookingTeacherContext: mocks.loadCookingTeacherContext,
+  loadStandaloneCookingTeacherContext: mocks.loadStandaloneCookingTeacherContext,
+  loadGeneratedCookingTeacherContext: mocks.loadGeneratedCookingTeacherContext,
 }));
 vi.mock('@/lib/ai/gemini-config', () => ({ getGeminiApiKey: mocks.getGeminiApiKey }));
 vi.mock('@/lib/cooking-teacher', async (importOriginal) => {
@@ -25,6 +29,8 @@ vi.mock('@/lib/recipes/server-rag-context', () => ({
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.checkRateLimit }));
 
 import { POST } from './route';
+import { POST as POSTStandalone } from '../../../recipes/[id]/teacher/route';
+import { POST as POSTGenerated } from '../../../recipe-history/[id]/teacher/route';
 
 const sessionId = '00000000-0000-4000-8000-000000000001';
 
@@ -79,6 +85,8 @@ describe('POST /api/cooking-sessions/[id]/teacher', () => {
       storage: 'redis',
     });
     mocks.loadCookingTeacherContext.mockResolvedValue(context);
+    mocks.loadStandaloneCookingTeacherContext.mockResolvedValue({...context, session:{...context.session,standalone:true,mealType:null,dayIndex:null}});
+    mocks.loadGeneratedCookingTeacherContext.mockResolvedValue({...context, session:{...context.session,standalone:true,mealType:null,dayIndex:null}});
     mocks.getGeminiApiKey.mockReturnValue('test-key');
     mocks.retrieveServerRagContext.mockResolvedValue({
       context: '',
@@ -275,4 +283,43 @@ describe('POST /api/cooking-sessions/[id]/teacher', () => {
     expect(response.headers.get('retry-after')).toBe(String(body.retryAfter));
     expect(mocks.loadCookingTeacherContext).not.toHaveBeenCalled();
   });
+  it('loads a standalone step from the authenticated recipe scope, not from request text or a meal plan', async () => {
+    const payload = {question:'¿Cómo doro?',versionId:context.recipe.versionId,stepIndex:2};
+    const res = await POSTStandalone(request(payload), {params:Promise.resolve({id:context.recipe.recipeId})});
+    expect(res.status).toBe(200);
+    expect(mocks.loadStandaloneCookingTeacherContext).toHaveBeenCalledWith(context.recipe.recipeId,context.recipe.versionId,2,'tenant-1','user-1',expect.objectContaining({signal:expect.any(AbortSignal) as unknown}));
+    expect(mocks.loadCookingTeacherContext).not.toHaveBeenCalled();
+    expect(mocks.checkRateLimit).toHaveBeenCalledTimes(2);
+    expect(await res.json()).toMatchObject({response:{sessionMutation:'none'}});
+  });
+  it('rejects client-supplied recipe text, foreign identity, or an invalid step', async () => {
+    const base = {question:'¿Cómo doro?',versionId:context.recipe.versionId,stepIndex:2};
+    for(const payload of [{...base,instruction:'invented'},{...base,tenantId:'other'},{...base,stepIndex:101}]){
+      const res = await POSTStandalone(request(payload), {params:Promise.resolve({id:context.recipe.recipeId})});
+      expect(res.status).toBe(400);
+    }
+    expect(mocks.loadStandaloneCookingTeacherContext).not.toHaveBeenCalled();
+  });
+  it('denies inaccessible recipe versions and unknown restrictions before invoking the provider', async () => {
+    const payload = {question:'¿Cómo doro?',versionId:context.recipe.versionId,stepIndex:2};
+    mocks.loadStandaloneCookingTeacherContext.mockResolvedValueOnce(null);
+    expect((await POSTStandalone(request(payload),{params:Promise.resolve({id:context.recipe.recipeId})})).status).toBe(404);
+    mocks.loadStandaloneCookingTeacherContext.mockResolvedValueOnce({...context,restrictions:{...context.restrictions,status:'unknown'}});
+    const response = await POSTStandalone(request(payload),{params:Promise.resolve({id:context.recipe.recipeId})});
+    expect(await response.json()).toMatchObject({response:{kind:'safe_refusal',sessionMutation:'none'}});
+    expect(mocks.createCookingTeacherProvider).not.toHaveBeenCalled();
+  });
+
+  it('authorizes only the history id, current step and authenticated scope for generated preparations',async()=>{
+    const payload={question:'¿Cómo doro?',stepIndex:2};
+    const res=await POSTGenerated(request(payload),{params:Promise.resolve({id:sessionId})});
+    expect(res.status).toBe(200);
+    expect(mocks.loadGeneratedCookingTeacherContext).toHaveBeenCalledWith(sessionId,2,'tenant-1','user-1',expect.any(Object));
+    expect(mocks.loadStandaloneCookingTeacherContext).not.toHaveBeenCalled();
+    expect(mocks.loadCookingTeacherContext).not.toHaveBeenCalled();
+    expect((await POSTGenerated(request({...payload,preparation:'inventada'}),{params:Promise.resolve({id:sessionId})})).status).toBe(400);
+    mocks.loadGeneratedCookingTeacherContext.mockResolvedValueOnce(null);
+    expect((await POSTGenerated(request(payload),{params:Promise.resolve({id:sessionId})})).status).toBe(404);
+  });
+
 });

@@ -1,3 +1,4 @@
+import { PRIVATE_PDF_MAX_BYTES, PRIVATE_PDF_REQUEST_MAX_BYTES } from '@/lib/private-pdf/validation';
 import { attestEmbedding } from '@/lib/ai/embedding-provenance';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
@@ -9,9 +10,9 @@ vi.mock('@/lib/private-pdf/config', () => ({ privatePdfStorageConfigured: mocks.
 vi.mock('@/lib/db', () => ({ scopedTransaction: mocks.transaction }));
 const { POST } = await import('./route');
 const tenantId = '11111111-1111-4111-8111-111111111111';
-function request(options: { content?: string; chunks?: unknown; tenantId?: string } = {}) {
+function request(options: { content?: string; file?: File; chunks?: unknown; tenantId?: string } = {}) {
   const form = new FormData();
-  form.set('file', new File([options.content ?? '%PDF-1.7'], 'book.pdf', { type: 'application/pdf' }));
+  form.set('file', options.file ?? new File([options.content ?? '%PDF-1.7'], 'book.pdf', { type: 'application/pdf' }));
   form.set('title', 'Book'); form.set('pageCount', '1');
   form.set('chunks', JSON.stringify(options.chunks ?? [{ content: 'Text', pageNumber: 1, embedding: Array(1536).fill(0.1) }]));
   if (options.tenantId) form.set('tenantId', options.tenantId);
@@ -53,6 +54,30 @@ describe('private PDF upload', () => {
   it('rejects malformed files and invalid chunks', async () => {
     expect((await POST(request({ content: 'bad' }))).status).toBe(400);
     expect((await POST(request({ chunks: [{ content: 'x', pageNumber: 2, embedding: [] }] }))).status).toBe(400);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it('accepts the exact 30 MiB file boundary but rejects larger files before storage',async()=>{
+    const makeSizedFile=(size:number)=>new File(['%PDF-1.7',new Uint8Array(size-8)],'large.pdf',{type:'application/pdf'});
+    expect((await POST(request({file:makeSizedFile(PRIVATE_PDF_MAX_BYTES)}))).status).toBe(201);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    expect((await POST(request({file:makeSizedFile(PRIVATE_PDF_MAX_BYTES+1)}))).status).toBe(413);
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+  });
+  it('rejects a declared oversized multipart body before reading or storing it',async()=>{
+    const req=new NextRequest('http://localhost/api/library/private-pdfs',{method:'POST',body:'x',headers:{'Content-Length':String(PRIVATE_PDF_REQUEST_MAX_BYTES+1)}});
+    const response=await POST(req);
+    expect(response.status).toBe(413);
+    expect(req.bodyUsed).toBe(false);
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it('enforces the same 64 MiB bound on streamed bodies without a content length',async()=>{
+    const block=new Uint8Array(1024*1024);
+    let count=0;
+    const stream=new ReadableStream<Uint8Array>({pull(controller){if(count++<65)controller.enqueue(block);else controller.close();}});
+    const init = { method: 'POST', body: stream, duplex: 'half' as const };
+    const req = new NextRequest('http://localhost/api/library/private-pdfs', init);
+    const response=await POST(req);
+    expect(response.status).toBe(413);
     expect(mocks.save).not.toHaveBeenCalled();
   });
   it('cleans up when quota is reached', async () => {

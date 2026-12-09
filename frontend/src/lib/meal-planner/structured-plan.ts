@@ -53,6 +53,8 @@ export interface StructuredMealPlan {
   availableTimeMinutesSnapshot?: number | null;
   days: StructuredMealPlanDay[];
   schedule?: StructuredMealPlanSchedule;
+  /** Proposed date only; does not authorize purchases or consumption. */
+  proposedStartDate?: string;
 }
 
 export function hasRestrictedMealPlanContent(plan: StructuredMealPlan, restrictions: readonly string[]): boolean {
@@ -209,6 +211,7 @@ Incluye de 1 a 30 ingredientes por comida; cada nombre debe tener de 1 a 120 car
 Cada comida debe incluir prepMinutes como estimación entera de minutos entre 1 y 240; no es una garantía de duración real.
 ${capInstruction}
 Las cantidades numéricas deben ser el total para las ${peopleCount} personas solicitadas, no una cantidad por persona.
+La cantidad de comensales solicitada prevalece sobre el tamaño habitual del hogar indicado en el perfil. Usa siempre ese número para calcular todas las comidas.
 Las cantidades conocidas deben ser números finitos no negativos. Para cantidades desconocidas usa quantity: null y unit: null; no inventes cantidades.`;
 }
 
@@ -220,7 +223,7 @@ function isUnknownArray(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
-function isValidIsoDate(value: string): boolean {
+export function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(`${value}T00:00:00.000Z`);
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -424,6 +427,11 @@ export function parseStructuredMealPlanValue(
     return { success: false, reason: 'schema_invalid' };
   }
   delete (candidate as Record<string, unknown>).availableTimeMinutesSnapshot;
+  const proposedDate = valueRecord.proposedStartDate;
+  if (proposedDate !== undefined && (typeof proposedDate !== 'string' || !isValidIsoDate(proposedDate))) {
+    return { success: false, reason: 'schema_invalid' };
+  }
+  delete (candidate as Record<string, unknown>).proposedStartDate;
 
   const parsedPlan = parseStructuredMealPlanCandidate(candidate, requestedPeriod, true);
   if (!parsedPlan.success) return parsedPlan;
@@ -438,6 +446,9 @@ export function parseStructuredMealPlanValue(
 
   if (parsedPlan.success && snapshot !== undefined) {
     parsedPlan.plan.availableTimeMinutesSnapshot = snapshot as number | null;
+  }
+  if (typeof proposedDate === 'string') {
+    parsedPlan.plan.proposedStartDate = proposedDate;
   }
   if (parsedPlan.success && schedule !== undefined) {
     parsedPlan.plan.schedule = schedule;

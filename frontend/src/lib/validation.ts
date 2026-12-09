@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LibraryScopeSchema } from '@/lib/recipes/library-scope';
 import { readExactRecipeAmount, recipeAmountForImport } from '@/lib/recipes/recipe-amount';
 
 // ---------------------------------------------------------------------------
@@ -8,8 +9,15 @@ import { readExactRecipeAmount, recipeAmountForImport } from '@/lib/recipes/reci
 /** Schema for POST /api/recipe-generate */
 export const RecipeGenerateSchema = z.object({
   ingredients: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
+  strictIngredients: z.boolean().optional(),
+  plannedIngredients: z.array(z.object({
+    name: z.string().trim().min(1).max(200),
+    quantity: z.number().finite().positive().nullable(),
+    unit: z.string().trim().min(1).max(50).nullable(),
+  }).strict()).min(1).max(30).optional(),
   chunks: z.array(z.string().max(2000)).max(20).optional().default([]),
   mode: z.enum(['free', 'rag']).optional().default('free'),
+  libraryScope: LibraryScopeSchema.optional(),
   provider: z.enum(['auto', 'gemini']).optional().default('auto'),
   recipeName: z.string().max(200).optional(),
   availableTimeMinutes: z.number().int().min(5).max(240).nullable().optional(),
@@ -64,6 +72,7 @@ export type MealPlanBody = z.infer<typeof MealPlanSchema>;
  * server-owned session/profile state wins. Unknown fields are rejected.
  */
 export const MealPlanRequestSchema = MealPlanSchema.extend({
+  proposedStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   cuisine: z.string().trim().max(100).optional(),
   country: z.string().trim().max(100).optional(),
   availableTimeMinutes: z.number().int().min(5).max(240).optional(),

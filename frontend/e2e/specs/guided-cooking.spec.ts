@@ -24,6 +24,11 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
     return route.continue();
   });
   await page.route('**/api/cooking-intent-preview?*', (route) => route.fulfill({ json: { preview } }));
+  const questions: unknown[] = [];
+  await page.route('**/api/recipes/recipe-demo/teacher', async route => {
+    questions.push(route.request().postDataJSON());
+    await route.fulfill({json:{response:{kind:'explanation',answer:'Observa un corte uniforme.',evidence:'unknown',citations:[],limitations:[],sessionMutation:'none'}}});
+  });
   await page.goto('/app/cooking-intent?source=recipe&recipeId=recipe-demo');
   await page.getByRole('button', { name: 'Iniciar modo cocina' }).click();
   const cooking = page.getByRole('region', { name: 'Modo cocina' });
@@ -31,6 +36,10 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
   await cooking.getByRole('checkbox', { name: /Papas/ }).check();
   await expect(cooking.getByText('Ingredientes preparados (1/1)')).toBeVisible();
   await expect(cooking.getByText('Paso 1 de 2')).toBeVisible();
+  await cooking.getByRole('button',{name:'Explicame la técnica de este paso.'}).click();
+  await expect(cooking.getByText('Observa un corte uniforme.')).toBeVisible();
+  expect(questions).toEqual([{question:'Explicame la técnica de este paso.',versionId:'version-demo',stepIndex:1}]);
+
   await expect(cooking.getByRole('button', { name: 'Paso anterior' })).toBeDisabled();
   await cooking.getByLabel('Minutos', { exact: true }).fill('1');
   await cooking.getByRole('button', { name: 'Iniciar temporizador' }).click();
@@ -38,6 +47,11 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
   const paused = await cooking.getByLabel('Tiempo restante').innerText();
   await cooking.getByRole('button', { name: 'Siguiente paso' }).click();
   await expect(cooking.getByText('Paso 2 de 2')).toBeVisible();
+  await expect(cooking.getByText('Observa un corte uniforme.')).toHaveCount(0);
+  await cooking.getByRole('button',{name:'Explicame la técnica de este paso.'}).click();
+  await expect(cooking.getByText('Observa un corte uniforme.')).toBeVisible();
+  expect(questions.at(-1)).toEqual({question:'Explicame la técnica de este paso.',versionId:'version-demo',stepIndex:2});
+
   await expect(cooking.getByLabel('Tiempo restante')).toHaveText(paused);
   await cooking.getByRole('button', { name: 'Reanudar temporizador' }).click();
   await cooking.getByRole('button', { name: 'Reiniciar temporizador' }).click();
@@ -47,7 +61,7 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
   await cooking.getByRole('button', { name: 'Siguiente paso' }).click();
   await cooking.getByRole('button', { name: 'Terminar recorrido' }).click();
   await expect(cooking.getByText('No se registró consumo', { exact: false })).toBeVisible();
-  expect(writes).toEqual([]);
+  expect(writes.filter(path=>!path.endsWith('/teacher'))).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   page.once('dialog', (dialog) => dialog.accept());
   await cooking.getByRole('button', { name: 'Salir del modo cocina' }).click();

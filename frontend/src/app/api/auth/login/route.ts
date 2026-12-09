@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { mapAuthError } from '@/lib/auth/errors';
+import { resolveLoginDestination } from '@/lib/auth/access-scope';
+import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 import { LoginSchema } from '@/lib/auth/schemas';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { findUserByEmailForAuth } from '@/lib/db/repositories/userRepository';
@@ -76,7 +78,14 @@ export async function POST(request: NextRequest) {
   }
 
   const session = await createSession(user.id);
-  const response = NextResponse.json({ ok: true, user: session.user });
+  let platform: boolean;
+  try {
+    platform = await isPlatformOwner(session.user);
+  } catch {
+    return NextResponse.json({ error: 'No se pudo comprobar el acceso. Volvé a intentar.' }, { status: 503 });
+  }
+  const redirectTo = resolveLoginDestination(platform, session.user.tenant?.role, parsed.data.next);
+  const response = NextResponse.json({ ok: true, user: session.user, redirectTo });
   await setSessionCookie(response, session);
 
   return response;

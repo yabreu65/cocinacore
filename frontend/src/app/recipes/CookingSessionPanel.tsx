@@ -564,7 +564,7 @@ export default function CookingSessionPanel({ recipeId, versionId, pinnedSlot }:
               </p>
               <p className="mt-2">
                 Para usar el seguimiento de preparación, primero asociá esta receta a un menú. Si
-                solo querés cocinarla ahora, usá el modo cocina paso a paso sin crear un menú.
+                solo querés cocinarla ahora, usá el modo cocina con tutor sin crear un menú.
               </p>
               <div className="mt-3 flex flex-wrap gap-3">
                 <Link

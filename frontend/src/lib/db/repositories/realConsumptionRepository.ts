@@ -245,7 +245,7 @@ async function validateInventory(
     ? { rows: [priorLot.row] }
     : await client.query<RecipeInventoryItemRow>(
         `select * from public.recipe_inventory_items
-      where id = $1 and tenant_id = $2 and user_id = $3
+      where id = $1 and tenant_id = $2 and user_id = $3 and archived_at is null
       for update`,
         [item.inventoryItemId, input.tenantId, input.userId]
       );
@@ -578,7 +578,7 @@ export async function reconcileRealConsumptionInTransaction(
       const updated = await client.query<{ id: string }>(
         `update public.recipe_inventory_items
             set quantity = $1, updated_at = now()
-          where id = $2 and tenant_id = $3 and user_id = $4 returning id`,
+          where id = $2 and tenant_id = $3 and user_id = $4 and archived_at is null returning id`,
         [nextStoredQuantity, inventory.row.id, input.tenantId, input.userId]
       );
       if (updated.rows[0]?.id !== inventory.row.id) throw new RealConsumptionError('conflict');
@@ -670,7 +670,7 @@ export async function listReconciliationInventory(
     const result = await client.query<ReconciliationInventoryOption>(
       `select id, ingredient_name, normalized_name, quantity, unit, expiration_date
          from public.recipe_inventory_items
-        where tenant_id = $1 and user_id = $2
+        where tenant_id = $1 and user_id = $2 and archived_at is null
         order by expiration_date asc nulls last, created_at asc, id asc`,
       [tenantId, userId]
     );

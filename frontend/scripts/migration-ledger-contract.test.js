@@ -170,7 +170,7 @@ test('requires active 023 capabilities before applying or verifying migration 02
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Inspect the CommonJS migration runner source as a static contract.
   const runner = require('node:fs').readFileSync(require.resolve('./run-migrations.js'), 'utf8');
   assert.ok(runner.includes("const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql'"));
-  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION].includes(migration.filename)'));
+  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION].includes(migration.filename)'));
   assert.ok(runner.includes('migration.filename === FIRST_ADMIN_MIGRATION && post020Applied'));
   assert.ok(runner.includes("attestActivatedCapabilities(client, '023')"));
 });
@@ -208,7 +208,7 @@ test('routes 025 through the previous and current attestations', () => {
   assert.match(runner, /migration\.filename === PRIVATE_PDF_MIGRATION && post020Applied[\s\S]*?attestActivatedCapabilities\(client, '024'\)/);
   assert.match(runner, /attestActivatedCapabilities\(client, capabilityVersion\(new Set\(\[migration\.filename\]\)\)\)/);
   assert.match(runner, /attestActivatedCapabilities\(client, capabilityVersion\(applied\)\)/);
-  assert.match(runner, /'024', '025', '026', '027'\]\.includes\(stopAfter\)/);
+  assert.match(runner, /'024', '025', '026', '027', '028'\]\.includes\(stopAfter\)/);
 });
 
 test('pins migration 026 and routes it through exact previous/current capabilities', () => {

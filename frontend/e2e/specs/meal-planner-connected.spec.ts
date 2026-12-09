@@ -94,6 +94,7 @@ test.describe('Connected meal planner', () => {
     await page.getByLabel('Comensales').fill('2');
     await page.getByLabel('Período').selectOption('fortnight');
     await page.getByLabel('Período').selectOption('week');
+    await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
     await page.getByLabel('Cocina base').fill('Italiana');
     await page.getByLabel('Restricciones (separadas por comas)').fill('Sésamo, Lácteos');
 
@@ -111,7 +112,7 @@ test.describe('Connected meal planner', () => {
     await page.getByRole('button', { name: 'Generar menú' }).click();
 
     await expect(page.getByRole('heading', { name: 'Menú generado' })).toBeVisible();
-    await expect(page.getByText('Lunes', { exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Vista semanal del menú' })).toBeVisible();
     expect((await inspectProvider(page)).generationCallCount).toBe(1);
 
     const stored = await latestMealPlan(seed.identity);
@@ -166,6 +167,7 @@ test.describe('Connected meal planner', () => {
     });
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Menú generado' })).toBeVisible();
+    await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
     await expect(page.getByText('tiempo no estimado').first()).toBeVisible();
     await expect(page.getByLabel('Comensales')).toHaveValue('2');
     await expect(page.getByLabel('Período')).toHaveValue('week');
@@ -258,7 +260,7 @@ test.describe('Connected meal planner', () => {
       const callsBefore = (await inspectProvider(page)).generationCallCount;
       await page.goto('/meal-planner');
       await expect(page.getByRole('heading', { name: 'Agenda confirmada' })).toBeVisible();
-      await page.getByRole('button', { name: 'Intercambiar dos comidas del menú' }).click();
+      await page.getByRole('button', { name: 'Cambiar comidas de día' }).click();
       await page.getByLabel('Primera comida').selectOption('1');
       await page.getByLabel('Segunda comida').selectOption('2');
       page.once('dialog', (dialog) => dialog.dismiss());

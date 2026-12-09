@@ -23,6 +23,7 @@ const ScheduleRequestSchema = z
     timeZone: z.string().trim().min(1).max(100),
     confirmed: z.literal(true),
     portionBasisConfirmed: z.literal(true),
+    expectedPeopleCount: z.number().int().min(1).max(100).optional(),
   })
   .strict();
 
@@ -81,6 +82,10 @@ export async function POST(request: NextRequest) {
     persistedPlan.user_id !== user.id
   ) {
     return NextResponse.json({ error: 'No se encontró un menú guardado.' }, { status: 404 });
+  }
+
+  if (validation.data.expectedPeopleCount !== undefined && validation.data.expectedPeopleCount !== persistedPlan.people_count) {
+    return NextResponse.json({ error: 'Los comensales del menú cambiaron. Recargá y revisá las porciones.', code: 'MEAL_PLAN_SCHEDULE_CONFLICT' }, { status: 409 });
   }
 
   const parsedPlan = parseStructuredMealPlanValue(

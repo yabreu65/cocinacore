@@ -1,3 +1,4 @@
+import { numberedCookingSteps } from '@/lib/cooking-session';
 import type { RecipeInventoryItemRow, UserMealPlanRow, UserRecipeDetailDto, UserRecipeVersionRow } from '@/lib/db/types';
 import { classifyWasteExpiration, type WasteExpiryStatus } from '@/lib/waste-prevention';
 import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
@@ -154,7 +155,9 @@ function scaleRequirements(
   }));
 }
 
-function parseSteps(instructions: string): CookingIntentStep[] {
+export function parseCookingPreviewSteps(instructions: string): CookingIntentStep[] {
+  const numbered = numberedCookingSteps(instructions);
+  if (numbered) return numbered;
   const lines = instructions
     .split(/\r?\n/)
     .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
@@ -334,7 +337,7 @@ export function buildCookingIntentPreview(
       requested: requestedPortions ?? originalPortions,
       source: originalPortions === null ? 'unknown' : portionSource,
     },
-    steps: version ? parseSteps(version.instructions) : [],
+    steps: version ? parseCookingPreviewSteps(version.instructions) : [],
     ingredients: ingredientEvidence,
     restrictions,
     limitations,

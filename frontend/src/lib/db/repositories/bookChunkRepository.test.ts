@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), scoped: vi.fn(), clientQuery: vi.fn() }));
 vi.mock('@/lib/db', () => ({ query: mocks.query, scopedTransaction: mocks.scoped }));
-const { searchChunks } = await import('./bookChunkRepository');
+const { searchChunks, listSearchableBooks } = await import('./bookChunkRepository');
 
 describe('scoped semantic search', () => {
   beforeEach(() => {
@@ -53,6 +53,28 @@ describe('scoped semantic search', () => {
     expect(sql).not.toContain('coalesce');
     expect(sql.indexOf("bc.metadata->>'embedding_model' = $5")).toBeLessThan(sql.indexOf('order by'));
     expect(params).toEqual(['[0.1,0.2]', 0.35, 5, 'tenant-1', 'text-embedding-3-small']);
+  });
+  it.each(['global','private'] as const)('restricts %s source before vector ranking',async(kind)=>{
+    await searchChunks({embedding:[0.1],tenantId:'tenant-1',userId:'user-1',statementTimeoutMs:1000,libraryScope:{kind}});
+    const [sql,params]=mocks.clientQuery.mock.calls[2] as [string,unknown[]];
+    expect(sql.indexOf("and bc.source_type = '"+(kind==='global'?'global_pdf':'tenant_pdf')+"'")).toBeLessThan(sql.indexOf('order by'));
+    expect(params).toEqual(['[0.1]',0.35,5,'tenant-1']);
+  });
+  it.each([undefined,'text-embedding-3-small'] as const)('binds the requested book separately from model and tenant (%s)',async(embeddingModel)=>{
+    const bookId='00000000-0000-4000-8000-000000000001';
+    await searchChunks({embedding:[0.1],embeddingModel,tenantId:'tenant-1',userId:'user-1',statementTimeoutMs:1000,libraryScope:{kind:'book',library:'private',bookId}});
+    const [sql,params]=mocks.clientQuery.mock.calls[2] as [string,unknown[]];
+    expect(sql).toContain('and bc.tenant_book_id = $'+(embeddingModel?6:5)+'::uuid');
+    expect(sql).toContain('bc.tenant_id = $4::uuid');
+    expect(params.at(-1)).toBe(bookId);
+  });
+  it('lists only searchable book identifiers and titles under runtime scope',async()=>{
+    await listSearchableBooks({tenantId:'tenant-1',userId:'user-1'},'text-embedding-3-small');
+    const [sql,params]=mocks.clientQuery.mock.calls[0] as [string,unknown[]];
+    expect(sql).toContain('tb.tenant_id=$1::uuid');
+    expect(sql).toContain("bc.metadata->>'embedding_model' = $2");
+    expect(sql).not.toContain('storage_path');
+    expect(params).toEqual(['tenant-1','text-embedding-3-small']);
   });
   it('rejects missing context and invalid timeouts before opening a connection', async () => {
     await expect(

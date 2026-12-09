@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { CookingIntentPreview } from '@/lib/cooking-intent-preview';
 import CookingTools from './CookingTools';
+import CookingTeacherPanel from './CookingTeacherPanel';
 
 export default function GuidedCooking({ preview }: { preview: CookingIntentPreview }) {
   const [open, setOpen] = useState(false);
@@ -11,6 +12,7 @@ export default function GuidedCooking({ preview }: { preview: CookingIntentPrevi
   const [checked, setChecked] = useState<Set<number>>(new Set());
   if (preview.source !== 'saved_recipe' || preview.status === 'blocked' || preview.restrictions.status !== 'clear' || !preview.steps.length) return null;
   const current = preview.steps[step];
+  const originalPortions = preview.portions.original === preview.portions.requested;
   return <section aria-label="Modo cocina" className="mt-4 rounded-2xl border border-bistro-border bg-white p-4">
     <h2 className="font-bistro-heading text-xl font-semibold">Modo cocina</h2>
     <p className="mt-1 text-sm text-bistro-text-secondary">Cociná paso a paso sin crear un menú. Revisá ingredientes, etiquetas y cantidades: la receta no certifica ausencia de alérgenos.</p>
@@ -35,6 +37,7 @@ export default function GuidedCooking({ preview }: { preview: CookingIntentPrevi
         <progress aria-label="Progreso de la receta" value={step + 1} max={preview.steps.length} className="mt-2 h-2 w-full accent-bistro-action-primary" />
         <h3 className="mt-3 break-words text-xl font-semibold">{current.title}</h3>
         <p className="mt-3 whitespace-pre-wrap break-words text-lg leading-relaxed">{current.instruction}</p>
+        {originalPortions ? <div className="mt-4"><CookingTeacherPanel key={preview.recipeVersion.versionId + ':' + current.index} standalone={{ ...preview.recipeVersion, stepIndex: current.index }} /></div> : <p className="mt-3 text-sm text-bistro-text-secondary">El tutor contextual está disponible con las porciones originales de la receta.</p>}
         <div className="mt-4 grid grid-cols-2 gap-2">
           <button type="button" disabled={step === 0} onClick={() => setStep((value) => Math.max(0, value - 1))} className="min-h-12 rounded-xl border border-bistro-border bg-white px-3 font-semibold disabled:opacity-50">Paso anterior</button>
           <button type="button" onClick={() => { if (step + 1 === preview.steps.length) setFinished(true); else setStep((value) => value + 1); }} className="min-h-12 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white">{step + 1 === preview.steps.length ? 'Terminar recorrido' : 'Siguiente paso'}</button>
@@ -42,7 +45,7 @@ export default function GuidedCooking({ preview }: { preview: CookingIntentPrevi
       </div>}
       <CookingTools />
       <button type="button" onClick={() => { if (window.confirm('¿Salir del modo cocina? Se perderán el avance local y el temporizador.')) { setOpen(false); setStep(0); setFinished(false); setChecked(new Set()); } }} className="min-h-11 rounded-xl border border-bistro-border px-3 font-semibold">Salir del modo cocina</button>
-      <p className="text-xs text-bistro-text-secondary">El avance es local a esta página. Para usar el tutor contextual y registrar consumo real, asociá la receta a una comida del menú.</p>
+      <p className="text-xs text-bistro-text-secondary">El avance es local a esta página. Para registrar consumo real, asociá la receta a una comida del menú.</p>
     </div>}
   </section>;
 }

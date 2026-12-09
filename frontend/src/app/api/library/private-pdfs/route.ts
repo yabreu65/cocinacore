@@ -9,16 +9,19 @@ import { serverLogger } from '@/lib/serverLogger';
 import { privatePdfStorageConfigured } from '@/lib/private-pdf/config';
 import {
   PRIVATE_PDF_MAX_BYTES,
+  PRIVATE_PDF_REQUEST_MAX_BYTES,
   validatePrivatePdfFile,
   validatePrivatePdfIndex,
 } from '@/lib/private-pdf/validation';
 import { deleteTenantPdf, saveTenantPdf } from '@/lib/storage/tenantPdfStorage';
 
 export const runtime = 'nodejs';
-const MAX_REQUEST_BYTES = 64 * 1024 * 1024;
+class PayloadTooLarge extends Error {}
 class Conflict extends Error {}
 
 async function boundedFormData(request: NextRequest): Promise<FormData> {
+  const declaredLength = request.headers.get('content-length');
+  if (declaredLength && /^\d+$/.test(declaredLength) && Number(declaredLength) > PRIVATE_PDF_REQUEST_MAX_BYTES) throw new PayloadTooLarge();
   const reader = request.body?.getReader();
   if (!reader) throw new Error('Missing body');
   const parts: Uint8Array[] = [];
@@ -28,9 +31,9 @@ async function boundedFormData(request: NextRequest): Promise<FormData> {
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > MAX_REQUEST_BYTES) {
+      if (size > PRIVATE_PDF_REQUEST_MAX_BYTES) {
         await reader.cancel();
-        throw new Error('Body too large');
+        throw new PayloadTooLarge();
       }
       parts.push(value);
     }
@@ -71,10 +74,12 @@ export async function POST(request: NextRequest) {
   let form: FormData;
   try {
     form = await boundedFormData(request);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLarge) return NextResponse.json({error:'PDF upload too large',code:'PDF_UPLOAD_TOO_LARGE'},{status:413});
     return NextResponse.json({ error: 'Invalid upload' }, { status: 400 });
   }
   const file = form.get('file');
+  if (file instanceof File && file.size > PRIVATE_PDF_MAX_BYTES) return NextResponse.json({error:'PDF file too large',code:'PDF_FILE_TOO_LARGE'},{status:413});
   const title = form.get('title');
   const author = form.get('author');
   const pages = form.get('pageCount');
@@ -88,7 +93,6 @@ export async function POST(request: NextRequest) {
   const pageCount = typeof pages === 'string' && /^\d+$/.test(pages) ? Number(pages) : NaN;
   if (
     !(file instanceof File) ||
-    file.size > PRIVATE_PDF_MAX_BYTES ||
     typeof title !== 'string' ||
     !title.trim() ||
     title.length > 160 ||

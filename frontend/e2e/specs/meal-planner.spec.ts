@@ -1,7 +1,19 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { injectAuth } from '../fixtures/auth';
 import { STUB_MEAL_PLAN_RESPONSE, stubMealPlan } from '../fixtures/stubs';
 import { MealPlannerPage } from '../pages/meal-planner';
+
+type AcceptedSchedule = { startDate: string; timeZone: string; confirmedAt: string; portionConfirmation: { peopleCount: number; confirmedAt: string } };
+
+async function stubAcceptance(page: Page, planId: string, onAccepted?: (schedule: AcceptedSchedule) => void) {
+  await page.route('**/api/meal-plan/schedule', async (route) => {
+    const body = route.request().postDataJSON() as { startDate: string; timeZone: string; expectedPeopleCount: number };
+    const confirmedAt = '2026-01-01T00:00:00Z';
+    const schedule = { startDate: body.startDate, timeZone: body.timeZone, confirmedAt, portionConfirmation: { peopleCount: body.expectedPeopleCount, confirmedAt } };
+    onAccepted?.(schedule);
+    await route.fulfill({ json: { mealPlanId: planId, schedule } });
+  });
+}
 
 test.describe('Meal Planner', () => {
   test('user can generate a meal plan with stubbed AI', async ({ page }) => {
@@ -18,7 +30,7 @@ test.describe('Meal Planner', () => {
     await mealPlannerPage.generatePlan();
 
     // Should see stubbed meal plan content
-    await expect(page.locator('body')).toContainText('LUNES', { timeout: 10000 });
+    await expect(page.getByRole('heading', { name: 'Menú generado' })).toBeVisible({ timeout: 10000 });
   });
 
   test('generates preparation only after clicking one meal and keeps it inline without consuming stock', async ({
@@ -87,6 +99,8 @@ test.describe('Meal Planner', () => {
   }) => {
     await injectAuth(page);
     let confirmationCalls = 0;
+    let acceptedSchedule: AcceptedSchedule | undefined;
+    await stubAcceptance(page, 'plan-u3-e2e', (schedule) => { acceptedSchedule = schedule; });
     const shoppingHorizons: string[] = [];
     await page.route('/api/meal-plan', async (route) => {
       if (route.request().method() === 'GET') {
@@ -139,7 +153,7 @@ test.describe('Meal Planner', () => {
           expectedUpdatedAt: '2026-10-27T00:00:00.000Z',
           sourceFingerprint: 'fixture-source',
           proposal: {
-            plan: STUB_MEAL_PLAN_RESPONSE.plan,
+            plan: { ...STUB_MEAL_PLAN_RESPONSE.plan, schedule: acceptedSchedule },
             changes: [
               {
                 slotKey: '1:dinner',
@@ -164,7 +178,7 @@ test.describe('Meal Planner', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           id: 'plan-u3-e2e',
-          plan: STUB_MEAL_PLAN_RESPONSE.plan,
+          plan: { ...STUB_MEAL_PLAN_RESPONSE.plan, schedule: acceptedSchedule },
           content: 'fixture',
         }),
       });
@@ -174,8 +188,11 @@ test.describe('Meal Planner', () => {
     await mealPlannerPage.goto();
     await mealPlannerPage.generatePlan();
     await expect(page.getByRole('heading', { name: 'Menú generado' })).toBeVisible();
+    expect(shoppingHorizons).toHaveLength(0);
+    await page.getByRole('button', { name: 'Aceptar menú y calcular compras' }).click();
     await page.getByRole('combobox', { name: 'Horizonte' }).selectOption('14');
     await expect.poll(() => shoppingHorizons).toContain('14');
+    await page.getByText('Más opciones del menú', { exact: true }).click();
     await page.getByRole('button', { name: 'Preparar propuesta' }).click();
     await expect(page.getByTestId('adaptive-proposal')).toBeVisible();
     expect(confirmationCalls).toBe(0);
@@ -190,6 +207,7 @@ test.describe('Meal Planner', () => {
   }) => {
     await injectAuth(page);
     const confirmations: string[][] = [];
+    await stubAcceptance(page, 'plan-shopping-e2e');
     const fixtureItem = (name: string, status: 'buy' | 'review', alreadyPresent = false) => ({
       normalizedName: name.toLowerCase(),
       ingredientName: name,
@@ -263,6 +281,7 @@ test.describe('Meal Planner', () => {
     const planner = new MealPlannerPage(page);
     await planner.goto();
     await planner.generatePlan();
+    await page.getByRole('button', { name: 'Aceptar menú y calcular compras' }).click();
     await expect(page.getByText('2 por comprar')).toBeVisible();
     await expect(page.getByText('1 ya en la lista')).toBeVisible();
     await expect(page.getByText('1 requieren revisar cantidad')).toBeVisible();

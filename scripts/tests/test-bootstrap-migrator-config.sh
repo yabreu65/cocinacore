@@ -22,7 +22,7 @@ check_ci_lanes_gate() {
   workflow=$1
   [ -f "$workflow" ] || fail "CI workflow is missing: $workflow"
   awk '
-    /^      - name: Provision migrations 019–027, then run isolated E2E$/ {
+    /^      - name: Provision migrations 019–029, then run isolated E2E$/ {
       in_step = 1
       next
     }
@@ -73,14 +73,15 @@ check_standalone_first_admin_sequence() {
     fail 'standalone bootstrap must reject missing TTY before any setup work'
   grep -Fq 'network_mode: service:postgres' "$ROOT/docker-compose.standalone.yml" ||
     fail 'operations service must use the postgres network namespace for loopback-only installer access'
-  pending='MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 023'
+  pending='MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql npm run db:migrate -- --stop-after 023'
   prepare='psql "$BOOTSTRAP_DATABASE_URL" -X -v ON_ERROR_STOP=1 -f /app/scripts/provision-first-platform-admin-roles.sql'
-  apply='MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 024'
-  apply_private='MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 025'
-  apply_equipment='MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql npm run db:migrate -- --stop-after 026'
-  apply_mobile='MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql npm run db:migrate'
+  apply='MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql npm run db:migrate -- --stop-after 024'
+  apply_private='MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql npm run db:migrate -- --stop-after 025'
+  apply_equipment='MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql npm run db:migrate -- --stop-after 026'
+  apply_mobile='MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql npm run db:migrate'
+  repair='MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql npm run db:migrate:bootstrap'
   verify='npm run db:migrate:verify'
-  for command in "$pending" "$prepare" "$apply" "$apply_private" "$apply_equipment" "$apply_mobile" "$verify"; do
+  for command in "$pending" "$prepare" "$apply" "$apply_private" "$apply_equipment" "$apply_mobile" "$repair" "$verify"; do
     grep -Fq "$command" "$script" || fail "standalone first-admin sequence is missing: $command"
   done
   pending_line=$(grep -nF "$pending" "$script" | cut -d: -f1)
@@ -89,8 +90,9 @@ check_standalone_first_admin_sequence() {
   private_line=$(grep -nF "$apply_private" "$script" | cut -d: -f1)
   equipment_line=$(grep -nF "$apply_equipment" "$script" | cut -d: -f1)
   mobile_line=$(grep -nF "$apply_mobile" "$script" | cut -d: -f1)
+  repair_line=$(grep -nF "$repair" "$script" | cut -d: -f1)
   verify_line=$(grep -nF "$verify" "$script" | tail -n1 | cut -d: -f1)
-  [ "$pending_line" -lt "$prepare_line" ] && [ "$prepare_line" -lt "$apply_line" ] && [ "$apply_line" -lt "$private_line" ] && [ "$private_line" -lt "$equipment_line" ] && [ "$equipment_line" -lt "$mobile_line" ] && [ "$mobile_line" -lt "$verify_line" ] ||
+  [ "$pending_line" -lt "$prepare_line" ] && [ "$prepare_line" -lt "$apply_line" ] && [ "$apply_line" -lt "$private_line" ] && [ "$private_line" -lt "$equipment_line" ] && [ "$equipment_line" -lt "$mobile_line" ] && [ "$mobile_line" -lt "$repair_line" ] && [ "$repair_line" -lt "$verify_line" ] ||
     fail 'standalone bootstrap must prepare roles, apply 024, apply 025, 026 and 027, then verify'
 }
 
@@ -158,7 +160,7 @@ const fs = require('fs');
 const path = require('path');
 const [manifestPath, directory, base] = process.argv.slice(2);
 const HISTORICAL_BASELINE_COUNT = 10;
-const CURRENT_MIGRATION_COUNT = 27;
+const CURRENT_MIGRATION_COUNT = 29;
 const manifestBytes = fs.readFileSync(manifestPath);
 const manifest = JSON.parse(manifestBytes.toString('utf8'));
 if (manifest.manifestVersion !== 1 || manifest.trustedBaseCommit !== base) process.exit(1);
@@ -192,6 +194,7 @@ if (manifest.migrations[17]?.filename !== '018_cooking_sessions.sql' ||
       { kind: 'constraint', schema: 'public', identity: 'first_platform_admin_bootstrap_claim.first_platform_admin_bootstrap_claim_approval_reference_check' },
       { kind: 'function', schema: 'public', identity: 'public.provision_first_platform_administrator' },
     ])) process.exit(1);
+if (manifest.migrations[28]?.filename !== '029_owner_metrics_guard.bootstrap.sql' || manifest.migrations[28]?.lane !== 'bootstrap' || manifest.migrations[28]?.sha256 !== 'dee9e052c808058f54698f95f35f9272eadad8d5b7f3872077028a5afe10d4bf' || manifest.migrations[28]?.byteLength !== 37411) process.exit(1);
 if (manifest.baselineObjects?.transferable?.length !== 38) process.exit(1);
 const kinds = manifest.baselineObjects.transferable.reduce((counts, object) => {
   counts[object.kind] = (counts[object.kind] || 0) + 1;

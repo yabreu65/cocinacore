@@ -424,6 +424,7 @@ export function validateAdaptivePlanReplacement(
   if (source.period !== proposed.period || source.dayCount !== proposed.dayCount) {
     return { valid: false, reason: 'period_or_day_count_changed' };
   }
+  if (source.proposedStartDate !== proposed.proposedStartDate) return { valid: false, reason: 'schedule_changed' };
   if (JSON.stringify(source.schedule ?? null) !== JSON.stringify(proposed.schedule ?? null)) {
     return { valid: false, reason: 'schedule_changed' };
   }

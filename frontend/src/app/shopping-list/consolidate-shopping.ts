@@ -87,10 +87,18 @@ function packRule(
 ): { size: number; singular: string; plural: string } | null {
   if (key === 'huevos' && unit === 'unidad')
     return { size: 30, singular: 'cartón de 30 huevos', plural: 'cartones de 30 huevos' };
-  if (/^arroz (blanco|basmati|jazmin|arborio)$/.test(key) && unit === 'g')
+  if (/^arroz(?: (blanco|basmati|jazmin|arborio))?$/.test(key) && unit === 'g')
     return { size: 1000, singular: 'paquete de 1 kg', plural: 'paquetes de 1 kg' };
-  if (/^(harina de trigo|harina de maiz precocida)$/.test(key) && unit === 'g')
+  if (/^(harina de trigo|harina de maiz(?: precocida)?)$/.test(key) && unit === 'g')
     return { size: 1000, singular: 'paquete de 1 kg', plural: 'paquetes de 1 kg' };
+  if (key === 'avena' && unit === 'g')
+    return { size: 500, singular: 'paquete de 500 g', plural: 'paquetes de 500 g' };
+  if (key === 'cafe' && unit === 'g')
+    return { size: 250, singular: 'paquete de 250 g', plural: 'paquetes de 250 g' };
+  if (/^(comino|pimienta(?: negra| blanca)?|oregano|tomillo|canela|curcuma)$/.test(key) && unit === 'g')
+    return { size: 25, singular: 'envase de 25 g', plural: 'envases de 25 g' };
+  if (key === 'mayonesa' && unit === 'g')
+    return { size: 250, singular: 'envase de 250 g', plural: 'envases de 250 g' };
   if (key === 'leche' && unit === 'ml')
     return { size: 1000, singular: 'cartón de 1 litro', plural: 'cartones de 1 litro' };
   return null;
@@ -114,6 +122,14 @@ function formatPurchase(key: string, amount: number, unit: BaseUnit): string | n
   if (unit === 'g' || unit === 'ml')
     return `${formatRequired(amount, unit)} (presentación a elegir)`;
   return null;
+}
+
+/** Optional retail suggestion only: required quantity stays exact and the user chooses actual purchase. */
+export function suggestedShoppingPresentation(name: string, quantity: number, unit: string): string | null {
+  const base = baseShoppingAmount(unit, quantity);
+  if (!base || !Number.isFinite(base.amount) || base.amount <= 0) return null;
+  const key = identity(name).key;
+  return packRule(key, base.unit) ? formatPurchase(key, base.amount, base.unit) : null;
 }
 
 function consolidateOne(

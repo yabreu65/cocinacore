@@ -46,6 +46,20 @@ const MAX_INSTRUCTION_LENGTH = 20_000;
 const MAX_TITLE_LENGTH = 160;
 const MAX_INGREDIENTS = 100;
 
+/** Split explicit numbered steps only; preserve ambiguous legacy prose as one block.
+ * Tips are not operational steps. Do not infer missing boundaries. */
+export function numberedCookingSteps(instructions: string): CookingInstructionStep[] | null {
+  const lines = instructions.trim().split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+  const steps: CookingInstructionStep[] = [];
+  for (const line of lines) {
+    if (/^TIPS$/i.test(line) && steps.length) break;
+    const match = /^(\d+)[.)]\s+(.+)$/.exec(line);
+    if (!match || Number(match[1]) !== steps.length + 1) return null;
+    steps.push({ index: steps.length + 1, title: 'Paso ' + (steps.length + 1), instruction: match[2] });
+  }
+  return steps.length && steps.length <= 100 ? steps : null;
+}
+
 export function createInstructionSnapshot(
   recipeId: string,
   versionId: string,
@@ -79,7 +93,7 @@ export function createInstructionSnapshot(
     versionId,
     servings,
     ingredients: normalizedIngredients,
-    steps: [{ index: 1, title: normalizedTitle, instruction: normalizedInstructions }],
+    steps: numberedCookingSteps(normalizedInstructions) ?? [{ index: 1, title: normalizedTitle, instruction: normalizedInstructions }],
   };
 }
 

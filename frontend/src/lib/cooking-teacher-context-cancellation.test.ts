@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getCookingSession: vi.fn(),
   findPersistentRecipeVersion: vi.fn(),
+  findOwnRecipeHistoryForTutor: vi.fn(),
   findCulinaryProfileByUserAndTenant: vi.fn(),
   listInventoryItemsByTenant: vi.fn(),
   findCulinaryProfileTermsByUserId: vi.fn(),
@@ -13,6 +14,7 @@ vi.mock('@/lib/db/repositories/cookingSessionRepository', () => ({
 }));
 vi.mock('@/lib/db/repositories/recipeRepository', () => ({
   findPersistentRecipeVersion: mocks.findPersistentRecipeVersion,
+  findOwnRecipeHistoryForTutor: mocks.findOwnRecipeHistoryForTutor,
 }));
 vi.mock('@/lib/db/repositories/culinaryProfileRepository', () => ({
   findCulinaryProfileByUserAndTenant: mocks.findCulinaryProfileByUserAndTenant,
@@ -22,7 +24,7 @@ vi.mock('@/lib/db/repositories/inventoryRepository', () => ({
   listInventoryItemsByTenant: mocks.listInventoryItemsByTenant,
 }));
 
-const { loadCookingTeacherContext } = await import('./cooking-teacher-context');
+const { loadCookingTeacherContext, loadStandaloneCookingTeacherContext, loadGeneratedCookingTeacherContext } = await import('./cooking-teacher-context');
 
 function observeAbort(signal: AbortSignal | undefined, onAbort: () => void): void {
   if (!signal) throw new Error('Expected a linked cancellation signal.');
@@ -102,5 +104,61 @@ describe('loadCookingTeacherContext cancellation', () => {
     expect(timeout).toBeLessThanOrEqual(1_000);
 
     expect(aborted).toEqual(new Set(['recipe', 'inventory', 'terms']));
+  });
+});
+
+describe('standalone teacher context', () => {
+  const version = {id:'v1',recipe_id:'r1',tenant_id:'t1',user_id:'u1',version_number:1,title:'Arroz',instructions:'1. Dorar.\n2. Cocer.',servings:2,ingredients:[{name:'Arroz',quantity:'100',unit:'g'}]};
+  const profile = {tenant_id:'t1',user_id:'u1',level:'beginner',available_time_minutes:30,disliked_ingredients:[],allergies:[],household_members:[]};
+  function setup() {
+    vi.resetAllMocks();
+    mocks.findPersistentRecipeVersion.mockResolvedValue(version);
+    mocks.findCulinaryProfileByUserAndTenant.mockResolvedValue(profile);
+    mocks.findCulinaryProfileTermsByUserId.mockResolvedValue([]);
+    mocks.listInventoryItemsByTenant.mockResolvedValue([]);
+  }
+  it('uses the selected authorized version and its exact second step with no persisted session', async () => {
+    setup();
+    const context=await loadStandaloneCookingTeacherContext('r1','v1',2,'t1','u1');
+    expect(context).toMatchObject({session:{standalone:true,mealType:null,dayIndex:null,currentStep:2,totalSteps:2},operationalStep:{index:2,instruction:'Cocer.'},restrictions:{status:'clear'}});
+    expect(mocks.getCookingSession).not.toHaveBeenCalled();
+    expect(mocks.findPersistentRecipeVersion).toHaveBeenCalledWith('r1','v1',{tenantId:'t1',userId:'u1'},expect.any(Number),expect.any(Object));
+  });
+  it('fails closed on foreign versions, missing step or changed restrictions', async () => {
+    setup();
+    expect(await loadStandaloneCookingTeacherContext('r1','v1',3,'t1','u1')).toBeNull();
+    mocks.findPersistentRecipeVersion.mockResolvedValueOnce({...version,tenant_id:'other'});
+    expect(await loadStandaloneCookingTeacherContext('r1','v1',1,'t1','u1')).toBeNull();
+    mocks.findCulinaryProfileByUserAndTenant.mockResolvedValueOnce({...profile,allergies:['Arroz']});
+    expect(await loadStandaloneCookingTeacherContext('r1','v1',1,'t1','u1')).toMatchObject({restrictions:{status:'blocked'}});
+  });
+});
+
+describe('generated recipe tutor', () => {
+  const id='00000000-0000-4000-8000-000000000001';
+  const preparation='1. Dorar.\n2. Cocer.';
+  const history={id,tenant_id:'t1',user_id:'u1',recipe_title:'Arroz',created_at:'2026-12-08',recipe_payload:{title:'Arroz',peopleCount:2,preparation,full_recipe:'Arroz\n\nINGREDIENTES\n- 100 g Arroz\n\nPREPARACIÓN\n'+preparation,structuredIngredients:[{name:'Arroz',quantity:100,unit:'g'}]}};
+  function setup(){
+    vi.resetAllMocks();
+    mocks.findOwnRecipeHistoryForTutor.mockResolvedValue(history);
+    mocks.findCulinaryProfileByUserAndTenant.mockResolvedValue({tenant_id:'t1',user_id:'u1',level:'beginner',available_time_minutes:30,disliked_ingredients:[],allergies:[],household_members:[]});
+    mocks.findCulinaryProfileTermsByUserId.mockResolvedValue([]);
+    mocks.listInventoryItemsByTenant.mockResolvedValue([]);
+  }
+  it('uses a canonical own history preparation without saving or creating a cooking session',async()=>{
+    setup();
+    expect(await loadGeneratedCookingTeacherContext(id,2,'t1','u1')).toMatchObject({session:{standalone:true,currentStep:2,totalSteps:2},operationalStep:{instruction:'Cocer.'},recipe:{title:'Arroz',servings:2}});
+    expect(mocks.getCookingSession).not.toHaveBeenCalled();
+    expect(mocks.findPersistentRecipeVersion).not.toHaveBeenCalled();
+  });
+  it('rejects a different owner, incomplete history, mismatched preparation or invalid step',async()=>{
+    setup();
+    mocks.findOwnRecipeHistoryForTutor.mockResolvedValueOnce({...history,user_id:'u2'});
+    expect(await loadGeneratedCookingTeacherContext(id,1,'t1','u1')).toBeNull();
+    mocks.findOwnRecipeHistoryForTutor.mockResolvedValueOnce({...history,recipe_payload:{...history.recipe_payload,peopleCount:undefined}});
+    expect(await loadGeneratedCookingTeacherContext(id,1,'t1','u1')).toBeNull();
+    mocks.findOwnRecipeHistoryForTutor.mockResolvedValueOnce({...history,recipe_payload:{...history.recipe_payload,preparation:'Injected'}});
+    expect(await loadGeneratedCookingTeacherContext(id,1,'t1','u1')).toBeNull();
+    expect(await loadGeneratedCookingTeacherContext(id,3,'t1','u1')).toBeNull();
   });
 });

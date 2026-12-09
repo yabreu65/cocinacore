@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '028'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '030'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -193,4 +193,22 @@ it('027 keeps table grants fixed and adds only the mobile section column grant',
   assert.doesNotMatch(loadActivationAttestation('026'), /MOBILE_PROFILE_027_COLUMN_OR_CONSTRAINT_MISMATCH/);
   assert.equal(await attestActivatedCapabilities(mockClient('active'), '027'), 'active');
   await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '027'), /ACTIVATION_PENDING/);
+});
+
+it('028 preserves the prior checks and adds only the archive timestamp grant', async () => {
+  const sql = loadActivationAttestation('028');
+  assert.match(sql, /INVENTORY_ARCHIVE_028_COLUMN_MISMATCH/);
+  assert.match(sql, /'recipe_inventory_items','archived_at','UPDATE',false/);
+  assert.match(sql, /MOBILE_PROFILE_027_COLUMN_OR_CONSTRAINT_MISMATCH/);
+  assert.doesNotMatch(loadActivationAttestation('027'), /INVENTORY_ARCHIVE_028_COLUMN_MISMATCH/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '028'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '028'), /ACTIVATION_PENDING/);
+});
+
+it('029 pins the repaired metrics guard and retains all 028 checks', async () => {
+  const inventory = readFileSync(new URL('./activated-capabilities-029-inventory.sql', import.meta.url));
+  assert.equal(createHash('sha256').update(inventory).digest('hex'), 'b4ded04cde9ce78c10f346e738b2aa9081c55599ac0c3875c0b86abcd120e0f1');
+  assert.equal(loadActivationAttestation('029'), loadActivationAttestation('028').replace('through migration 028', 'through migration 029').replace('8da147bc319c202a2ee4c8401c3d93ae', '5d0745f088ba6dc6c772378e61b3af56'));
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '029'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '029'), /ACTIVATION_PENDING/);
 });

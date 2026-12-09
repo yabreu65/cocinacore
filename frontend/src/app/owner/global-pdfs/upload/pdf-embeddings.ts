@@ -35,9 +35,9 @@ export function chunkPdfPage(content: string, pageNumber: number): ParsedChunk[]
   return chunks;
 }
 
-export function assertPdfUploadSize(bytes: number): void {
-  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > PDF_UPLOAD_BUDGET_BYTES) {
-    throw new Error('El PDF y su índice superan el tamaño de carga admitido por el servidor (50 MiB). No se guardó el libro.');
+export function assertPdfUploadSize(bytes: number, budget = PDF_UPLOAD_BUDGET_BYTES): void {
+  if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > budget) {
+    throw new Error('El PDF y su índice superan el tamaño de carga admitido por el servidor (' + (budget / (1024 * 1024) + 1) + ' MiB). Probá con un archivo más pequeño o dividilo. No se guardó el libro.');
   }
 }
 
@@ -47,23 +47,24 @@ export function estimatedPdfChunkBytes(chunk: ParsedChunk): number {
     throw new Error('El PDF contiene un fragmento de texto inválido.');
   }
   return encoder.encode(JSON.stringify({ ...chunk, embedding: [] })).byteLength
-    + MAX_VECTOR_JSON_BYTES + 1;
+    + MAX_VECTOR_JSON_BYTES + 128;
 }
 
 export function preparePdfChunks(
   chunks: ParsedChunk[],
   fileSizeBytes = 0,
   metadataBytes = 0,
+  budget = PDF_UPLOAD_BUDGET_BYTES,
 ): ParsedChunk[] {
   if (!chunks.length) {
     throw new Error('El PDF no contiene texto extraíble. Usá una versión con texto o aplicá OCR antes de subirlo.');
   }
-  assertPdfUploadSize(fileSizeBytes);
-  assertPdfUploadSize(metadataBytes);
+  assertPdfUploadSize(fileSizeBytes, budget);
+  assertPdfUploadSize(metadataBytes, budget);
   let bytes = fileSizeBytes + metadataBytes + 2;
   for (const chunk of chunks) {
     bytes += estimatedPdfChunkBytes(chunk);
-    assertPdfUploadSize(bytes);
+    assertPdfUploadSize(bytes, budget);
   }
   return chunks;
 }
@@ -110,8 +111,9 @@ export async function embedPdfChunks(
   onWait?: (completed: number, total: number, seconds: number) => void,
   endpoint = '/api/embeddings',
   signal?: AbortSignal,
+  budget = PDF_UPLOAD_BUDGET_BYTES,
 ): Promise<number[][] & { proofs?: string[]; modelUsed?: string }> {
-  const candidates = preparePdfChunks(chunks);
+  const candidates = preparePdfChunks(chunks, 0, 0, budget);
   const batches = embeddingBatches(candidates);
   const embeddings: number[][] & { proofs?: string[]; modelUsed?: string } = [];
   let receivedSignedBatch: boolean | undefined;

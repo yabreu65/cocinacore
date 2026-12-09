@@ -162,6 +162,32 @@ export async function signupIsolatedE2EUser(
   return credentials;
 }
 
+async function installBootstrapCookie(page: Page, bootstrapCookie: string): Promise<void> {
+  const separator = bootstrapCookie.indexOf('=');
+  const name = bootstrapCookie.slice(0, separator);
+  const value = bootstrapCookie.slice(separator + 1);
+  const port = process.env.E2E_APP_PORT ?? '4320';
+  if (
+    separator < 1 ||
+    !/^[a-zA-Z0-9_-]+$/.test(name) ||
+    !value ||
+    !/^\d{1,5}$/.test(port) ||
+    Number(port) < 1 ||
+    Number(port) > 65535
+  ) {
+    throw new Error('Invalid isolated E2E bootstrap session configuration.');
+  }
+  await page.context().addCookies([
+    {
+      name,
+      value,
+      url: `http://127.0.0.1:${port}`,
+      httpOnly: true,
+      secure: false,
+    },
+  ]);
+}
+
 /**
  * Authenticate through the app login API so the server issues real session cookies.
  */
@@ -187,29 +213,7 @@ export async function injectAuth(
   // Reuse that issued session across workers/retries only on disposable E2E targets.
   const bootstrapCookie = process.env.COCINACORE_E2E_BOOTSTRAP_SESSION_COOKIE;
   if (bootstrapCookie && process.env.COCINACORE_E2E_DISPOSABLE === 'true' && !allowSignup) {
-    const separator = bootstrapCookie.indexOf('=');
-    const name = bootstrapCookie.slice(0, separator);
-    const value = bootstrapCookie.slice(separator + 1);
-    const port = process.env.E2E_APP_PORT ?? '4320';
-    if (
-      separator < 1 ||
-      !/^[a-zA-Z0-9_-]+$/.test(name) ||
-      !value ||
-      !/^\d{1,5}$/.test(port) ||
-      Number(port) < 1 ||
-      Number(port) > 65535
-    ) {
-      throw new Error('Invalid isolated E2E bootstrap session configuration.');
-    }
-    await page.context().addCookies([
-      {
-        name,
-        value,
-        url: `http://127.0.0.1:${port}`,
-        httpOnly: true,
-        secure: false,
-      },
-    ]);
+    await installBootstrapCookie(page, bootstrapCookie);
     return;
   }
 
@@ -242,6 +246,12 @@ export async function injectOwnerAuth(page: Page): Promise<void> {
 
   if (cachedOwnerAuthCookies) {
     await page.context().addCookies(cachedOwnerAuthCookies);
+    return;
+  }
+
+  const bootstrapCookie = process.env.COCINACORE_E2E_OWNER_SESSION_COOKIE;
+  if (bootstrapCookie && process.env.COCINACORE_E2E_DISPOSABLE === 'true') {
+    await installBootstrapCookie(page, bootstrapCookie);
     return;
   }
 

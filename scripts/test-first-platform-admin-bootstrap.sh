@@ -104,13 +104,13 @@ docker --context desktop-linux exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -
   <"$ROOT/scripts/rls-candidates/020e-a1-inert-capability-guard.sql" >/dev/null
 
 STAGE=migration-020
-PENDING_020='020_tenant_rls_hardening.sql,021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql'
+PENDING_020='020_tenant_rls_hardening.sql,021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql'
 run_migration "$PENDING_020" --stop-after 020
 STAGE=activation-020
 COCINACORE_ACTIVATION_DATABASE_URL="$ADMIN_URL" "$NODE_22" "$ROOT/frontend/scripts/activate-020-capabilities.js"
 
 STAGE=migrations-021-023
-PENDING_021='021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql'
+PENDING_021='021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql'
 run_migration "$PENDING_021" --stop-after 023
 
 STAGE=first-admin-role-preparation
@@ -122,13 +122,16 @@ printf '%s\n%s\n%s\n' "$DATABASE" "$FIRST_ADMIN_PROVISIONER_PASSWORD" "$FIRST_AD
     -f /tmp/provision-first-platform-admin-roles.sql >/dev/null
 
 STAGE=migration-024
-run_migration '024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql' --stop-after 024
+run_migration '024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql' --stop-after 024
 STAGE=migration-025
-run_migration '025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql' --stop-after 025
+run_migration '025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql' --stop-after 025
 STAGE=migration-026
-run_migration '026_kitchen_equipment.sql,027_mobile_culinary_profile.sql' --stop-after 026
+run_migration '026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql' --stop-after 026
 STAGE=migration-027
-run_migration '027_mobile_culinary_profile.sql'
+run_migration '027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql'
+STAGE=metrics-guard-029
+COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql \
+  "$NODE_22" "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap
 STAGE=verify-complete
 COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true MIGRATION_DATABASE_URL="$MIGRATION_URL" \
   "$NODE_22" "$ROOT/frontend/scripts/run-migrations.js" --lane migration --verify-complete
@@ -154,4 +157,4 @@ STAGE=first-admin-integration
 )
 STAGE=installer-contract
 "$NODE_22" --test "$ROOT/frontend/scripts/bootstrap-first-platform-admin.test.js"
-printf '%s\n' 'PASS first platform-admin provisioning on canonical migrations 001-027; no persistent database or live credentials were used.'
+printf '%s\n' 'PASS first platform-admin provisioning on canonical migrations 001-029; no persistent database or live credentials were used.'

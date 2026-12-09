@@ -54,7 +54,7 @@ import {
   type InventoryUnit,
 } from '@/lib/inventory/inventory-input';
 import { ingredientSuggestions, suggestedIngredientUnit } from '@/lib/inventory/quick-entry';
-import { planInventoryStockChange } from '@/lib/inventory/inventory-adjustment';
+import { planDirectInventoryEdit, planInventoryStockChange } from '@/lib/inventory/inventory-adjustment';
 import {
   conflictAfter409,
   conflictAfterReload,
@@ -99,7 +99,7 @@ type PriceDraft = {
   referenceQuantity: string;
   referenceUnit: string;
 };
-type InventoryEditor = { id: string; kind: 'metadata' } | { id: string; kind: 'stock' } | null;
+type InventoryEditor = { id: string; kind: 'metadata' | 'stock' | 'simple' } | null;
 type MetadataDraft = {
   ingredientName: string;
   category: string;
@@ -204,6 +204,126 @@ function PriceFields({
   );
 }
 
+function DirectInventoryEditor({ item, currency, onSaved, onCancel, onReload }: {
+  item: InventoryItem;
+  currency: string;
+  onSaved: (item: InventoryItem) => void;
+  onCancel: () => void;
+  onReload: () => Promise<void>;
+}) {
+  const initial = validateInventoryFields({ quantity: item.quantity, unit: item.unit });
+  const initialQuantity = initial.ok ? initial.quantity ?? '' : '';
+  const initialUnit = initial.ok ? initial.unit ?? '' : '';
+  const initialThreshold = item.low_stock_threshold == null ? '' : String(item.low_stock_threshold);
+  const storedPrice = readInventoryPrice(item);
+  const initialPrice = storedPrice.status === 'known' ? { ...storedPrice.price } : emptyPrice(currency);
+  const [quantity, setQuantity] = useState(initialQuantity);
+  const [unit, setUnit] = useState<InventoryUnit | ''>(initialUnit);
+  const [threshold, setThreshold] = useState(initialThreshold);
+  const [price, setPrice] = useState<PriceDraft>(initialPrice);
+  const [priceOpen, setPriceOpen] = useState(false);
+  const [minimumOpen, setMinimumOpen] = useState(Boolean(initialThreshold));
+  const [error, setError] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const lock = useRef(false);
+
+  const changeUnit = (target: InventoryUnit | '') => {
+    setError(null);
+    if (unit && target && quantity.trim()) {
+      const converted = planInventoryStockChange(
+        { quantity, unit, lowStockThreshold: threshold || null },
+        { kind: 'convert', unit: target }
+      );
+      if (!converted.ok) { setError(converted.error); return; }
+      setQuantity(converted.quantity);
+      setThreshold(converted.lowStockThreshold ?? '');
+    }
+    setUnit(target);
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (lock.current || conflict) return;
+    setError(null);
+    const stockChanged = quantity !== initialQuantity || unit !== initialUnit || threshold !== initialThreshold;
+    const priceChanged = JSON.stringify(price) !== JSON.stringify(initialPrice);
+    const stock = stockChanged ? { quantity, unit, lowStockThreshold: threshold || null } : undefined;
+    if (stock) {
+      if (!stock.unit) { setError('Selecciona una unidad para la cantidad.'); return; }
+      const check = planDirectInventoryEdit(
+        { quantity: item.quantity, unit: item.unit, lowStockThreshold: item.low_stock_threshold },
+        { ...stock, unit: stock.unit }
+      );
+      if (!check.ok) { setError(check.error); return; }
+    }
+    const reference = priceChanged ? validatePriceReference(price) : null;
+    if (reference && !reference.ok) { setError(reference.error); setPriceOpen(true); return; }
+    if (!stockChanged && !priceChanged) { onCancel(); return; }
+    lock.current = true;
+    setSaving(true);
+    try {
+      const result = await safeFetch<{ item: InventoryItem }>('/api/inventory/management', {
+        method: 'PATCH', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'edit', id: item.id, revision: item.revision,
+          ...(stock ? { stock } : {}),
+          ...(reference?.ok ? { priceReference: reference.price } : {}),
+        }),
+      });
+      if (!result.ok) {
+        if (result.status === 409 || result.status === 404) setConflict(true);
+        throw new Error(result.error);
+      }
+      onSaved(result.data.item);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'No se pudo guardar el ingrediente.');
+    } finally { lock.current = false; setSaving(false); }
+  };
+
+  return (
+    <form onSubmit={(event) => void submit(event)} className="mt-3 grid gap-3 rounded-xl border border-bistro-border p-3">
+      <fieldset disabled={saving || conflict} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <legend className="mb-2 font-semibold">Editar ingrediente</legend>
+        <label className="grid gap-1 text-sm font-semibold">
+          Cantidad disponible
+          <input inputMode="decimal" value={quantity} onChange={e => setQuantity(e.target.value)} className={fieldClass} placeholder="Ej. 1,5" />
+        </label>
+        <label className="grid gap-1 text-sm font-semibold">
+          Unidad
+          <select value={unit} onChange={e => changeUnit(e.target.value as InventoryUnit | '')} className={fieldClass}>
+            <option value="">Seleccionar</option>
+            {INVENTORY_UNITS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+        </label>
+        <p className="text-xs text-bistro-text-secondary sm:col-span-2">Es la cantidad total que tienes ahora, no lo que quieres añadir. Usa coma o punto decimal.</p>
+        <div className="sm:col-span-2">
+          <button type="button" aria-expanded={priceOpen} onClick={() => setPriceOpen(v => !v)} className="min-h-11 font-semibold text-bistro-action-primary">
+            {priceOpen ? 'Ocultar precio' : 'Editar precio de referencia (opcional)'}
+          </button>
+          {priceOpen && <PriceFields value={price} onChange={setPrice} disabled={saving || conflict} />}
+        </div>
+        <div className="sm:col-span-2">
+          <button type="button" aria-expanded={minimumOpen} onClick={() => setMinimumOpen(v => !v)} className="min-h-11 font-semibold text-bistro-action-primary">
+            {minimumOpen ? 'Ocultar aviso de stock mínimo' : 'Aviso de stock mínimo (opcional)'}
+          </button>
+          {minimumOpen && <label className="grid gap-1 text-sm font-semibold">
+            Stock mínimo {unit ? '(' + unit + ')' : ''}
+            <input inputMode="decimal" value={threshold} onChange={e => setThreshold(e.target.value)} className={fieldClass} />
+            <span className="text-xs font-normal text-bistro-text-secondary">Solo sirve para avisarte cuando queda poco. No modifica la cantidad disponible.</span>
+          </label>}
+        </div>
+      </fieldset>
+      {error && <p role="alert" className="text-sm text-bistro-danger">{error}</p>}
+      {conflict && <button type="button" onClick={() => void onReload()} className="min-h-11 text-left font-semibold text-bistro-action-primary">Recargar datos actuales</button>}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={saving || conflict} className="min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white disabled:opacity-60">{saving ? 'Guardando...' : 'Guardar ingrediente'}</button>
+        <button type="button" disabled={saving} onClick={onCancel} className="min-h-11 rounded-xl border border-bistro-border px-4 font-semibold">Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
 function formatPrice(amount: string, currency: InventoryCurrency) {
   return new Intl.NumberFormat('es', {
     style: 'currency',
@@ -237,6 +357,7 @@ export default function RecipeInventoryPage() {
   const returnFocus = useRef(false);
   const [name, setName] = useState('');
   const [keepAdding, setKeepAdding] = useState(false);
+  const [quantityUnknown, setQuantityUnknown] = useState(false);
   const addInProgress = useRef(false);
   const [quantity, setQuantity] = useState('');
   const [unit, setUnit] = useState('');
@@ -625,6 +746,10 @@ export default function RecipeInventoryPage() {
       setError(validated.error);
       return;
     }
+    if (!quantityUnknown && validated.quantity === null) {
+      setError('Introduce la cantidad disponible o indica que todavía no la conoces.');
+      return;
+    }
     const hasPrice = Boolean(
       price.amount.trim() || price.referenceQuantity.trim() || price.referenceUnit
     );
@@ -662,6 +787,7 @@ export default function RecipeInventoryPage() {
 
       setName('');
       setQuantity('');
+      setQuantityUnknown(false);
       setUnit('');
       setCategory('');
       setExpirationDate('');
@@ -692,19 +818,29 @@ export default function RecipeInventoryPage() {
       formOpen ||
       editingId ||
       inventoryEditor ||
-      !confirm('¿Eliminar este ingrediente?')
+      !confirm('¿Retirar este ingrediente de tu despensa? Se conservará su historial.')
     )
       return;
     setWorking(true);
     try {
-      const result = await safeFetch<{ ok: true }>(`/api/inventory?id=${encodeURIComponent(id)}`, {
-        method: 'DELETE',
+      const item = rows.find(row => row.id === id);
+      if (!item) return;
+      setError(null);
+      setNotice(null);
+      const result = await safeFetch<{ item: InventoryItem }>('/api/inventory/management', {
+        method: 'PATCH',
         credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'archive', id, revision: item.revision }),
       });
-      if (!result.ok) throw new Error(result.error);
-      await load();
+      if (!result.ok) {
+        if (result.status === 409 || result.status === 404) await load();
+        throw new Error(result.error);
+      }
+      setRows(current => current.filter(row => row.id !== id));
+      setNotice('Ingrediente retirado. Su historial se conserva.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'No se pudo eliminar ingrediente.');
+      setError(e instanceof Error ? e.message : 'No se pudo retirar el ingrediente.');
     } finally {
       setWorking(false);
     }
@@ -934,12 +1070,17 @@ export default function RecipeInventoryPage() {
             <label className="grid gap-1 text-sm font-semibold">
               Cantidad disponible
               <input
+                aria-label="Cantidad disponible"
+                aria-describedby={!quantity.trim() ? 'inventory-quantity-help' : undefined}
                 inputMode="decimal"
                 value={quantity}
-                onChange={(e) => setQuantity(e.target.value)}
-                placeholder="Ej. 500"
+                onChange={(e) => { setQuantity(e.target.value); setQuantityUnknown(false); }}
+                placeholder="Ej. 500 o 1,5"
                 className={fieldClass}
               />
+              {!quantity.trim() && <span id="inventory-quantity-help" className="text-xs font-normal text-bistro-text-secondary">
+                Si no conoces la cantidad, puedes añadir el ingrediente sin existencias confirmadas.
+              </span>}
             </label>
             <label className="grid gap-1 text-sm font-semibold">
               Unidad
@@ -984,6 +1125,12 @@ export default function RecipeInventoryPage() {
                 ))}
               </select>
             </label>
+            {!quantity.trim() && (
+              <label className="flex min-h-11 items-center gap-2 text-sm sm:col-span-2 lg:col-span-4">
+                <input type="checkbox" checked={quantityUnknown} disabled={working} onChange={e => setQuantityUnknown(e.target.checked)} />
+                Todavía no conozco la cantidad disponible
+              </label>
+            )}
             <div className="sm:col-span-2 lg:col-span-4 rounded-xl border border-bistro-border bg-bistro-page p-3">
               <button
                 type="button"
@@ -1039,14 +1186,17 @@ export default function RecipeInventoryPage() {
                   />
                 </label>
                 <label className="grid gap-1 text-sm font-semibold">
-                  {unit ? `Stock mínimo (${unit})` : 'Stock mínimo'}
+                  {unit ? `Stock mínimo (${unit}, opcional)` : 'Stock mínimo (opcional)'}
                   <input
+                    aria-label={unit ? `Stock mínimo (${unit}, opcional)` : 'Stock mínimo (opcional)'}
+                    aria-describedby="inventory-minimum-help"
                     inputMode="decimal"
                     value={lowStockThreshold}
                     onChange={(e) => setLowStockThreshold(e.target.value)}
                     placeholder={unit ? `Stock mínimo (${unit})` : 'Stock mínimo'}
                     className={fieldClass}
                   />
+                  <span id="inventory-minimum-help" className="text-xs font-normal text-bistro-text-secondary">Aviso cuando quede poco. No es la cantidad disponible.</span>
                 </label>
                 <div className="sm:col-span-2 lg:col-span-4">
                   <PriceFields value={price} onChange={setPrice} disabled={working} />
@@ -1295,7 +1445,7 @@ export default function RecipeInventoryPage() {
                         }
                         className="min-h-11 px-2 text-xs text-bistro-danger underline disabled:opacity-60"
                       >
-                        Eliminar
+                        Retirar
                       </button>
                     </div>
                   </div>
@@ -1413,6 +1563,8 @@ export default function RecipeInventoryPage() {
                       </div>
                     </form>
                   ) : (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs text-bistro-text-secondary">Precio por separado</summary>
                     <button
                       type="button"
                       disabled={
@@ -1432,8 +1584,21 @@ export default function RecipeInventoryPage() {
                           ? 'Registrar precio'
                           : 'Confirmar precio'}
                     </button>
+                    </details>
                   )}
-                  {inventoryEditor?.id === item.id ? (
+                  {inventoryEditor?.id === item.id && inventoryEditor.kind === 'simple' ? (
+                    <DirectInventoryEditor
+                      item={item}
+                      currency={settings?.currency ?? ''}
+                      onSaved={(updated) => {
+                        setRows(current => current.map(row => row.id === updated.id ? updated : row));
+                        setInventoryEditor(null);
+                        setNotice('Ingrediente actualizado.');
+                      }}
+                      onCancel={() => setInventoryEditor(null)}
+                      onReload={async () => { await load(); setInventoryEditor(null); }}
+                    />
+                  ) : inventoryEditor?.id === item.id ? (
                     <form
                       onSubmit={(event) => void saveManagement(event, item)}
                       className="mt-3 grid gap-3"
@@ -1795,6 +1960,17 @@ export default function RecipeInventoryPage() {
                     <div className="mt-2 flex flex-wrap gap-3">
                       <button
                         type="button"
+                        disabled={working || loading || !!loadError || formOpen || editingId !== null || inventoryEditor !== null}
+                        onClick={() => { setError(null); setNotice(null); setInventoryEditor({ id: item.id, kind: 'simple' }); }}
+                        className="min-h-11 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white disabled:opacity-60"
+                      >
+                        Editar ingrediente
+                      </button>
+                      <details>
+                        <summary className="min-h-11 cursor-pointer py-3 text-sm text-bistro-text-secondary">Más opciones</summary>
+                      <div className="flex flex-wrap gap-3">
+                      <button
+                        type="button"
                         disabled={
                           working ||
                           loading ||
@@ -1823,6 +1999,8 @@ export default function RecipeInventoryPage() {
                       >
                         Ajustar existencias
                       </button>
+                      </div>
+                      </details>
                     </div>
                   )}
                 </li>

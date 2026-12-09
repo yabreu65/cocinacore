@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import { PRIVATE_PDF_REQUEST_MAX_BYTES } from './src/lib/private-pdf/validation';
 import { withSentryConfig } from '@sentry/nextjs';
 import bundleAnalyzer from '@next/bundle-analyzer';
 
@@ -11,12 +12,11 @@ const nextConfig: NextConfig = {
   output: 'standalone',
   distDir: e2eDistDir ?? '.next',
 
-  // The standalone ingress already bounds this upload to 50 MiB and all
-  // other requests to 2 MiB. Keep the authenticated middleware enabled:
-  // Next's default 10 MiB clone limit otherwise truncates large multipart
-  // bodies before the route can parse them.
+  // Nginx retains route-specific caps: private PDFs 64 MiB, global PDFs
+  // 50 MiB, other requests 2 MiB. Keep authenticated proxy enabled.
+  // Its body-clone limit must cover the largest permitted multipart body.
   experimental: {
-    proxyClientMaxBodySize: 50 * 1024 * 1024,
+    proxyClientMaxBodySize: PRIVATE_PDF_REQUEST_MAX_BYTES,
   },
 
   async headers() {

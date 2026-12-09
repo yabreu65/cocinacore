@@ -61,8 +61,16 @@ const metadata = z
   .strict()
   .refine((value) => Object.keys(value).length > 0);
 export const inventoryManagementSchema = z.discriminatedUnion('action', [
+  z.object({ ...identity, action: z.literal('archive') }).strict(),
   z.object({ ...identity, action: z.literal('stock'), command: stock }).strict(),
   z.object({ ...identity, action: z.literal('metadata'), changes: metadata }).strict(),
   z.object({ ...identity, action: z.literal('price'), priceReference }).strict(),
+  z.object({
+    ...identity,
+    action: z.literal('edit'),
+    stock: z.object({ quantity: decimal, unit, lowStockThreshold: decimal.nullable() }).strict().optional(),
+    priceReference: priceReference.optional(),
+  }).strict(),
+
 ]);
 export type InventoryManagementRequest = z.infer<typeof inventoryManagementSchema>;

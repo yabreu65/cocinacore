@@ -43,7 +43,7 @@ make_fixture "$FIXTURE"
 node "$CHECKER" --root "$FIXTURE" >/dev/null || fail 'copied candidate fixture did not validate'
 printf 'PASS: copied candidate fixture validated\n'
 
-for scenario in migration manifest legacy migration_script workflow occurrence_migration retention_migration first_admin_migration first_admin_manifest first_admin_asset_missing private_pdf_migration private_pdf_manifest; do
+for scenario in migration manifest legacy migration_script workflow occurrence_migration retention_migration first_admin_migration first_admin_manifest first_admin_asset_missing private_pdf_migration private_pdf_manifest metrics_guard_migration metrics_guard_manifest metrics_guard_attestation; do
   case_root="$TMP/$scenario"
   cp -R "$FIXTURE" "$case_root"
   case "$scenario" in
@@ -84,6 +84,16 @@ for scenario in migration manifest legacy migration_script workflow occurrence_m
     private_pdf_manifest)
       node -e "const fs=require('node:fs'); const p=process.argv[1]; const m=JSON.parse(fs.readFileSync(p,'utf8')); m.migrations[24].byteLength++; fs.writeFileSync(p,JSON.stringify(m));" \
         "$case_root/db/migrations/manifest.json"
+      ;;
+    metrics_guard_migration)
+      printf '\n-- injected 029 migration drift\n' >>"$case_root/db/migrations/029_owner_metrics_guard.bootstrap.sql"
+      ;;
+    metrics_guard_manifest)
+      node -e "const fs=require('node:fs'); const p=process.argv[1]; const m=JSON.parse(fs.readFileSync(p,'utf8')); m.migrations[28].byteLength++; fs.writeFileSync(p,JSON.stringify(m));" \
+        "$case_root/db/migrations/manifest.json"
+      ;;
+    metrics_guard_attestation)
+      printf '\n-- injected 029 attestation drift\n' >>"$case_root/frontend/scripts/activated-capabilities-029-inventory.sql"
       ;;
   esac
   before=$(snapshot "$case_root")

@@ -722,15 +722,6 @@ export default function RecipeLibraryClient() {
                     </summary>
                     {openedRecipes.has(recipe.id) && (
                       <div className="grid gap-3 border-t border-bistro-border p-3">
-                        <Link
-                          href={
-                            '/app/cooking-intent?source=recipe&recipeId=' +
-                            encodeURIComponent(recipe.id)
-                          }
-                          className="inline-flex min-h-11 items-center justify-center rounded-xl border border-bistro-border bg-white px-3 py-2 text-center text-sm font-semibold text-bistro-action-primary"
-                        >
-                          Revisar preparación
-                        </Link>
                         <CookingSessionPanel
                           recipeId={recipe.id}
                           versionId={recipe.current_version.id}

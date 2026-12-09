@@ -13,6 +13,7 @@ export const weeklyMealLabels: Record<StructuredMealType, string> = {
 
 export function WeeklyOverview({
   plan,
+  previewStartDate,
   consumptions,
   selectedDay,
   onSelectDay,
@@ -21,6 +22,7 @@ export function WeeklyOverview({
   disabled = false,
 }: {
   plan: StructuredMealPlan;
+  previewStartDate?: string;
   consumptions: MealConsumptionPayload;
   selectedDay: number;
   selectedWeek: number;
@@ -38,8 +40,8 @@ export function WeeklyOverview({
       month: 'short',
       timeZone: 'UTC',
     }).format(new Date(date + 'T00:00:00Z'));
-  const first = days[0] && plannedCalendarDate(plan, days[0].dayIndex);
-  const last = days.length && plannedCalendarDate(plan, days[days.length - 1].dayIndex);
+  const first = days[0] && plannedCalendarDate(plan, days[0].dayIndex, previewStartDate);
+  const last = days.length && plannedCalendarDate(plan, days[days.length - 1].dayIndex, previewStartDate);
   return (
     <section
       aria-label="Vista semanal del menú"
@@ -85,12 +87,12 @@ export function WeeklyOverview({
       </div>
       <p className="mt-1 text-xs text-bistro-text-secondary">
         {first && last
-          ? fullDate(first) + ' – ' + fullDate(last)
+          ? fullDate(first) + ' – ' + fullDate(last) + (plan.schedule?.portionConfirmation ? '' : ' · propuesta')
           : 'Propuesta sin fecha de inicio confirmada'}
       </p>
       <div className="mt-3 grid grid-cols-7 gap-1">
         {days.map((day) => {
-          const date = plannedCalendarDate(plan, day.dayIndex);
+          const date = plannedCalendarDate(plan, day.dayIndex, previewStartDate);
           const complete =
             day.meals.length > 0 &&
             day.meals.every((meal) => !!consumptions[day.dayIndex + ':' + meal.mealType]);

@@ -13,7 +13,8 @@ import {
 import type { StructuredMealPlan, StructuredMealType } from '@/lib/meal-planner/structured-plan';
 import type { AdaptivePlanProposal } from '@/lib/meal-planner/adaptive-planning';
 import { mapMealPlanLoadError } from '@/lib/meal-planner/meal-plan-load-error';
-import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
+import { suggestedShoppingPresentation } from '../shopping-list/consolidate-shopping';
+import { detectInventoryCategory, normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
 import { normalizeExplicitUnit } from '@/lib/inventory/quantity-normalization';
 import {
   mealConsumptionKey,
@@ -23,7 +24,7 @@ import {
 import { shouldApplyConsumptionResponse, withConsumptionRecord } from './consumptionState';
 import LoadErrorNotice from './load-error-notice';
 import MealPreparationAction from './MealPreparationAction';
-import ScheduleConfirmation from './ScheduleConfirmation';
+import ScheduleConfirmation, { localToday } from './ScheduleConfirmation';
 import QuantityReview, { isQuantityReviewCurrent } from './QuantityReview';
 import { WeeklyOverview } from './WeeklyOverview';
 import { MealExchange } from './MealExchange';
@@ -69,6 +70,9 @@ export default function MealPlannerPage() {
   const swapLock = useRef(false);
   const swapReloadRef = useRef(false);
   const [planPeopleCount, setPlanPeopleCount] = useState(4);
+  const [startDate, setStartDate] = useState('');
+  const [draftStartDate, setDraftStartDate] = useState<string | undefined>();
+  const [prioritizePantry, setPrioritizePantry] = useState(true);
   const [period, setPeriod] = useState<'week' | 'fortnight' | 'month'>('week');
   const [baseCuisine, setBaseCuisine] = useState('');
   const [restrictions, setRestrictions] = useState('');
@@ -114,9 +118,17 @@ export default function MealPlannerPage() {
   const adaptiveRequestVersionRef = useRef(0);
   const componentActiveRef = useRef(true);
   const userEditedRef = useRef(false);
+  const scrollTargetRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!scrollTargetRef.current) return;
+    const element = document.getElementById(scrollTargetRef.current);
+    if (element) { scrollTargetRef.current = null; element.scrollIntoView({ block: 'start' }); }
+  }, [plan]);
   const toBuy = suggestions.filter((item) => item.status === 'buy' && !item.alreadyPresent);
   const toReview = suggestions.filter((item) => item.status === 'review' && !item.alreadyPresent);
   const alreadyListed = suggestions.filter((item) => item.alreadyPresent).length;
+  const shoppingGroups = Array.from(new Set(toBuy.map(item => detectInventoryCategory(item.ingredientName))));
+
 
   const setCurrentPlan = (next: StructuredMealPlan | null) => {
     planRef.current = next;
@@ -324,7 +336,7 @@ export default function MealPlannerPage() {
       setAdaptiveMessage(
         'Propuesta confirmada. El menú guardado fue actualizado sin descontar inventario.'
       );
-      void loadSuggestions(mealPlanId, true);
+      if (result.data.plan.schedule?.portionConfirmation) void loadSuggestions(mealPlanId, true);
     } catch (error) {
       if (
         componentActiveRef.current &&
@@ -347,6 +359,7 @@ export default function MealPlannerPage() {
     componentActiveRef.current = true;
     setIsInitialLoading(true);
     setLoadError(null);
+    setStartDate(previous => previous || localToday());
 
     const loadLatestMealPlan = async () => {
       try {
@@ -375,13 +388,20 @@ export default function MealPlannerPage() {
         setPeopleCount(restored.peopleCount);
         setPlanPeopleCount(restored.peopleCount);
         setPeriod(restored.period);
+        setPrioritizePantry(result.data.mode !== 'menu_to_shopping');
+        setDraftStartDate(restored.plan?.proposedStartDate);
+        if (restored.plan?.proposedStartDate) setStartDate(restored.plan.proposedStartDate >= localToday() ? restored.plan.proposedStartDate : localToday());
+        const horizon = restored.period === 'week' ? 7 : 14;
+        shoppingHorizonRef.current = horizon;
+        setShoppingHorizon(horizon);
         setBaseCuisine(restored.baseCuisine);
         setRestrictions(restored.restrictions);
         setPlanHardRestrictions(result.data.restrictions ?? []);
         setSelectedDay(1);setSelectedWeek(0);
         setCurrentPlan(restored.plan);
         if (restoredPlanId) {
-          void loadSuggestions(restoredPlanId);
+          if (restored.plan?.proposedStartDate && !restored.plan.schedule?.portionConfirmation) { setShoppingStatus("unknown"); setShoppingReason("schedule_not_confirmed"); }
+          else void loadSuggestions(restoredPlanId);
           void loadConsumptions(restoredPlanId);
         } else if (!restored.plan) {
           // The saved plan always wins. A late optional profile lookup must not overwrite edits.
@@ -424,6 +444,15 @@ export default function MealPlannerPage() {
       setGenerationError('Elegí entre 1 y 100 comensales.');
       return;
     }
+    const requestedDate = startDate || localToday();
+    if (requestedDate < localToday() || !/^\d{4}-\d{2}-\d{2}$/.test(requestedDate)) {
+      setGenerationError('Elegí una fecha de inicio válida, hoy o futura.');
+      return;
+    }
+    const horizon = period === 'week' ? 7 : 14;
+    shoppingHorizonRef.current = horizon;
+    setShoppingHorizon(horizon);
+    setDraftStartDate(undefined);
     generationStartedRef.current = true;
     setSwapMessage(null);
     setSwapError(null);
@@ -478,7 +507,8 @@ export default function MealPlannerPage() {
               .split(',')
               .map((restriction) => restriction.trim())
               .filter(Boolean),
-            mode: 'balanced_ai',
+            mode: prioritizePantry ? 'balanced_ai' : 'menu_to_shopping',
+            proposedStartDate: requestedDate,
           }),
         }
       );
@@ -490,7 +520,9 @@ export default function MealPlannerPage() {
       if (!result.data.plan) {
         throw new Error('CocinaCore no devolvió un menú estructurado.');
       }
+      scrollTargetRef.current = 'planner-review';
       setCurrentPlan(result.data.plan);
+      setDraftStartDate(result.data.plan.proposedStartDate ?? requestedDate);
       setPlanPeopleCount(peopleCount);
       setPlanHardRestrictions(
         restrictions
@@ -502,7 +534,8 @@ export default function MealPlannerPage() {
       activePlanIdRef.current = generatedPlanId;
       setActivePlanId(generatedPlanId);
       if (generatedPlanId) {
-        void loadSuggestions(generatedPlanId);
+        if (result.data.plan.schedule?.portionConfirmation) void loadSuggestions(generatedPlanId);
+        else { setShoppingStatus("unknown"); setShoppingReason("schedule_not_confirmed"); }
         void loadConsumptions(generatedPlanId);
       }
     } catch (error) {
@@ -517,6 +550,7 @@ export default function MealPlannerPage() {
     if (
       !activePlanId ||
       selectedItems.size === 0 ||
+      (draftStartDate !== undefined && !plan?.schedule?.portionConfirmation) ||
       swapLock.current || swapReloadRef.current ||
       isConfirming ||
       !shoppingExpectedUpdatedAt ||
@@ -545,7 +579,13 @@ export default function MealPlannerPage() {
           expectedFingerprint: shoppingFingerprint,
         }),
       });
-      if (!result.ok) throw new Error(result.error ?? 'No se pudieron agregar los artículos.');
+      if (!result.ok) {
+        if (result.status === 409) {
+          setShoppingExpectedUpdatedAt(null); setShoppingFingerprint(null);
+          throw new Error('La despensa o el menú cambiaron. Recalculá los faltantes antes de confirmar.');
+        }
+        throw new Error(result.error ?? 'No se pudieron agregar los artículos.');
+      }
       if (
         !componentActiveRef.current ||
         activePlanIdRef.current !== mealPlanId ||
@@ -593,7 +633,7 @@ export default function MealPlannerPage() {
   };
 
   const onConfirmMealConsumed = async (dayIndex: number, mealType: StructuredMealType) => {
-    if (!activePlanId || swapLock.current || swapReloadRef.current) return;
+    if (!activePlanId || swapLock.current || swapReloadRef.current || (draftStartDate !== undefined && !plan?.schedule?.portionConfirmation)) return;
     const mealPlanId = activePlanId;
     const key = mealConsumptionKey(dayIndex, mealType);
     if (consumptions[key] || consumingMealKeys.has(key)) return;
@@ -706,7 +746,7 @@ export default function MealPlannerPage() {
       }
       setCurrentPlan(result.data.plan);
       setSwapMessage('Comidas intercambiadas. Revisá las compras actualizadas; no se descontó inventario ni se eliminaron compras anteriores.');
-      void loadSuggestions(id);
+      if (result.data.plan.schedule?.portionConfirmation) void loadSuggestions(id);
       void loadConsumptions(id);
     } catch (error) {
       if (componentActiveRef.current && activePlanIdRef.current === id) {
@@ -763,10 +803,18 @@ export default function MealPlannerPage() {
           />
         ) : null}
 
+        <nav aria-label="Pasos del planificador" className="mb-4 grid grid-cols-3 gap-1 rounded-xl border border-bistro-border bg-white p-2 text-xs sm:text-sm">
+          {([{id:'planner-settings',label:'1. Configurar',active:!plan},{id:'planner-review',label:'2. Revisar menú',active:!!plan && !plan.schedule?.portionConfirmation},{id:'planner-shopping',label:'3. Compras',active:!!plan?.schedule?.portionConfirmation}] as const).map(step => <a key={step.id} href={step.id === 'planner-settings' || (step.id === 'planner-review' && plan) || (step.id === 'planner-shopping' && activePlanId) ? '#'+step.id : undefined} aria-current={step.active ? 'step' : undefined} className={'flex min-h-11 items-center justify-center rounded-lg px-1 text-center font-semibold '+(step.active ? 'bg-bistro-inverse text-white' : 'text-bistro-action-primary')}>{step.label}</a>)}
+        </nav>
         <form
+          id="planner-settings"
           onSubmit={onSubmit}
           className="grid gap-4 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-6"
         >
+          <div className="sm:col-span-2">
+            <h2 className="font-bistro-heading text-xl font-semibold">Configurar menú</h2>
+            <p className="text-sm text-bistro-text-secondary">{plan ? 'Estos ajustes son para un nuevo menú; no cambian las porciones del menú guardado.' : 'Elegí los comensales, el período y cuándo empezar.'}</p>
+          </div>
           <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
             Comensales
             <span className="flex items-center gap-2">
@@ -778,6 +826,7 @@ export default function MealPlannerPage() {
               step={1}
               required
               value={peopleCount}
+              disabled={isGenerating}
               onChange={(event) => {
                 userEditedRef.current = true;
                 setHouseholdDefault(false);
@@ -795,6 +844,7 @@ export default function MealPlannerPage() {
             Período
             <select
               value={period}
+              disabled={isGenerating}
               onChange={(event) => {
                 userEditedRef.current = true;
                 setPeriod(event.target.value as 'week' | 'fortnight' | 'month');
@@ -808,9 +858,22 @@ export default function MealPlannerPage() {
           </label>
 
           <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
+            Inicio del nuevo menú
+            <input type="date" required min={startDate ? localToday() : undefined} value={startDate} disabled={isGenerating}
+              onChange={event => { setStartDate(event.target.value); }} className="min-h-11 min-w-0 rounded-xl border border-bistro-border px-3" />
+          </label>
+          <label className="flex min-h-11 items-start gap-2 rounded-xl bg-bistro-page p-3 text-sm font-semibold">
+            <input type="checkbox" checked={prioritizePantry} disabled={isGenerating} onChange={event => { userEditedRef.current = true; setPrioritizePantry(event.target.checked); }} className="mt-1" />
+            <span>Aprovechar mi despensa <span className="block text-xs font-normal text-bistro-text-secondary">Prioriza lo que tenés. Los faltantes siempre se calculan con tus existencias reales.</span></span>
+          </label>
+          <details className="rounded-xl border border-bistro-border p-3 sm:col-span-2">
+            <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-bistro-action-primary">Preferencias adicionales (opcional)</summary>
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
             Cocina base
             <input
               value={baseCuisine}
+              disabled={isGenerating}
               onChange={(event) => {
                 userEditedRef.current = true;
                 setBaseCuisine(event.target.value);
@@ -824,6 +887,7 @@ export default function MealPlannerPage() {
             Restricciones (separadas por comas)
             <input
               value={restrictions}
+              disabled={isGenerating}
               onChange={(event) => {
                 userEditedRef.current = true;
                 setRestrictions(event.target.value);
@@ -832,9 +896,11 @@ export default function MealPlannerPage() {
             />
           </label>
 
+            </div>
+          </details>
           <button
             type="submit"
-            disabled={isGenerating || swapBlocked || isConfirmingAdaptive || isConfirming || consumingMealKeys.size > 0}
+            disabled={isInitialLoading || isGenerating || swapBlocked || isConfirmingAdaptive || isConfirming || consumingMealKeys.size > 0 || !startDate}
             className="min-h-12 w-full rounded-xl bg-bistro-action-primary px-5 py-3 font-semibold text-white disabled:opacity-60 sm:col-span-2 sm:w-fit"
           >
             {isGenerating ? 'Preparando propuesta…' : 'Generar menú'}
@@ -857,8 +923,7 @@ export default function MealPlannerPage() {
               <div>
                 <h2 className="font-bistro-heading text-xl font-semibold">Preparando tu menú</h2>
                 <p className="mt-1 text-sm leading-relaxed text-bistro-text-secondary">
-                  Estamos solicitando una propuesta a CocinaCore. Todavía no tenemos un
-                  porcentaje de avance ni un resultado confirmado.
+                  Estamos solicitando una propuesta a CocinaCore. Las cantidades corresponden al número de comensales elegido.
                 </p>
                 <p className="mt-2 text-xs text-bistro-text-secondary">
                   Generar el menú no registra compras ni descuenta ingredientes del inventario.
@@ -875,76 +940,15 @@ export default function MealPlannerPage() {
         ) : null}
 
         {plan ? (
-          <div className="mt-5 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
+          <div id="planner-review" className="mt-5 scroll-mt-24 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
             <h2 className="font-bistro-heading text-2xl font-semibold">Menú generado</h2>
             <p className="mt-1 text-sm text-bistro-text-secondary">{plan.dayCount} días · {planPeopleCount} comensales · según los datos disponibles del perfil e inventario.</p>
-            {activePlanId && <nav aria-label="Revisión del menú" className="mt-3 grid gap-2 rounded-xl bg-bistro-page p-3 text-sm sm:grid-cols-3">
-              <a href="#schedule-title" className="min-h-11 font-semibold text-bistro-action-primary underline">{plan.schedule?.portionConfirmation ? '1. Agenda confirmada' : '1. Confirmar agenda'}</a>
-              {plan.schedule?.portionConfirmation && unresolvedQuantities ? <a href="#quantity-review-title" className="min-h-11 font-semibold text-bistro-action-primary underline">2. Revisar cantidades</a> : <span className="min-h-11">{unresolvedQuantities ? '2. Cantidades: después de confirmar agenda' : '2. Cantidades declaradas'}</span>}
-              <a href="#planner-shopping" className="min-h-11 font-semibold text-bistro-action-primary underline">3. Preparar compras</a>
-            </nav>}
             {activePlanId && <MealExchange key={activePlanId} plan={plan} consumptions={consumptions} disabled={swapBlocked || isGenerating || isLoadingConsumptions || !!consumptionError || consumingMealKeys.size > 0 || isConfirming || isLoadingAdaptive || isConfirmingAdaptive || isLoadingSuggestions} onExchange={onExchange} />}
             {isSwapping && <p role="status" className="mt-2 text-sm">Verificando y guardando el intercambio…</p>}
             {swapMessage && <p role="status" className="mt-2 text-sm font-semibold text-bistro-success">{swapMessage}</p>}
             {swapError && <p role="alert" className="mt-2 text-sm text-bistro-danger">{swapError}</p>}
             {swapNeedsReload && <button type="button" onClick={() => window.location.reload()} className="mt-2 min-h-11 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white">Actualizar menú</button>}
             <p className="mt-3 text-sm text-bistro-text-secondary">¿Querés utilizar una receta guardada? <Link href="/recipes" className="font-semibold text-bistro-action-primary underline">Abrí Mi recetario</Link> y elegí «Añadir a una comida del menú».</p>
-            {activePlanId ? (
-              <ScheduleConfirmation
-                key={`${activePlanId}:${JSON.stringify(plan.days)}`}
-                plan={plan}
-                mealPlanId={activePlanId}
-                peopleCount={planPeopleCount}
-                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
-                onConfirmed={(mealPlanId, confirmedPlan, schedule) => {
-                  if (
-                    !componentActiveRef.current ||
-                    activePlanIdRef.current !== mealPlanId ||
-                    planRef.current !== confirmedPlan
-                  )
-                    return;
-                  setCurrentPlan({ ...confirmedPlan, schedule });
-                  void loadSuggestions(mealPlanId);
-                }}
-              />
-            ) : null}
-
-            {activePlanId ? (
-              <QuantityReview
-                key={`${activePlanId}:${JSON.stringify(plan)}`}
-                plan={plan}
-                mealPlanId={activePlanId}
-                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
-                isCurrent={(sourcePlan, id) =>
-                  isQuantityReviewCurrent(
-                    componentActiveRef.current,
-                    generationInFlightRef.current,
-                    activePlanIdRef.current,
-                    id,
-                    planRef.current,
-                    sourcePlan
-                  )
-                }
-                onReloaded={(sourcePlan, id, result) => {
-                  if (
-                    !isQuantityReviewCurrent(
-                      componentActiveRef.current,
-                      generationInFlightRef.current,
-                      activePlanIdRef.current,
-                      id,
-                      planRef.current,
-                      sourcePlan
-                    ) ||
-                    !result.plan
-                  )
-                    return;
-                  setCurrentPlan(result.plan);
-                  setPlanHardRestrictions(result.restrictions ?? []);
-                  void loadSuggestions(id);
-                }}
-              />
-            ) : null}
-
             <p className="mt-1 text-sm text-bistro-text-secondary">
               Los tiempos son estimaciones de CocinaCore, no una garantía de duración real.
             </p>
@@ -967,7 +971,8 @@ export default function MealPlannerPage() {
               Revisa los ingredientes y etiquetas del menú antes de cocinar. El plan no certifica
               ausencia de alérgenos.
             </p>
-            <section className="mt-4 rounded-xl border border-bistro-border bg-white p-3">
+            <details className="mt-4 rounded-xl border border-bistro-border bg-white p-3">
+              <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-bistro-action-primary">Más opciones del menú</summary>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                   <h3 className="font-semibold">Adaptar menú con evidencia</h3>
@@ -1053,9 +1058,9 @@ export default function MealPlannerPage() {
                   ) : null}
                 </div>
               ) : null}
-            </section>
+            </details>
 
-            <WeeklyOverview key={activePlanId ?? 'unsaved'} plan={plan} consumptions={consumptions} selectedDay={selectedDay} selectedWeek={selectedWeek}
+            <WeeklyOverview key={activePlanId ?? 'unsaved'} plan={plan} previewStartDate={draftStartDate} consumptions={consumptions} selectedDay={selectedDay} selectedWeek={selectedWeek}
               disabled={swapBlocked || consumingMealKeys.size>0 || isGenerating || isConfirmingAdaptive}
               onSelectDay={setSelectedDay}
               onSelectWeek={week=>{setSelectedWeek(week);setSelectedDay(weeklyGroups(plan)[week]?.[0]?.dayIndex??1)}} />
@@ -1067,7 +1072,7 @@ export default function MealPlannerPage() {
                   hidden={day.dayIndex!==selectedDay}
                   className="scroll-mt-24 rounded-xl border border-bistro-border bg-white p-3"
                 >
-                  <h3 className="flex items-center gap-2 font-semibold"><CalendarDays size={18} aria-hidden="true"/>{plannedCalendarDate(plan,day.dayIndex)?new Intl.DateTimeFormat('es-AR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(plannedCalendarDate(plan,day.dayIndex)+'T00:00:00Z')):day.label}</h3>
+                  <h3 className="flex items-center gap-2 font-semibold"><CalendarDays size={18} aria-hidden="true"/>{plannedCalendarDate(plan,day.dayIndex,draftStartDate)?new Intl.DateTimeFormat('es-AR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(new Date(plannedCalendarDate(plan,day.dayIndex,draftStartDate)+'T00:00:00Z')):day.label}</h3>
                   <div className="mt-2 grid gap-2 text-sm lg:grid-cols-3">
                     {day.meals.map((meal) => {
                       const consumptionKey = mealConsumptionKey(day.dayIndex, meal.mealType);
@@ -1113,7 +1118,7 @@ export default function MealPlannerPage() {
                             peopleCount={planPeopleCount}
                             hardRestrictions={planHardRestrictions}
                           />
-                          {activePlanId ? (
+                          {activePlanId && (draftStartDate === undefined || plan.schedule?.portionConfirmation) ? (
                             <div className="mt-3">
                               {consumed ? (
                                 <span className="inline-flex rounded-full bg-bistro-success/10 px-3 py-1 text-xs font-semibold text-bistro-success">
@@ -1131,7 +1136,7 @@ export default function MealPlannerPage() {
                                   }
                                   className="text-sm font-semibold text-bistro-action-primary underline"
                                 >
-                                  Ver receta vinculada y registrar consumo real
+                                  Cocinar con CocinaCore
                                 </Link>
                               ) : (
                                 <button
@@ -1161,6 +1166,65 @@ export default function MealPlannerPage() {
                 </section>
               ))}
             </div>
+            {activePlanId ? (
+              <ScheduleConfirmation
+                key={`${activePlanId}:${JSON.stringify(plan.days)}`}
+                plan={plan}
+                mealPlanId={activePlanId}
+                peopleCount={planPeopleCount}
+                preferredStartDate={draftStartDate}
+                onStartDateChange={draftStartDate !== undefined ? setDraftStartDate : undefined}
+                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
+                onConfirmed={(mealPlanId, confirmedPlan, schedule) => {
+                  if (
+                    !componentActiveRef.current ||
+                    activePlanIdRef.current !== mealPlanId ||
+                    planRef.current !== confirmedPlan
+                  )
+                    return;
+                  scrollTargetRef.current = unresolvedQuantities ? "quantity-review-title" : "planner-shopping";
+                  setCurrentPlan({ ...confirmedPlan, schedule });
+                  void loadSuggestions(mealPlanId);
+                }}
+              />
+            ) : null}
+
+            {activePlanId && unresolvedQuantities ? (
+              <QuantityReview
+                key={`${activePlanId}:${JSON.stringify(plan)}`}
+                plan={plan}
+                mealPlanId={activePlanId}
+                disabled={isGenerating || isConfirmingAdaptive || swapBlocked}
+                isCurrent={(sourcePlan, id) =>
+                  isQuantityReviewCurrent(
+                    componentActiveRef.current,
+                    generationInFlightRef.current,
+                    activePlanIdRef.current,
+                    id,
+                    planRef.current,
+                    sourcePlan
+                  )
+                }
+                onReloaded={(sourcePlan, id, result) => {
+                  if (
+                    !isQuantityReviewCurrent(
+                      componentActiveRef.current,
+                      generationInFlightRef.current,
+                      activePlanIdRef.current,
+                      id,
+                      planRef.current,
+                      sourcePlan
+                    ) ||
+                    !result.plan
+                  )
+                    return;
+                  setCurrentPlan(result.plan);
+                  setPlanHardRestrictions(result.restrictions ?? []);
+                  void loadSuggestions(id);
+                }}
+              />
+            ) : null}
+
           </div>
         ) : null}
 
@@ -1174,7 +1238,7 @@ export default function MealPlannerPage() {
               <div>
                 <h2 className="font-semibold">Compras anticipadas</h2>
                 <p className="mt-1 text-sm text-bistro-text-secondary">
-                  Calculadas sólo con agenda, porciones, inventario y comidas confirmadas.
+                  CocinaCore reúne los ingredientes y resta lo que ya tenés en la despensa. Confirmá los faltantes para enviarlos a tu lista.
                 </p>
               </div>
               <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
@@ -1193,7 +1257,7 @@ export default function MealPlannerPage() {
                       void loadSuggestions(activePlanIdRef.current, false, nextHorizon);
                     }
                   }}
-                  disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked}
+                  disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked || (draftStartDate !== undefined && !plan?.schedule?.portionConfirmation)}
                   className="min-h-11 rounded-lg border border-bistro-border bg-white px-2 text-base font-normal"
                 >
                   <option value="7">7 días</option>
@@ -1207,6 +1271,7 @@ export default function MealPlannerPage() {
             {shoppingError ? (
               <p role="alert" className="mt-2 text-sm text-bistro-danger">
                 {shoppingError}
+                <button type="button" disabled={isLoadingSuggestions || isConfirming || swapBlocked} onClick={() => activePlanId && void loadSuggestions(activePlanId)} className="ml-2 min-h-11 font-semibold underline">Recalcular compras</button>
               </p>
             ) : null}
             {!isLoadingSuggestions && !shoppingError && shoppingStatus === 'unknown' ? (
@@ -1214,9 +1279,11 @@ export default function MealPlannerPage() {
                 aria-live="polite"
                 className="mt-2 rounded-lg bg-bistro-warning/10 p-3 text-sm text-bistro-warning"
               >
-                No se puede calcular este horizonte con seguridad
-                {shoppingReason ? ` (${shoppingReason}).` : '.'} Confirmá la agenda y las porciones
-                y asegurate de que el plan cubra el horizonte solicitado.
+                                {shoppingReason === 'schedule_not_confirmed' || shoppingReason === 'portion_basis_not_confirmed'
+                  ? 'Aceptá el menú para calcular tus compras automáticamente.'
+                  : shoppingReason === 'plan_does_not_cover_horizon'
+                    ? 'No se puede calcular este horizonte: el menú no cubre todos los días elegidos.'
+                    : 'No se pudieron calcular los faltantes con los datos actuales. Revisá la agenda y las cantidades.'}
               </p>
             ) : null}
             {!isLoadingSuggestions &&
@@ -1248,8 +1315,12 @@ export default function MealPlannerPage() {
                 <summary className="min-h-11 cursor-pointer py-2 font-semibold">
                   Revisar o ajustar {toBuy.length} productos ({selectedItems.size} seleccionados)
                 </summary>
-                <ul className="mt-3 divide-y divide-bistro-border">
-                  {toBuy.map((item) => (
+                <div className="mt-3 divide-y divide-bistro-border">
+                  {shoppingGroups.map(category => (
+                    <div key={category} className="py-2">
+                      <h3 className="text-sm font-semibold text-bistro-action-secondary">{category}</h3>
+                      <ul className="divide-y divide-bistro-border">
+                        {toBuy.filter(item => detectInventoryCategory(item.ingredientName) === category).map((item) => (
                     <li key={item.normalizedName} className="py-2">
                       <label className="flex min-h-11 items-center gap-3 text-sm">
                         <input
@@ -1273,6 +1344,9 @@ export default function MealPlannerPage() {
                           </span>
                         </span>
                       </label>
+                      {item.quantityToBuy !== null && suggestedShoppingPresentation(item.ingredientName, item.quantityToBuy, item.unit) ? (
+                        <p className="ml-7 text-xs text-bistro-text-secondary">Sugerencia: {suggestedShoppingPresentation(item.ingredientName, item.quantityToBuy, item.unit)}</p>
+                      ) : null}
                       <details className="ml-7 mt-1 text-xs text-bistro-text-secondary">
                         <summary className="cursor-pointer">Ver origen y cálculo</summary>
                         <p>
@@ -1282,8 +1356,11 @@ export default function MealPlannerPage() {
                         <p>Recetas: {item.usedInRecipes.join('; ')}</p>
                       </details>
                     </li>
+                        ))}
+                      </ul>
+                    </div>
                   ))}
-                </ul>
+                </div>
               </details>
             ) : null}
             {toReview.length > 0 ? (
@@ -1334,6 +1411,7 @@ export default function MealPlannerPage() {
                 isLoadingSuggestions ||
                 isConfirming ||
                 isGenerating ||
+                (draftStartDate !== undefined && !plan?.schedule?.portionConfirmation) ||
                 shoppingStatus !== 'ready' ||
                 !shoppingExpectedUpdatedAt ||
                 !shoppingFingerprint ||

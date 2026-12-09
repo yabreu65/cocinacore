@@ -1,5 +1,9 @@
 /** Candidate bounds for the private upload lane. This does not parse PDF structure. */
-export const PRIVATE_PDF_MAX_BYTES = 10 * 1024 * 1024;
+export const PRIVATE_PDF_MAX_MIB = 30;
+export const PRIVATE_PDF_MAX_BYTES = PRIVATE_PDF_MAX_MIB * 1024 * 1024;
+export const PRIVATE_PDF_REQUEST_MAX_MIB = 64;
+export const PRIVATE_PDF_REQUEST_MAX_BYTES = PRIVATE_PDF_REQUEST_MAX_MIB * 1024 * 1024;
+export const PRIVATE_PDF_UPLOAD_BUDGET_BYTES = PRIVATE_PDF_REQUEST_MAX_BYTES - 1024 * 1024;
 export const PRIVATE_PDF_MAX_PAGES = 500;
 export const PRIVATE_PDF_MAX_CHUNKS = 1000;
 const MAX_CHUNK_LENGTH = 5000;

@@ -17,6 +17,12 @@ describe('CookingTeacherPanel', () => {
     });
   });
 
+  it('sends only the selected recipe version, step and question for independent cooking', async () => {
+    vi.mocked(safeFetch).mockResolvedValueOnce({ok:false,status:404,error:'No encontrada'});
+    await requestCookingTeacher(undefined,'¿Cómo sigo?',undefined,{recipeId:'r1',versionId:'v1',stepIndex:2});
+    expect(safeFetch).toHaveBeenLastCalledWith('/api/recipes/r1/teacher',expect.objectContaining({method:'POST',body:JSON.stringify({question:'¿Cómo sigo?',versionId:'v1',stepIndex:2})}));
+  });
+
   it('generates unique heading and input IDs for multiple instances', () => {
     const markup = renderToStaticMarkup(
       <>

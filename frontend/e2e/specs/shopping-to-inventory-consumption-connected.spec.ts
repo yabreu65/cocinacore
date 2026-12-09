@@ -200,6 +200,7 @@ test.describe('Shopping purchase to inventory to Ya cociné', () => {
       if (!shoppingId) throw new Error('Could not seed the purchased shopping row.');
 
       await page.goto('/shopping-list');
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
       const article = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name: ingredient }) });
@@ -215,6 +216,7 @@ test.describe('Shopping purchase to inventory to Ya cociné', () => {
       await article.getByRole('button', { name: 'Agregar al inventario' }).click();
       await expect(article.getByRole('status')).toHaveText('Agregado al inventario');
       await page.reload();
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
       const reloadedArticle = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name: ingredient }) });

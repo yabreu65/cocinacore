@@ -51,6 +51,9 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     await expect(page.getByRole('button', { name: 'Generar menú' })).toBeVisible();
     await expect(page.getByLabel('Comensales')).toBeVisible();
     await expect(page.getByLabel('Período')).toBeVisible();
+    await expect(page.getByLabel('Cocina base')).toBeHidden();
+    await expect(page.getByLabel('Inicio del nuevo menú')).toBeVisible();
+    await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
     await expect(page.getByLabel('Cocina base')).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
@@ -66,6 +69,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
       route.fulfill({ status: 200, json: { items: [] } })
     );
     await page.goto('/shopping-list');
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
     await expect(page.getByRole('heading', { name: 'Lista de compras' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agregar', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Tu lista está vacía' })).toBeVisible();
@@ -115,7 +119,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     await page.getByRole('button', { name: 'Agregar ingrediente' }).click();
     const name = page.getByLabel('Ingrediente', { exact: true });
     await name.fill('Arroz');
-    await page.getByLabel('Cantidad disponible').fill('2');
+    await page.getByRole('textbox', { name: 'Cantidad disponible', exact: true }).fill('2');
     await page.getByRole('button', { name: 'Usar unidad sugerida: kg' }).click();
     await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
     await expect(page.getByText('Ya existe', { exact: false })).toBeVisible();
@@ -123,7 +127,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     await name.fill('Huevos');
     await page.getByLabel('Unidad', { exact: true }).selectOption('');
     await page.getByRole('button', { name: 'Usar unidad sugerida: unidad' }).click();
-    await page.getByLabel('Cantidad disponible').fill('12');
+    await page.getByRole('textbox', { name: 'Cantidad disponible', exact: true }).fill('12');
     await page.getByLabel('Seguir agregando ingredientes después de guardar').check();
     await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
     await expect(page.getByText('Ingrediente agregado. Podés añadir el siguiente.')).toBeVisible();
@@ -133,7 +137,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     expect(writes[0]).toMatchObject({ ingredientName: 'Huevos', quantity: '12', unit: 'unidad' });
     await name.fill('Leche');
     await page.getByRole('button', { name: 'Usar unidad sugerida: l' }).click();
-    await page.getByLabel('Cantidad disponible').fill('2');
+    await page.getByRole('textbox', { name: 'Cantidad disponible', exact: true }).fill('2');
     await page.getByRole('button', { name: 'Guardar ingrediente' }).click();
     await expect(name).toHaveValue('');
     expect(writes).toHaveLength(2);

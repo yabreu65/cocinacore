@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { FileText, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { uploadPrivatePdf } from './private-pdf-upload';
+import { PRIVATE_PDF_MAX_MIB, PRIVATE_PDF_MAX_BYTES, PRIVATE_PDF_MAX_PAGES, PRIVATE_PDF_MAX_CHUNKS, PRIVATE_PDF_REQUEST_MAX_MIB } from '@/lib/private-pdf/validation';
 
 type Progress = {
   stage: 'extract' | 'embed' | 'wait' | 'upload';
@@ -94,6 +95,13 @@ export default function LibraryUploadPage() {
                 accept="application/pdf"
                 onChange={(event) => {
                   const selected = event.target.files?.[0] ?? null;
+                  setError('');
+                  if (selected && selected.size > PRIVATE_PDF_MAX_BYTES) {
+                    setFile(null);
+                    event.target.value = '';
+                    setError(`El PDF supera el máximo de ${PRIVATE_PDF_MAX_MIB} MiB.`);
+                    return;
+                  }
                   setFile(selected);
                   if (selected)
                     setTitle((current) =>
@@ -118,8 +126,7 @@ export default function LibraryUploadPage() {
               )}
             </label>
             <p id="pdf-requirements" className="text-sm text-bistro-text-secondary">
-              Máximo 10 MiB, 500 páginas y 1000 fragmentos. El PDF debe contener texto extraíble; no
-              se aplica OCR.
+              Máximo {PRIVATE_PDF_MAX_MIB} MiB, {PRIVATE_PDF_MAX_PAGES} páginas y {PRIVATE_PDF_MAX_CHUNKS} fragmentos. El PDF y su índice juntos no pueden superar {PRIVATE_PDF_REQUEST_MAX_MIB} MiB. El PDF debe contener texto extraíble; no se aplica OCR.
             </p>
             <label className="block space-y-1.5 text-sm font-semibold">
               Título (obligatorio)

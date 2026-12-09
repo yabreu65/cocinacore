@@ -12,21 +12,23 @@ type TeacherResponse = {
   sessionMutation: 'none';
 };
 
-type Props = { sessionId: string };
+type StandaloneRecipe = { recipeId: string; versionId: string; stepIndex: number } | { historyId: string; stepIndex: number };
+type Props = { sessionId: string; standalone?: never } | { sessionId?: never; standalone: StandaloneRecipe };
 
 export async function requestCookingTeacher(
-  sessionId: string,
+  sessionId: string | undefined,
   question: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  standalone?: StandaloneRecipe
 ): Promise<{ response: TeacherResponse } | { error: string }> {
   try {
     const result = await safeFetch<{ response: TeacherResponse }>(
-      `/api/cooking-sessions/${encodeURIComponent(sessionId)}/teacher`,
+      standalone ? ("historyId" in standalone ? `/api/recipe-history/${encodeURIComponent(standalone.historyId)}/teacher` : `/api/recipes/${encodeURIComponent(standalone.recipeId)}/teacher`) : `/api/cooking-sessions/${encodeURIComponent(sessionId ?? "")}/teacher`,
       {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
+        body: JSON.stringify({ question, ...(standalone ? { ...("versionId" in standalone ? {versionId:standalone.versionId} : {}), stepIndex: standalone.stepIndex } : {}) }),
         signal,
       }
     );
@@ -49,10 +51,10 @@ const evidenceCopy: Record<TeacherResponse['evidence'], string> = {
   unavailable: 'Proveedor no disponible',
 };
 
-export default function CookingTeacherPanel({ sessionId }: Props) {
+export default function CookingTeacherPanel({ sessionId, standalone }: Props) {
   const instanceId = useId().replace(/:/g, '');
   const headingId = `cooking-teacher-heading-${instanceId}`;
-  const questionId = `cooking-teacher-question-${sessionId}-${instanceId}`;
+  const questionId = `cooking-teacher-question-${sessionId ?? (standalone && ("historyId" in standalone ? standalone.historyId : standalone.recipeId))}-${instanceId}`;
   const requestController = useRef<AbortController | null>(null);
   const [question, setQuestion] = useState('');
   const [response, setResponse] = useState<TeacherResponse | null>(null);
@@ -72,7 +74,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
     const controller = new AbortController();
     requestController.current = controller;
     try {
-      const result = await requestCookingTeacher(sessionId, trimmed, controller.signal);
+      const result = await requestCookingTeacher(sessionId, trimmed, controller.signal, standalone);
       if (controller.signal.aborted || requestController.current !== controller) return;
       if ('response' in result) setResponse(result.response);
       else if (!controller.signal.aborted) setError(result.error);
@@ -166,9 +168,9 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
       {response && (
         <div className="grid gap-2 rounded-xl bg-bistro-surface-warm p-3" aria-live="polite">
           <p className="text-xs font-semibold uppercase tracking-wide text-bistro-action-secondary">
-            {evidenceCopy[response.evidence]}
+            {response.kind === "explanation" && response.citations.length === 0 ? "Orientación culinaria general" : evidenceCopy[response.evidence]}
           </p>
-          <p className="text-sm">{response.answer}</p>
+          <p className="whitespace-pre-wrap break-words text-base leading-relaxed">{response.answer}</p>
           {response.citations.length > 0 && (
             <ul
               className="text-xs text-bistro-text-secondary"
@@ -185,7 +187,7 @@ export default function CookingTeacherPanel({ sessionId }: Props) {
           {response.limitations.length > 0 && (
             <ul className="list-disc pl-5 text-xs text-bistro-warning" aria-label="Limitaciones">
               {response.limitations.map((limitation) => (
-                <li key={limitation}>{limitation}</li>
+                <li key={limitation}>{limitation.includes("referencia que no fue autorizada") ? "No se pudo comprobar la fuente de la explicación." : limitation}</li>
               ))}
             </ul>
           )}

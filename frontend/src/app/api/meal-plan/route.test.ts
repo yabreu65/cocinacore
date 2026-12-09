@@ -567,6 +567,25 @@ describe('POST /api/meal-plan', () => {
     );
   });
 
+  it('keeps two selected diners and a proposed date without confirming the agenda, even when pantry priority is off', async () => {
+    const response = await POST(request({ mode: 'menu_to_shopping', peopleCount: 2, period: 'week', proposedStartDate: '2999-01-01' }) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ plan: { dayCount: 7, proposedStartDate: '2999-01-01' } });
+    const saved = createMealPlanMock.mock.calls[0]?.[0] as { peopleCount: number; structuredPlan: StructuredMealPlan };
+    expect(saved.peopleCount).toBe(2);
+    expect(saved.structuredPlan.days.flatMap(day => day.meals)).toHaveLength(21);
+    expect(saved.structuredPlan.schedule).toBeUndefined();
+    expect(geminiPrompt()).toContain('total para las 2 personas');
+    expect(geminiPrompt()).not.toContain('arroz real: 2 kg');
+    expect(geminiPrompt()).toContain('sin priorizar la despensa');
+  });
+
+  it('rejects an impossible proposed start date before generating', async () => {
+    const response = await POST(request({ proposedStartDate: '2026-02-30' }) as unknown as NextRequest);
+    expect(response.status).toBe(400);
+    expect(createMealPlanMock).not.toHaveBeenCalled();
+  });
+
   it('persists a new plan without inheriting a prior schedule or portion confirmation', async () => {
     const response = await POST(
       request({

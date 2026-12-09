@@ -140,6 +140,16 @@ describe('POST /api/meal-plan/schedule', () => {
     expect(mockUpdateMealPlanScheduleForUserAndTenant).not.toHaveBeenCalled();
   });
 
+  it('rejects stale diner counts without saving the schedule', async () => {
+    const response = await POST(request({
+      mealPlanId: '00000000-0000-4000-8000-000000000001',
+      startDate: '2026-10-26', timeZone: 'UTC',
+      confirmed: true, portionBasisConfirmed: true, expectedPeopleCount: 1,
+    }) as unknown as NextRequest);
+    expect(response.status).toBe(409);
+    expect(mockUpdateMealPlanScheduleForUserAndTenant).not.toHaveBeenCalled();
+  });
+
   it('scopes plan lookup and schedule write to the authenticated user and tenant', async () => {
     const response = await POST(
       request({

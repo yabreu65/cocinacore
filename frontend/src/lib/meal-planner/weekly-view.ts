@@ -1,10 +1,11 @@
 import { getLocalDateInTimeZone, type StructuredMealPlan, type StructuredMealPlanDay, type StructuredMealType } from './structured-plan';
 import type { MealConsumptionPayload } from './consumption';
 
-export function plannedCalendarDate(plan: StructuredMealPlan, dayIndex: number): string | null {
-  if (!plan.schedule || !Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > plan.dayCount) return null;
-  const start = new Date(plan.schedule.startDate + 'T00:00:00.000Z');
-  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== plan.schedule.startDate) return null;
+export function plannedCalendarDate(plan: StructuredMealPlan, dayIndex: number, previewStartDate?: string): string | null {
+  const date = plan.schedule?.startDate ?? previewStartDate ?? plan.proposedStartDate;
+  if (!date || !Number.isInteger(dayIndex) || dayIndex < 1 || dayIndex > plan.dayCount) return null;
+  const start = new Date(date + 'T00:00:00.000Z');
+  if (!Number.isFinite(start.getTime()) || start.toISOString().slice(0, 10) !== date) return null;
   start.setUTCDate(start.getUTCDate() + dayIndex - 1);
   return start.toISOString().slice(0, 10);
 }
@@ -19,14 +20,14 @@ export function weeklyGroups(plan: StructuredMealPlan): StructuredMealPlanDay[][
 }
 
 export function eligibleSwapDays(plan: StructuredMealPlan, consumptions: MealConsumptionPayload, mealType: StructuredMealType, now: Date, lockedKeys: readonly string[] = []): StructuredMealPlanDay[] {
-  if (!plan.schedule?.portionConfirmation) return [];
-  const today = getLocalDateInTimeZone(now, plan.schedule.timeZone);
-  if (!today) return [];
+  if (!plan.schedule?.portionConfirmation && (!plan.proposedStartDate || plan.schedule)) return [];
+  const today = plan.schedule ? getLocalDateInTimeZone(now, plan.schedule.timeZone) : null;
+  if (plan.schedule && !today) return [];
   return plan.days.filter((day) => {
     const date = plannedCalendarDate(plan, day.dayIndex);
     const meal = day.meals.find((candidate) => candidate.mealType === mealType);
     const key = day.dayIndex + ':' + mealType;
-    return !!date && date >= today && !!meal && !meal.recipeRef && !consumptions[key] && !lockedKeys.includes(key);
+    return !!date && (today === null || date >= today) && !!meal && !meal.recipeRef && !consumptions[key] && !lockedKeys.includes(key);
   });
 }
 

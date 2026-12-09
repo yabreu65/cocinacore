@@ -33,6 +33,8 @@ const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['025_private_tenant_pdf_creation.sql', '025'],
   ['026_kitchen_equipment.sql', '026'],
   ['027_mobile_culinary_profile.sql', '027'],
+  ['028_inventory_archive.sql', '028'],
+  ['029_owner_metrics_guard.bootstrap.sql', '029'],
 ];
 const FIRST_ADMIN_FUNCTION_OWNER = 'cocinacore_first_admin_function_owner';
 const FIRST_ADMIN_PROVISIONER = 'cocinacore_first_admin_provisioner';

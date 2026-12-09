@@ -1,3 +1,5 @@
+import { parseCookingPreviewSteps } from '@/lib/cooking-intent-preview';
+import { assessLocalRecipeRestrictions } from '@/lib/recipes/structured-ingredients';
 import { assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
 import { mobileSectionsForProfile, effectiveHardRestrictions, mobileSoftPreferences } from '@/lib/profile/mobile/effective-profile';
 import {
@@ -6,7 +8,8 @@ import {
   type UserCulinaryProfileTermWithLabel,
 } from '@/lib/db/repositories/culinaryProfileRepository';
 import { listInventoryItemsByTenant } from '@/lib/db/repositories/inventoryRepository';
-import { findPersistentRecipeVersion } from '@/lib/db/repositories/recipeRepository';
+import { buildRecipeImportFromHistory } from '@/lib/recipes/recipe-history-import';
+import { findOwnRecipeHistoryForTutor, findPersistentRecipeVersion } from '@/lib/db/repositories/recipeRepository';
 import { getCookingSession } from '@/lib/db/repositories/cookingSessionRepository';
 import type {
   ManualRecipeIngredient,
@@ -47,8 +50,9 @@ export interface CookingTeacherContext {
     status: 'active' | 'paused' | 'completed' | 'cancelled';
     currentStep: number;
     totalSteps: number;
-    mealType: 'breakfast' | 'lunch' | 'dinner';
-    dayIndex: number;
+    mealType: 'breakfast' | 'lunch' | 'dinner' | null;
+    dayIndex: number | null;
+    standalone?: true;
   };
   recipe: {
     recipeId: string;
@@ -89,7 +93,8 @@ export interface CookingTeacherContextSource {
     current_step: number;
     total_steps: number;
     meal_type: CookingTeacherContext['session']['mealType'];
-    day_index: number;
+    day_index: number | null;
+    standalone?: true;
     recipe_id: string;
     recipe_version_id: string;
     instruction_snapshot: unknown;
@@ -286,6 +291,7 @@ export function buildCookingTeacherContext(
       totalSteps: source.session.total_steps,
       mealType: source.session.meal_type,
       dayIndex: source.session.day_index,
+      ...(source.session.standalone ? { standalone: true as const } : {}),
     },
     recipe: {
       recipeId: source.recipeVersion.recipe_id,
@@ -329,6 +335,60 @@ export async function loadCookingTeacherContext(
   const sessionTimeout = assertCookingTeacherBudget(options.deadlineAt, options.signal);
   const session = await getCookingSession(sessionId, tenantId, userId, sessionTimeout, options);
   if (!session) return null;
+  return loadTeacherContextSource(session, tenantId, userId, options);
+}
+
+export async function loadStandaloneCookingTeacherContext(
+  recipeId: string,
+  versionId: string,
+  stepIndex: number,
+  tenantId: string,
+  userId: string,
+  options: { signal?: AbortSignal; deadlineAt?: number } = {}
+): Promise<CookingTeacherContext | null> {
+  // No session row is created. The only client choices are the authorized version
+  // and a bounded step number; recipe text is always loaded from the repository.
+  return loadTeacherContextSource({
+    id: recipeId, tenant_id: tenantId, user_id: userId, status: 'active',
+    current_step: stepIndex, total_steps: 0, meal_type: null, day_index: null,
+    recipe_id: recipeId, recipe_version_id: versionId, instruction_snapshot: null,
+    standalone: true,
+  }, tenantId, userId, options);
+}
+
+export async function loadGeneratedCookingTeacherContext(
+  historyId: string, stepIndex: number, tenantId: string, userId: string,
+  options: { signal?: AbortSignal; deadlineAt?: number } = {}
+): Promise<CookingTeacherContext | null> {
+  assertCookingTeacherBudget(options.deadlineAt, options.signal);
+  const history = await findOwnRecipeHistoryForTutor(historyId, {tenantId,userId}, options);
+  if (!history || history.tenant_id !== tenantId || history.user_id !== userId || history.id !== historyId) return null;
+  const recipe = buildRecipeImportFromHistory({id:history.id,title:history.recipe_title,payload:history.recipe_payload});
+  const payload = history.recipe_payload as Record<string, unknown>;
+  // Only canonical generated preparations with confirmed portions and rows
+  // can be taught without a saved recipe. Never treat a legacy display as steps.
+  if (!recipe || !recipe.ingredients.length || typeof payload.peopleCount !== 'number' ||
+      typeof payload.preparation !== 'string' || recipe.instructions !== payload.preparation) return null;
+  const version: UserRecipeVersionRow = {
+    id: history.id, recipe_id: history.id, tenant_id: tenantId, user_id: userId,
+    version_number: 1, title: recipe.title, instructions: recipe.instructions,
+    servings: recipe.servings, ingredients: recipe.ingredients,
+    source_recipe_history_id: history.id, created_at: history.created_at,
+  };
+  return loadTeacherContextSource({
+    id:history.id,tenant_id:tenantId,user_id:userId,status:'active',
+    current_step:stepIndex,total_steps:0,meal_type:null,day_index:null,
+    recipe_id:history.id,recipe_version_id:history.id,instruction_snapshot:null,standalone:true,
+  }, tenantId,userId,options,version);
+}
+
+async function loadTeacherContextSource(
+  session: CookingTeacherContextSource['session'],
+  tenantId: string,
+  userId: string,
+  options: { signal?: AbortSignal; deadlineAt?: number },
+  generatedVersion?: UserRecipeVersionRow
+): Promise<CookingTeacherContext | null> {
   const contextController = new AbortController();
   const abortFromParent = () => contextController.abort();
   if (options.signal) {
@@ -348,8 +408,8 @@ export async function loadCookingTeacherContext(
 
   try {
     const results = await Promise.allSettled([
-      runContextQuery(() =>
-        findPersistentRecipeVersion(
+      runContextQuery(async () =>
+        generatedVersion ?? findPersistentRecipeVersion(
           session.recipe_id,
           session.recipe_version_id,
           { tenantId, userId },
@@ -390,7 +450,26 @@ export async function loadCookingTeacherContext(
     ) {
       return null;
     }
-    return buildCookingTeacherContext({ session, recipeVersion, profile, profileTerms, inventory });
+    if (!session.standalone) return buildCookingTeacherContext({ session, recipeVersion, profile, profileTerms, inventory });
+    if ((profile && (profile.user_id !== userId || profile.tenant_id !== tenantId)) || profileTerms.some(term => term.user_id !== userId)) return null;
+    if (recipeVersion.id !== session.recipe_version_id || recipeVersion.recipe_id !== session.recipe_id) return null;
+    const steps = parseCookingPreviewSteps(recipeVersion.instructions);
+    if (steps.length > 100 || !steps.some(step => step.index === session.current_step)) return null;
+    const context = buildCookingTeacherContext({
+      session: { ...session, total_steps: steps.length, instruction_snapshot: { steps } },
+      recipeVersion, profile, profileTerms, inventory,
+    });
+    // Apply the same conservative restriction review as standalone cooking preview.
+    const assessed = assessLocalRecipeRestrictions(
+      safeIngredients(recipeVersion.ingredients).map(ingredient => ingredient.name),
+      [recipeVersion.title, recipeVersion.instructions],
+      context.restrictions.allergies, context.restrictions.avoids
+    );
+    if (assessed.status !== 'clear') {
+      context.restrictions.status = 'blocked';
+      context.restrictions.reasons.push('La preparación requiere revisión de las restricciones alimentarias declaradas.');
+    }
+    return context;
   } finally {
     options.signal?.removeEventListener('abort', abortFromParent);
     contextController.abort();

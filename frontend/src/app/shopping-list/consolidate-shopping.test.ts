@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { consolidateShoppingItems } from './consolidate-shopping';
+import { consolidateShoppingItems, suggestedShoppingPresentation } from './consolidate-shopping';
 import type { ShoppingItem } from './ShoppingTransferControls';
 
 function row(
@@ -195,4 +195,25 @@ describe('safe grocery consolidation with practical purchases', () => {
       }
     );
   });
+});
+
+it('offers optional realistic packages for exact shortfalls without replacing the required amounts', () => {
+  expect(suggestedShoppingPresentation('Arroz', 700, 'g')).toContain('paquete de 1 kg');
+  expect(suggestedShoppingPresentation('Huevos', 26, 'unidad')).toContain('cartón de 30 huevos');
+  expect(suggestedShoppingPresentation('Leche', 0.7, 'l')).toContain('cartón de 1 litro');
+  expect(suggestedShoppingPresentation('Pollo', 750, 'g')).toBeNull();
+  expect(suggestedShoppingPresentation('Arroz', -1, 'kg')).toBeNull();
+});
+
+it.each([
+  ['Harina de maíz','160 g','1000 g'],
+  ['Avena','60 g','500 g'],
+  ['Comino','1 g','25 g'],
+  ['Café','10 g','250 g'],
+  ['Mayonesa','15 g','250 g'],
+])('proposes a practical editable pack for %s but keeps the exact required amount', (name,required,purchaseQuantity) => {
+  const original = row('1',name,required);
+  const grouped = consolidateShoppingItems([original])[0];
+  expect(grouped).toMatchObject({required,purchaseQuantity});
+  expect(original.quantity).toBe(required);
 });

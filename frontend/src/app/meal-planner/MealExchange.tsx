@@ -16,11 +16,11 @@ export function MealExchange({ plan, consumptions, disabled, onExchange }: {
   const [mealType, setMealType] = useState<StructuredMealType>('lunch');
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
-  if (!plan.schedule?.portionConfirmation) return null;
+  if (!plan.schedule?.portionConfirmation && (!plan.proposedStartDate || plan.schedule)) return null;
   const eligible = eligibleSwapDays(plan, consumptions, mealType, new Date());
   const preview = swapPlannedMeals(plan, consumptions, mealType, Number(first), Number(second), new Date());
   return <section className="mt-3 rounded-xl border border-bistro-border p-3">
-    <button type="button" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)} className="min-h-11 font-semibold text-bistro-action-primary disabled:opacity-50">Intercambiar dos comidas del menú</button>
+    <button type="button" aria-expanded={open} disabled={disabled} onClick={() => setOpen(!open)} className="min-h-11 font-semibold text-bistro-action-primary disabled:opacity-50">Cambiar comidas de día</button>
     {open && <div className="grid gap-3">
       <p className="text-sm text-bistro-text-secondary">Elegí dos comidas del mismo tipo. Se conservan ingredientes y porciones; no se registran compras ni consumos.</p>
       <label className="grid gap-1 text-sm font-semibold">Tipo de comida

@@ -5,10 +5,15 @@ import {
   createInventoryItem,
   deleteInventoryItem,
   listInventoryItemsScoped,
+  listTodayInventoryContextByTenant,
+  listInventoryItemsByTenant,
+  listWastePreventionInventoryByTenant,
+  findInventoryItemById,
 } from './inventoryRepository';
 import { getPool } from '@/lib/db';
 import { manageInventoryItem } from './inventoryManagementRepository';
 import { consumePlannedMeal } from './mealPlanConsumptionRepository';
+import { listReconciliationInventory } from './realConsumptionRepository';
 
 const enabled = process.env.COCINACORE_INVENTORY_RLS_TEST === '1';
 const a = { tenantId: randomUUID(), userId: randomUUID() };
@@ -324,4 +329,61 @@ describe.skipIf(!enabled)('candidate inventory RLS on disposable PostgreSQL', ()
     expect(Number(inventoryAfter.rows[0].quantity)).toBe(3);
     expect(movement.rows[0].count).toBe(1);
   });
+  it('retires a lot without losing movements, excludes it from operational reads, and permits a new lot', async () => {
+    const name = 'Archive rice fixture';
+    const lot = await createInventoryItem({ ...a, ingredientName: name, normalizedName: 'archive rice fixture', quantity: '4', unit: 'kg' });
+    const revision = lot.revision!;
+    const counted = await manageInventoryItem(a, { action: 'edit', id: lot.id, revision, stock: { quantity: '3500', unit: 'g', lowStockThreshold: '1000' }, priceReference: { amount: '2000', currency: 'ARS', referenceQuantity: '1', referenceUnit: 'kg' } });
+    expect(counted).toMatchObject({ status: 'updated', item: { quantity: '3500', unit: 'g', price_currency: 'ARS' } });
+    if (counted.status !== 'updated') throw new Error('Edit did not succeed');
+    const currentRevision = counted.item.revision!;
+    expect(await manageInventoryItem(b, { action: 'archive', id: lot.id, revision: currentRevision })).toEqual({ status: 'not_found' });
+    expect(await manageInventoryItem(a, { action: 'archive', id: lot.id, revision })).toEqual({ status: 'conflict' });
+    const before = await admin.query('select * from public.inventory_movements where inventory_item_id=$1', [lot.id]);
+    expect(before.rowCount).toBe(1);
+    const retired = await manageInventoryItem(a, { action: 'archive', id: lot.id, revision: currentRevision });
+    expect(retired.status).toBe('updated');
+    if (retired.status !== 'updated') throw new Error('Archive did not succeed');
+    expect(typeof retired.item.archived_at).toBe('string');
+    expect(await findInventoryItemById(lot.id, a.tenantId, a)).toBeNull();
+    expect((await listInventoryItemsScoped(a2)).some(i => i.id === lot.id)).toBe(false);
+    expect((await listInventoryItemsByTenant(a.tenantId, undefined, undefined, {}, a)).some(i => i.id === lot.id)).toBe(false);
+    expect((await listWastePreventionInventoryByTenant(a.tenantId, 100, a)).some(i => i.id === lot.id)).toBe(false);
+    expect((await listTodayInventoryContextByTenant(a.tenantId, '2026-12-08', 50, a)).some(i => i.ingredient_name === name)).toBe(false);
+    expect(await manageInventoryItem(a, { action: 'archive', id: lot.id, revision: currentRevision })).toEqual({ status: 'not_found' });
+    expect(await deleteInventoryItem(lot.id, a.tenantId, a)).toBe('not_found');
+    expect((await admin.query('select * from public.inventory_movements where inventory_item_id=$1', [lot.id])).rows).toEqual(before.rows);
+    const original = await admin.query<{ archived_at: string; quantity: string }>('select archived_at,quantity from public.recipe_inventory_items where id=$1', [lot.id]);
+    expect(original.rows[0].archived_at).toBeTruthy();
+    expect(original.rows[0].quantity).toBe('3500');
+    expect((await listReconciliationInventory(a.tenantId, a.userId)).some(i => i.id === lot.id)).toBe(false);
+    const replacement = await createInventoryItem({ ...a, ingredientName: name, quantity: '1', unit: 'kg' });
+    expect(replacement.id).not.toBe(lot.id);
+    expect((await listInventoryItemsScoped(a)).filter(i => i.ingredient_name === name).map(i => i.id)).toEqual([replacement.id]);
+    const calendar = {
+      period: 'week', dayCount: 7,
+      days: Array.from({ length: 7 }, (_, index) => ({
+        dayIndex: index + 1,
+        meals: ['breakfast', 'lunch', 'dinner'].map(mealType => ({
+          mealType, title: 'Archive test meal', description: null, prepMinutes: 10,
+          ingredients: [{ name, quantity: 1, unit: 'kg' }],
+        })),
+      })),
+    };
+    const plan = await admin.query<{ id: string }>(
+      'insert into public.user_meal_plans (tenant_id,user_id,period,mode,calendar_payload) values ($1,$2,$3,$4,$5::jsonb) returning id',
+      [a.tenantId, a.userId, 'week', 'balanced_ai', JSON.stringify(calendar)]
+    );
+    const consumption = { ...a, mealPlanId: plan.rows[0].id, dayIndex: 1, mealType: 'lunch' as const };
+    expect((await consumePlannedMeal(consumption)).alreadyConsumed).toBe(false);
+    expect((await consumePlannedMeal(consumption)).alreadyConsumed).toBe(true);
+    const after = await admin.query<{ id: string; quantity: string }>(
+      'select id,quantity from public.recipe_inventory_items where id=any($1::uuid[])', [[lot.id, replacement.id]]
+    );
+    expect(Number(after.rows.find(i => i.id === lot.id)?.quantity)).toBe(3500);
+    expect(Number(after.rows.find(i => i.id === replacement.id)?.quantity)).toBe(0);
+    expect((await admin.query('select * from public.inventory_movements where inventory_item_id=$1', [lot.id])).rows).toEqual(before.rows);
+
+  });
+
 });

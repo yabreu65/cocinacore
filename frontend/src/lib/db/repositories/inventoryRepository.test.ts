@@ -123,7 +123,7 @@ describe('listTodayInventoryContextByTenant', () => {
     expect(sql).toMatch(
       /select\s+tenant_id,\s*ingredient_name,\s*quantity,\s*unit,\s*expiration_date/i
     );
-    expect(sql).toContain('tenant_id = $1 and (expiration_date is null or');
+    expect(sql).toContain('tenant_id = $1 and archived_at is null and (expiration_date is null or');
     expect(sql).toContain('(expiration_date at time zone $4)::date end) >= $2::date');
     expect(sql).toMatch(/order by expiration_date asc nulls last/i);
     expect(sql).toMatch(/limit \$3/i);

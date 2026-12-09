@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { eligibleSwapDays, plannedCalendarDate, swapPlannedMeals, weeklyGroups } from './weekly-view';
+import { parseStructuredMealPlanValue } from './structured-plan';
 import type { StructuredMealPlan, StructuredMealType } from './structured-plan';
 import type { MealConsumptionPayload } from './consumption';
 import { validateAdaptivePlanReplacement } from './adaptive-planning';
@@ -56,4 +57,19 @@ describe('weekly overview and explicit meal exchange', () => {
     plan.days[5].meals[1] = plan.days[1].meals[1];
     expect(swapPlannedMeals(plan, {}, mealType, 2, 6, now)).toBeNull();
   });
+});
+
+it('retains the proposed date without confirming it and permits only whole-meal exchanges in the draft', () => {
+  const raw = makePlan(7);
+  const draft = { ...raw, days: raw.days.map((day, index) => ({ ...day, label: ['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'][index] })), schedule: undefined, proposedStartDate: '2026-12-30' };
+  const parsed = parseStructuredMealPlanValue(draft, 'week');
+  expect(parsed.success).toBe(true);
+  if (!parsed.success) throw new Error('invalid draft');
+  expect(parsed.plan.schedule).toBeUndefined();
+  expect(plannedCalendarDate(parsed.plan, 3)).toBe('2027-01-01');
+  const swapped = swapPlannedMeals(parsed.plan, {}, 'lunch', 1, 2, new Date('2026-12-08'));
+  expect(swapped).not.toBeNull();
+  expect(validateAdaptivePlanReplacement(parsed.plan, swapped!, {}).valid).toBe(true);
+  expect(validateAdaptivePlanReplacement(parsed.plan, { ...swapped!, proposedStartDate: '2027-01-05' }, {}).valid).toBe(false);
+  expect(parseStructuredMealPlanValue({ ...draft, proposedStartDate: '2026-02-30' }, 'week').success).toBe(false);
 });
