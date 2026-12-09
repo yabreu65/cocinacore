@@ -119,7 +119,8 @@ export default defineConfig({
     },
     {
       command: standaloneServerCommand,
-      timeout: 180_000,
+      // Includes a cold production Webpack build on hosted CI runners.
+      timeout: 600_000,
       url: `http://127.0.0.1:${appPort}`,
       reuseExistingServer: false,
       env: {
