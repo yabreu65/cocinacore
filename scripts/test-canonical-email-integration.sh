@@ -3,7 +3,7 @@ set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 EXPECTED_MIGRATION_COUNT=$(node -e "const m=require('$ROOT/db/migrations/manifest.json'); console.log(m.migrations.filter(x => Number(x.id) <= 19).length)")
-IMAGE='pgvector/pgvector:pg16'
+IMAGE='pgvector/pgvector:pg16@sha256:0dd3149a06e4579a0d70d8fef9945636cd514005e7237deb27f9b67886f8dc4f'
 PREFIX="cocinacore-pr0b-canonical-$$"
 TMP_ROOT=$(mktemp -d)
 LOG="$TMP_ROOT/operation.log"

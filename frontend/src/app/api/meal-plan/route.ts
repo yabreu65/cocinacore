@@ -27,6 +27,7 @@ import { getMealPlanPeriodLabel } from '@/lib/meal-planner/prompt';
 import {
   buildStructuredMealPlanInstructions,
   hasRestrictedMealPlanContent,
+  isValidIsoDate,
   mealPlanRestrictionsChanged,
   parseStructuredMealPlanResponse,
   parseStructuredMealPlanValue,
@@ -157,6 +158,10 @@ export async function POST(request: NextRequest) {
     return Response.json(validation.error.body, { status: validation.error.status });
   }
 
+  const proposedStartDate = validation.data.proposedStartDate;
+  if (proposedStartDate !== undefined && !isValidIsoDate(proposedStartDate)) {
+    return NextResponse.json({ error: 'Elegí una fecha de inicio válida.' }, { status: 400 });
+  }
   const body = validation.data as MealPlanBody & {
     cuisine?: string;
     country?: string;
@@ -232,7 +237,9 @@ export async function POST(request: NextRequest) {
   }
   const inventoryLines = buildMealPlanInventoryContext(inventoryItems, tenantId);
   const inventoryContext =
-    inventoryLines.join('\n') || 'Sin inventario persistido para este hogar.';
+    mode === 'menu_to_shopping'
+      ? 'El usuario pidió generar el menú sin priorizar su despensa. Los faltantes se calcularán posteriormente con los datos reales.'
+      : inventoryLines.join('\n') || 'Sin inventario persistido para este hogar.';
   const persistedProfileContextData = buildPersistedMealPlanProfileContext(
     persistedProfile,
     persistedProfileTerms,
@@ -325,7 +332,7 @@ ${chunks.length > 0 ? chunks.join('\n---\n') : 'Sin contexto PDF.'}
 
 Reglas:
 - ${structuredOutputInstructions}
-- Usa primero el inventario real antes de proponer comidas y no supongas cantidades no especificadas.
+${mode === 'menu_to_shopping' ? '- Propón las comidas según el perfil sin priorizar la despensa. No afirmes disponibilidad de ingredientes.' : '- Usa primero el inventario real antes de proponer comidas y no supongas cantidades no especificadas.'}
 - No incluyas una lista de compras: esta respuesta solo contiene el menú estructurado.
 - Respeta estrictamente "Evitar", las alergias del perfil (incluidos derivados) y las restricciones explícitas de esta solicitud. Prevalecen sobre el PDF y el inventario; las cocinas favoritas, preferencias y objetivos nutricionales orientan la propuesta, no son restricciones obligatorias. Prioriza la cocina base solicitada. No afirmes ausencia garantizada de alérgenos.
 - Integra técnicas/sabores de fusión si se especifican culturas de fusión.
@@ -451,6 +458,7 @@ Reglas:
       );
     }
     parsedPlan.plan.availableTimeMinutesSnapshot = availableTimeMinutes;
+    if (proposedStartDate) parsedPlan.plan.proposedStartDate = proposedStartDate;
 
     const hardRestrictions = [
       ...(persistedProfileContextData?.allergies ?? []),

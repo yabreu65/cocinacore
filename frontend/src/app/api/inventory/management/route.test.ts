@@ -54,6 +54,13 @@ describe('inventory management API', () => {
     manageMock.mockResolvedValue({ status, error: 'Invalid' });
     expect((await PATCH(request(payload))).status).toBe(code);
   });
+  it('accepts the explicit archive command and rejects identity or archive timestamp injection', async () => {
+    const command = { id: payload.id, revision: payload.revision, action: 'archive' };
+    expect((await PATCH(request(command))).status).toBe(200);
+    expect(manageMock).toHaveBeenCalledExactlyOnceWith(scope, command);
+    expect((await PATCH(request({ ...command, archived_at: null }))).status).toBe(400);
+    expect((await PATCH(request({ ...command, tenantId: 'foreign' }))).status).toBe(400);
+  });
   it('denies missing session or tenant', async () => {
     requireUserMock.mockRejectedValueOnce(new Error('Unauthorized'));
     expect((await PATCH(request(payload))).status).toBe(401);

@@ -76,16 +76,16 @@ describe('standalone multipart transport', () => {
     vi.resetModules();
     const { default: config } = await import('../next.config');
     const limit = config.experimental?.proxyClientMaxBodySize;
-    expect(limit).toBe(50 * MiB);
+    expect(limit).toBe(64 * MiB);
     if (typeof limit !== 'number') throw new Error('Missing numeric upload limit');
     const form = new FormData();
     const pdf = new Uint8Array(30 * MiB);
     pdf.set(new TextEncoder().encode('%PDF-1.7\n'));
     pdf[pdf.length - 1] = 42;
     form.set('file', new File([pdf], 'synthetic.pdf', { type: 'application/pdf' }));
-    const index = JSON.stringify(Array.from({ length: 308 }, (_, page) => ({
+    const index = JSON.stringify(Array.from({ length: 750 }, (_, page) => ({
       content: 'synthetic '.repeat(90),
-      pageNumber: page + 1,
+      pageNumber: page % 500 + 1,
       embedding: Array.from({ length: 1536 }, (_, i) => Math.sin(i + 1)),
     })));
     form.set('chunks', index);
@@ -93,13 +93,16 @@ describe('standalone multipart transport', () => {
     const contentType = request.headers.get('Content-Type');
     if (!contentType) throw new Error('Missing multipart boundary');
     const bytes = new Uint8Array(await request.arrayBuffer());
-    expect(bytes.length).toBeGreaterThan(10 * MiB);
-    expect(bytes.length).toBeLessThan(49 * MiB);
+    expect(bytes.length).toBeGreaterThan(50 * MiB);
+    expect(bytes.length).toBeLessThan(63 * MiB);
 
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       await expect(cloneMultipart(bytes, contentType)).rejects.toThrow();
       expect(warning).toHaveBeenCalledWith(expect.stringContaining('Request body exceeded 10MB'));
+      warning.mockClear();
+      await expect(cloneMultipart(bytes, contentType, 50 * MiB)).rejects.toThrow();
+      expect(warning).toHaveBeenCalled();
       warning.mockClear();
       const received = await cloneMultipart(bytes, contentType, limit);
       expect(warning).not.toHaveBeenCalled();

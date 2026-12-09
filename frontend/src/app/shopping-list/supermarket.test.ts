@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { consolidateShoppingItems } from './consolidate-shopping';
 import type { ShoppingItem } from './ShoppingTransferControls';
-import { buildSupermarketBatch, estimateSupermarket, supermarketGroups } from './supermarket';
+import { buildSupermarketBatch, estimateSupermarket, supermarketGroups, MAX_BATCH_PRODUCTS } from './supermarket';
 
 const row = (id: string, name: string, quantity: string | null): ShoppingItem => ({
   id, ingredient_name: name, quantity, source: 'manual', status: 'pending',
@@ -46,4 +46,16 @@ describe('modo supermercado', () => {
     });
     expect(estimateSupermarket(products, [...refs, price('Huevos', '8', 'ARS', 'unidad')]).covered).toBe(1);
   });
+});
+
+it('accepts 35 explicitly selected distinct products and rejects selections beyond the bound', () => {
+  const many = consolidateShoppingItems(Array.from({length: MAX_BATCH_PRODUCTS+1}, (_,i)=>row(String(i),'Producto '+i,'100 g')));
+  const draft = Object.fromEntries(many.slice(0,35).map(p=>[p.key,{amount:'150',unit:'g'}]));
+  const plan = buildSupermarketBatch(many,draft);
+  expect(plan.ok && plan.entries.length).toBe(35);
+  expect(buildSupermarketBatch(many,Object.fromEntries(many.map(p=>[p.key,{amount:'150',unit:'g'}]))).ok).toBe(false);
+});
+it('categorizes avocado, palta and lime as fruit without merging different names', () => {
+  const items = consolidateShoppingItems([row('a','Aguacate','1 unidad'),row('b','Palta','1 unidad'),row('c','Lima','2 unidad')]);
+  expect(supermarketGroups(items)).toEqual([{category:'Frutas',products:items}]);
 });

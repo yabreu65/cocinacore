@@ -79,6 +79,7 @@ test.describe('Connected Shopping List UI + PostgreSQL', () => {
       ownedRowIds.push(plannerId);
 
       await page.goto('/shopping-list');
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
       await expect(page.getByRole('heading', { name: 'Lista de compras' })).toBeVisible();
       const plannerHeading = page.getByRole('heading', { name: names.planner });
       const plannerArticle = page.getByRole('article').filter({ has: plannerHeading });
@@ -122,6 +123,7 @@ test.describe('Connected Shopping List UI + PostgreSQL', () => {
       for (const expected of expectedRows) expect(persisted.rows).toContainEqual(expected);
 
       await page.reload();
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
       await expect(page.getByRole('heading', { name: names.manual })).toHaveCount(1);
       await expect(page.getByRole('heading', { name: names.planner })).toBeVisible();
       await expect(plannerArticle.getByText('Desde el planificador')).toBeVisible();

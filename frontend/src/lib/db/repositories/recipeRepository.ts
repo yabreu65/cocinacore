@@ -108,6 +108,18 @@ export async function findRecipeHistoryById(
   return mapSingleRow(result);
 }
 
+/** Tutor access to a generated recipe is limited to its original user.
+ * Historical library sharing does not grant this narrower contextual access. */
+export async function findOwnRecipeHistoryForTutor(
+  id: string, scope: AuthenticatedDbScope, options: DbOperationOptions = {}
+): Promise<RecipeAiHistoryRow | null> {
+  const result = await scopedTransaction(scope, client => client.query<RecipeAiHistoryRow>(
+    'select * from public.recipe_ai_history where id=$1 and tenant_id=$2 and user_id=$3 and (expires_at is null or expires_at > now())',
+    [id, scope.tenantId, scope.userId]
+  ), options);
+  return mapSingleRow(result);
+}
+
 export function createRecipeHistory(
   input: CreateRecipeHistoryInput & { expectedHardRestrictions?: undefined }
 ): Promise<RecipeAiHistoryRow>;

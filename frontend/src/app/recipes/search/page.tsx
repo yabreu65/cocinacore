@@ -24,6 +24,7 @@ import {
   buildTodayRecipeRequestFields,
 } from '@/lib/recipes/today-handoff';
 import type { Citation } from '@/services/types';
+import type { LibraryScope, SearchableBook } from '@/lib/recipes/library-scope';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 import {
   RecipeEditor,
@@ -62,9 +63,13 @@ function RecipeSearchContent() {
   const [intent, setIntent] = useState<'named' | 'ingredients' | 'surprise'>(
     todayFields?.recipeName ? 'named' : 'ingredients'
   );
-  const [mode, setMode] = useState<'free' | 'rag'>(() =>
-    searchParams.get('source') === 'books' ? 'rag' : 'free'
-  );
+  const [mode, setMode] = useState<'free' | 'rag'>('rag');
+  const [libraryKind, setLibraryKind] = useState<'all'|'global'|'private'|'book'>('all');
+  const [books, setBooks] = useState<SearchableBook[]>([]);
+  const [bookKey, setBookKey] = useState('');
+  const [booksLoading, setBooksLoading] = useState(false);
+  const [booksError, setBooksError] = useState('');
+  const [catalogReload, setCatalogReload] = useState(0);
   const [time, setTime] = useState('profile');
   const [customTime, setCustomTime] = useState('30');
   const [peopleCount, setPeopleCount] = useState(String(todayFields?.targetServings ?? 4));
@@ -104,6 +109,21 @@ function RecipeSearchContent() {
     return () => controller.abort();
   }, [handoffServings]);
 
+  useEffect(() => {
+    if (mode !== 'rag' || libraryKind !== 'book') return;
+    const controller = new AbortController();
+    setBooksLoading(true); setBooksError(''); setBooks([]); setBookKey('');
+    void safeFetch<{books:SearchableBook[]}>('/api/library/searchable-books',{credentials:'same-origin',signal:controller.signal})
+      .then(response => {
+        if (controller.signal.aborted) return;
+        if (!response.ok) { setBooksError('No se pudo cargar la biblioteca.'); return; }
+        setBooks(response.data.books);
+      })
+      .catch(() => { if (!controller.signal.aborted) setBooksError('No se pudo cargar la biblioteca.'); })
+      .finally(() => { if (!controller.signal.aborted) setBooksLoading(false); });
+    return () => controller.abort();
+  },[mode,libraryKind,catalogReload]);
+
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
     if (generationLock.current || importLock.current || reviewing) return;
@@ -111,7 +131,20 @@ function RecipeSearchContent() {
       setError('Escribí qué plato querés preparar.');
       return;
     }
-    const payload = buildRecipeGenerationRequestPayload({
+    if (intent === 'ingredients' && !ingredients.trim()) {
+      setError('Añadí al menos un ingrediente que tengas disponible o elegí otro modo de búsqueda.');
+      return;
+    }
+    let libraryScope: LibraryScope | undefined;
+    if (mode === 'rag') {
+      if (libraryKind === 'book') {
+        const selected = books.find(book => book.library + ':' + book.id === bookKey);
+        if (!selected || booksLoading || booksError) { setError('Elegí un libro disponible antes de buscar.'); return; }
+        libraryScope = {kind:'book',library:selected.library,bookId:selected.id};
+      } else libraryScope = {kind:libraryKind};
+    }
+    const payload = {...buildRecipeGenerationRequestPayload({
+      strictIngredients: intent === 'ingredients',
       mode,
       ingredients: intent === 'surprise' ? '' : ingredients,
       recipeName: intent === 'surprise' ? '' : recipeName,
@@ -124,7 +157,7 @@ function RecipeSearchContent() {
             availableTimeMinutes:
               time === 'none' ? null : Number(time === 'custom' ? customTime : time),
           }),
-    });
+    }), ...(libraryScope ? {libraryScope} : {})};
     if (!RecipeGenerateSchema.safeParse(payload).success) {
       setError(
         'Revisá los comensales (1 a 100), el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres; tiempo personalizado entre 5 y 240 minutos.'
@@ -376,7 +409,12 @@ function RecipeSearchContent() {
             )}
             {intent !== 'surprise' && (
               <label className="grid gap-2 text-sm font-semibold text-bistro-text-primary">
-                Quiero cocinar con (opcional; uno por línea)
+                {intent === 'ingredients' ? 'Quiero cocinar con (uno por línea)' : 'Quiero cocinar con (opcional; uno por línea)'}
+                {intent === 'ingredients' && (
+                  <span className="text-xs font-normal text-bistro-text-secondary">
+                    Solo usaremos los ingredientes que indiques, incluidos agua, sal o aceite si los necesitás. Escribí los nombres, sin cantidades.
+                  </span>
+                )}
                 <textarea
                   value={ingredients}
                   onChange={(e) => setIngredients(e.target.value)}
@@ -427,17 +465,39 @@ function RecipeSearchContent() {
                     aria-label="Modo"
                     value={mode}
                     onChange={(e) => setMode(e.target.value as 'free' | 'rag')}
+                    disabled={loading || importing || reviewing}
                     className="min-h-12 w-full rounded-xl border border-bistro-border bg-bistro-page px-3 py-2 text-base font-normal text-bistro-text-primary focus-visible:outline-2 focus-visible:outline-bistro-action-primary"
                   >
-                    <option value="free">Ideas de CocinaCore</option>
                     <option value="rag">Libros de cocina (PDF)</option>
+                    <option value="free">Ideas de CocinaCore sin libros</option>
                   </select>
                 </label>
                 <p className="mt-1.5 text-xs leading-relaxed text-bistro-text-secondary">
                   {mode === 'rag'
-                    ? 'Buscaremos información en los libros disponibles de la biblioteca.'
+                    ? 'Por defecto, CocinaCore consulta todas tus fuentes disponibles.'
                     : 'CocinaCore propondrá una receta según tu solicitud.'}
                 </p>
+                {mode === 'rag' && <div className="mt-3 grid gap-2">
+                  <label className="grid gap-1.5 text-sm font-semibold">Fuente bibliográfica
+                    <select aria-label="Fuente bibliográfica" value={libraryKind} disabled={loading || importing || reviewing} onChange={e => setLibraryKind(e.target.value as typeof libraryKind)} className="min-h-12 min-w-0 w-full rounded-xl border border-bistro-border bg-bistro-page px-3 text-base">
+                      <option value="all">Automática · todos los libros disponibles</option>
+                      <option value="global">Biblioteca general</option>
+                      <option value="private">Mis libros privados</option>
+                      <option value="book">Elegir un libro específico</option>
+                    </select>
+                  </label>
+                  {libraryKind === 'book' && <>
+                    {booksLoading ? <p role="status" className="text-sm">Cargando libros…</p> : booksError ? <div role="alert" className="text-sm">{booksError} <button type="button" onClick={()=>setCatalogReload(n=>n+1)} className="min-h-11 underline">Reintentar</button></div> : books.length ? <label className="grid gap-1.5 text-sm font-semibold">Libro
+                      <select aria-label="Libro" value={bookKey} onChange={e=>setBookKey(e.target.value)} disabled={loading || importing || reviewing} className="min-h-12 min-w-0 w-full rounded-xl border border-bistro-border bg-bistro-page px-3 text-base">
+                        <option value="">Elegí un libro</option>
+                        {(['private','global'] as const).map(library => books.some(book=>book.library===library) && <optgroup key={library} label={library==='private'?'Mis libros':'Biblioteca general'}>
+                          {books.filter(book=>book.library===library).map(book=><option key={book.id} value={library+':'+book.id}>{book.title}</option>)}
+                        </optgroup>)}
+                      </select>
+                    </label> : <p className="text-sm">No hay libros disponibles para buscar en este momento.</p>}
+                  </>}
+                  <p className="text-xs text-bistro-text-secondary">{libraryKind==='all'?'Si no encontramos información relevante, CocinaCore podrá proponer una receta general.':'La búsqueda se limitará a la fuente elegida; no se cambiará automáticamente a otra.'}</p>
+                </div>}
               </div>
             </div>
 
@@ -494,7 +554,7 @@ function RecipeSearchContent() {
             </fieldset>
             <button
               type="submit"
-              disabled={loading || importing || reviewing}
+              disabled={loading || importing || reviewing || (mode==='rag' && libraryKind==='book' && (!bookKey || booksLoading || !!booksError))}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-5 py-3 text-base font-bold text-white transition-colors hover:bg-bistro-action-primary-hover disabled:opacity-60 sm:w-fit"
             >
               <Sparkles aria-hidden="true" className="h-5 w-5" />

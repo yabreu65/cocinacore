@@ -78,7 +78,7 @@ async function lockInventory(
 ): Promise<RecipeInventoryItemRow[]> {
   const result = await client.query<RecipeInventoryItemRow>(
     `select * from public.recipe_inventory_items
-      where tenant_id=$1 and user_id=$2
+      where tenant_id=$1 and user_id=$2 and archived_at is null
       order by expiration_date asc nulls last, created_at asc, id asc
       for update`,
     [tenantId, userId]
@@ -101,7 +101,7 @@ async function decrementInventoryRow(
   const updated = await client.query<{ id: string }>(
     `update public.recipe_inventory_items
         set quantity=$1, updated_at=now()
-      where id=$2 and tenant_id=$3 and user_id=$4 returning id`,
+      where id=$2 and tenant_id=$3 and user_id=$4 and archived_at is null returning id`,
     [storedQuantity, row.id, input.tenantId, input.userId]
   );
   if (updated.rows[0]?.id !== row.id) throw new Error('Locked inventory update failed');

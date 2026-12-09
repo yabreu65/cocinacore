@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { useState, type ReactNode } from 'react';
 import {
   Activity,
-  ArrowLeft,
+  LogOut,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -43,6 +43,24 @@ const navItems: OwnerNavItem[] = [
 
 export default function OwnerShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [logoutError, setLogoutError] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const logout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError(false);
+    try {
+      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      if (!response.ok) throw new Error('logout_failed');
+      router.replace('/login');
+      router.refresh();
+    } catch {
+      setLogoutError(true);
+    } finally {
+      setLoggingOut(false);
+    }
+  };
   const current = navItems.find((item) => item.href === pathname);
   const currentTitle = current?.label ?? 'Administración';
 
@@ -99,12 +117,9 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <Link
-            href="/app"
-            className="mt-auto flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-bistro-cream hover:bg-white/10"
-          >
-            <ArrowLeft size={16} aria-hidden="true" /> Volver a mi hogar
-          </Link>
+          <button type="button" onClick={() => void logout()} disabled={loggingOut} className="mt-auto flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-bistro-cream hover:bg-white/10">
+              <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+            </button>
         </aside>
 
         <section className="min-w-0 flex-1">
@@ -118,12 +133,9 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
                   {currentTitle}
                 </h1>
               </div>
-              <Link
-                href="/app"
-                className="hidden min-h-11 shrink-0 items-center gap-2 rounded-xl border border-bistro-border px-4 text-sm font-medium text-bistro-text-secondary hover:bg-bistro-page sm:inline-flex lg:hidden"
-              >
-                <ArrowLeft size={16} /> Volver a mi hogar
-              </Link>
+              <button type="button" onClick={() => void logout()} disabled={loggingOut} className="hidden min-h-11 shrink-0 items-center gap-2 rounded-xl border border-bistro-border px-4 text-sm font-medium text-bistro-text-secondary hover:bg-bistro-page sm:inline-flex lg:hidden">
+              <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+            </button>
             </div>
 
             <details className="group mt-4 rounded-2xl border border-bistro-border bg-bistro-page lg:hidden">
@@ -165,13 +177,11 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
                 })}
               </nav>
             </details>
-            <Link
-              href="/app"
-              className="mt-2 inline-flex min-h-10 items-center gap-2 text-xs font-medium text-bistro-text-secondary sm:hidden"
-            >
-              <ArrowLeft size={14} aria-hidden="true" /> Volver a mi hogar
-            </Link>
+            <button type="button" onClick={() => void logout()} disabled={loggingOut} className="mt-2 inline-flex min-h-10 items-center gap-2 text-xs font-medium text-bistro-text-secondary sm:hidden">
+              <LogOut size={14} aria-hidden="true" /> Cerrar sesión
+            </button>
           </header>
+          {logoutError && <p role="alert" className="mb-3 text-sm text-bistro-danger">No se pudo cerrar la sesión. Volvé a intentar.</p>}
           {children}
         </section>
       </div>

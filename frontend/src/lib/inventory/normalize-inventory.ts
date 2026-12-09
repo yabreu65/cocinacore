@@ -57,7 +57,7 @@ const rules: [HouseholdCategory, RegExp][] = [
   ],
   [
     'Frutas',
-    /\b(manzanas?|bananas?|platano|naranjas?|limones?|limon|fresas?|frutillas?|uvas?|peras?|mango|papaya|kiwi|durazno|piña|pina)\b/,
+    /\b(manzanas?|bananas?|platano|naranjas?|limones?|limon|limas?|aguacates?|paltas?|fresas?|frutillas?|uvas?|peras?|mango|papaya|kiwi|durazno|piña|pina)\b/,
   ],
   [
     'Cereales y derivados',

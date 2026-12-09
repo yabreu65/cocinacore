@@ -291,6 +291,7 @@ test.describe('META 1 full family week', () => {
 
       await page.goto('/app');
       await page.getByRole('link', { name: 'Compras', exact: true }).click();
+      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
       const shoppingArticle = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name: ingredientName, exact: true }) });

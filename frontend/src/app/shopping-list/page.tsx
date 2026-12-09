@@ -21,7 +21,9 @@ function provenanceLabel(source: string): string {
 }
 
 export default function ShoppingListPage() {
-  const [supermarketMode, setSupermarketMode] = useState(false);
+  const [supermarketMode, setSupermarketMode] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [hasSelections, setHasSelections] = useState(false);
   const [query,setQuery]=useState('');
   const [category,setCategory]=useState('');
   const [listFilter,setListFilter]=useState<'all'|'pending'|'purchased'|'transferred'>('all');
@@ -79,7 +81,7 @@ export default function ShoppingListPage() {
   const onCreate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = ingredientName.trim();
-    if (!name || supermarketMode || createInProgressRef.current || purchaseBusyRef.current || reloadRequiredRef.current) return;
+    if (!name || hasSelections || createInProgressRef.current || purchaseBusyRef.current || reloadRequiredRef.current) return;
 
     createInProgressRef.current = true;
     setIsCreating(true);
@@ -100,6 +102,7 @@ export default function ShoppingListPage() {
       setItems((current) => [...current, result.data.item]);
       setIngredientName('');
       setQuantity('');
+      setAdding(false);
     } catch (error) {
       if (componentActiveRef.current) {
         setMutationError(
@@ -282,10 +285,11 @@ export default function ShoppingListPage() {
         `${product.name}: ${inventoryItem.quantity} ${inventoryItem.unit} registrados en el inventario.`
       );
     } catch (error) {
-      if (componentActiveRef.current)
-        setMutationError(
-          error instanceof Error ? error.message : 'No se pudo confirmar la compra.'
-        );
+      reloadRequiredRef.current = true;
+      if (componentActiveRef.current) {
+        setReloadRequired(true);
+        setMutationError((error instanceof Error ? error.message : 'No se pudo confirmar la compra.') + ' Actualizá la lista antes de reintentar.');
+      }
     } finally {
       purchaseBusyRef.current = false;
       if (componentActiveRef.current) setPurchaseBusy(null);
@@ -315,7 +319,7 @@ export default function ShoppingListPage() {
       setMutationError(plan.ok ? 'Revisá los productos seleccionados.' : plan.error);
       return;
     }
-    if (!window.confirm('¿Registrar estas cantidades reales en tu inventario?\n' + plan.entries.map(({ product, actualQuantity, purchasePrice }) => product.name + ': ' + actualQuantity+(purchasePrice?' · '+purchasePrice.currency+' '+purchasePrice.amount:'')).join('\n'))) return;
+    if (!window.confirm('¿Registrar los ' + plan.entries.length + ' productos revisados y sus cantidades reales en tu despensa?')) return;
     purchaseBusyRef.current = true;
     setPurchaseBusy('supermarket-batch');
     setMutationError(null);
@@ -356,7 +360,7 @@ export default function ShoppingListPage() {
             : [];
     const suggestedDraft = suggestedPurchaseDraft(product);
     return (
-      <form
+      <details className="mt-2 rounded-xl border border-bistro-border bg-white p-2"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-bistro-action-primary">Registrar compra individual</summary><form
         onSubmit={(event) => {
           event.preventDefault();
           void onConfirmPurchase(product);
@@ -444,7 +448,7 @@ export default function ShoppingListPage() {
         <p className="mt-3 text-xs text-bistro-text-secondary">
           Solo al confirmar se enviará la cantidad al servidor para registrar compra e inventario.
         </p>
-      </form>
+      </form></details>
     );
   };
 
@@ -642,6 +646,7 @@ export default function ShoppingListPage() {
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <a
                 href="#shopping-ingredient-name"
+                onClick={() => setAdding(true)}
                 className="inline-flex min-h-11 items-center rounded-xl bg-bistro-action-primary px-5 text-sm font-semibold text-white"
               >
                 Agregar ingrediente
@@ -662,14 +667,15 @@ export default function ShoppingListPage() {
         {!isLoading && !loadError && (
           <div className="mb-4 flex flex-wrap gap-2">
             <button type="button" aria-pressed={supermarketMode} disabled={purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired} onClick={() => {
-              if (!supermarketMode || window.confirm('¿Volver a la lista detallada? Las selecciones sin confirmar no se guardarán.')) setSupermarketMode((current) => !current);
+              if (!supermarketMode || !hasSelections || window.confirm('¿Volver a la lista detallada? Las selecciones sin confirmar no se guardarán.')) { setHasSelections(false); setSupermarketMode((current) => !current); }
             }} className="min-h-12 w-full rounded-xl bg-bistro-action-primary px-4 font-semibold text-white disabled:opacity-50 sm:w-auto">
-              {supermarketMode ? 'Volver a lista detallada' : 'Abrir modo supermercado'}
+              {supermarketMode ? 'Ver lista detallada e historial' : 'Abrir modo supermercado'}
             </button>
             {reloadRequired && <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white">Actualizar lista</button>}
           </div>
         )}
-        {!supermarketMode && (<>
+        {!isLoading && !loadError && supermarketMode && items.length > 0 && <button type="button" onClick={() => setAdding(v => !v)} disabled={hasSelections || purchaseBusy !== null || reloadRequired} aria-expanded={adding} className="mb-3 min-h-11 w-full rounded-xl border border-bistro-border bg-white px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-50">{adding ? 'Ocultar formulario' : '+ Agregar producto'}</button>}
+        {(!supermarketMode || adding || (!isLoading && !loadError && items.length === 0)) && (
         <form
           onSubmit={(event) => void onCreate(event)}
           className="mb-5 grid gap-3 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:grid-cols-[1fr_1fr_auto] sm:items-end sm:p-5"
@@ -695,14 +701,14 @@ export default function ShoppingListPage() {
           </label>
           <button
             type="submit"
-            disabled={isCreating || purchaseBusy !== null || reloadRequired}
+            disabled={isCreating || purchaseBusy !== null || reloadRequired || hasSelections}
             className="h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white hover:bg-bistro-action-primary-hover disabled:cursor-wait disabled:opacity-60"
           >
             {isCreating ? 'Agregando...' : 'Agregar'}
           </button>
-        </form>
+        </form>)}
 
-        <details className="group mb-5 rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-secondary">
+        {!supermarketMode && <details className="group mb-5 rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm text-bistro-text-secondary">
           <summary className="min-h-10 cursor-pointer py-2 font-semibold text-bistro-action-primary">
             Cómo funcionan las cantidades y el inventario
           </summary>
@@ -723,9 +729,7 @@ export default function ShoppingListPage() {
               </Link>
             </p>
           </div>
-        </details>
-
-        </>)}
+        </details>}
         {!isLoading&&!loadError&&spend.total>0&&<section className="mb-4 rounded-xl border border-bistro-border bg-white p-4"><h2 className="font-semibold">Gasto registrado en la lista</h2>{spend.subtotals.map(t=><p key={t.currency} className="text-xl font-semibold text-bistro-action-primary">{t.currency} {t.amount}</p>)}<p className="text-sm text-bistro-text-secondary">{spend.covered} de {spend.total} compras físicas con precio informado. No es un total de período ni incluye importes desconocidos.</p></section>}
         {!isLoading&&!loadError&&!supermarketMode&&<div className="mb-4 grid gap-3">
           <div role="group" aria-label="Estado de la lista de compras" className="grid grid-cols-3 gap-1">
@@ -737,11 +741,11 @@ export default function ShoppingListPage() {
             {(query||category||listFilter!=='all')&&<button type="button" onClick={()=>{setQuery('');setCategory('');setListFilter('all')}} className="min-h-11 text-left text-sm font-semibold text-bistro-action-primary underline">Limpiar filtros</button>}
           </section>
         </div>}
-        {supermarketMode&&<div className="mb-3 rounded-xl border border-bistro-border bg-white p-3 text-sm"><strong>{sections.transferred.length}</strong> productos ingresados en despensa · <strong>{sections.purchased.length}</strong> comprados sin ingresar. <p className="mt-1 text-xs text-bistro-text-secondary">Consultá la lista detallada para gestionar compras ya registradas.</p></div>}
+        {supermarketMode&&!isLoading&&!loadError&&<div className="mb-3 rounded-xl border border-bistro-border bg-white p-3 text-sm"><strong>{sections.transferred.length}</strong> productos ingresados en despensa · <strong>{sections.purchased.length}</strong> comprados sin ingresar. <p className="mt-1 text-xs text-bistro-text-secondary">Consultá la lista detallada para gestionar compras ya registradas.</p></div>}
         <div className="grid gap-6">
-          {supermarketMode ? (
-            <SupermarketMode products={pendingProducts} busy={purchaseBusy !== null || isCreating || busyItemIds.size > 0} reloadRequired={reloadRequired} onConfirm={onConfirmBatch} />
-          ) : (
+          {supermarketMode ? (!isLoading && !loadError && (
+            <SupermarketMode products={pendingProducts} busy={purchaseBusy !== null || isCreating || busyItemIds.size > 0} reloadRequired={reloadRequired} onConfirm={onConfirmBatch} onSelectionChange={setHasSelections} />
+          )) : (
           <section hidden={listFilter!=='all'&&listFilter!=='pending'} aria-labelledby="pending-heading" className="space-y-3">
             <h2 id="pending-heading" className="text-xl font-semibold">
               Pendientes ({pendingProducts.length})

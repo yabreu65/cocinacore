@@ -45,6 +45,13 @@ function renderContent(): ReactNode {
 }
 
 function findNode(node: ReactNode, predicate: (element: ReactElement<Record<string, unknown>>) => boolean): ReactElement<Record<string, unknown>> | undefined {
+  if (Array.isArray(node)) {
+    for (const child of node as ReactNode[]) {
+      const found = findNode(child, predicate);
+      if (found) return found;
+    }
+    return undefined;
+  }
   if (!isValidElement<Record<string, unknown>>(node)) return undefined;
   if (predicate(node)) return node;
   const children = node.props.children as ReactNode;
@@ -78,10 +85,11 @@ describe('RecipeSearchPage Today handoff', () => {
     hooks.active = true;
     try {
       const initial = renderContent();
+      (findNode(initial, (item) => item.props['aria-pressed'] === false && Array.isArray(item.props.children) && item.props.children.includes('Tengo un plato en mente'))?.props.onClick as () => void)();
       const select = findNode(initial, (item) => item.type === 'select');
       expect(select).toBeDefined();
       (select?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'rag' } });
-      const name = findNode(initial, (item) => item.props.name === 'recipeName');
+      const name = findNode(renderContent(), (item) => item.props.name === 'recipeName');
       (name?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'Arroz' } });
       vi.mocked(safeFetch).mockResolvedValueOnce({ ok: true, data: {
         title: 'Arroz', recipe: 'Cocinar arroz.', recipeHistoryId: 'history-1',
@@ -142,6 +150,8 @@ describe('RecipeSearchPage Today handoff', () => {
       return (form.props.onSubmit as (event: FormEvent) => Promise<void>)(event);
     };
     try {
+      const input = findNode(renderContent(), (item) => item.type === 'textarea');
+      (input?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'arroz' } });
       await submit(renderContent());
       const result = renderContent();
       const button = findNode(result, (item) => item.type === 'button' && item.props.children === 'Importar al recetario');
@@ -185,7 +195,8 @@ describe('RecipeSearchPage Today handoff', () => {
     hooks.active = true;
     try {
       const node = renderContent();
-      const name = findNode(node, (item) => item.type === 'input' && item.props.name === 'recipeName');
+      (findNode(node, (item) => item.props['aria-pressed'] === false && Array.isArray(item.props.children) && item.props.children.includes('Tengo un plato en mente'))?.props.onClick as () => void)();
+      const name = findNode(renderContent(), (item) => item.type === 'input' && item.props.name === 'recipeName');
       expect(name).toBeDefined();
       (name?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'Risotto' } });
       const restriction = findNode(node, (item) => item.type === 'input' && item.props['aria-describedby'] === 'recipe-restrictions-hint');
@@ -207,6 +218,38 @@ describe('RecipeSearchPage Today handoff', () => {
     } finally { hooks.active = false; }
   });
 
+  it('requires an explicit ingredient list and sends strict intent', async () => {
+    hooks.active = true;
+    try {
+      const submit = async () => {
+        const form = findNode(renderContent(), item => item.type === 'form');
+        await (form?.props.onSubmit as (event: FormEvent) => Promise<void>)({ preventDefault: vi.fn() } as unknown as FormEvent);
+      };
+      await submit();
+      expect(safeFetch).not.toHaveBeenCalled();
+      const input = findNode(renderContent(), item => item.type === 'textarea');
+      (input?.props.onChange as (event: { target: { value: string } }) => void)({ target: { value: 'arroz\ntomate\nhuevo' } });
+      vi.mocked(safeFetch).mockResolvedValueOnce({ ok: false, status: 422, error: 'test' });
+      await submit();
+      expect(JSON.parse(String(vi.mocked(safeFetch).mock.calls[0]?.[1]?.body))).toMatchObject({ strictIngredients: true, ingredients: ['arroz', 'tomate', 'huevo'] });
+    } finally { hooks.active = false; }
+  });
+
+  it('defaults to automatic and passes an explicit private selection without catalog access',async()=>{
+    searchParams.current='slot=lunch&title=Arroz&ingredient=arroz&servings=2';
+    hooks.active=true;
+    try{
+      const tree=renderContent();
+      const source=findNode(tree,node=>node.props['aria-label']==='Fuente bibliográfica');
+      expect(source?.props.value).toBe('all');
+      (source?.props.onChange as (event:{target:{value:string}})=>void)({target:{value:'private'}});
+      vi.mocked(safeFetch).mockResolvedValueOnce({ok:false,status:422,error:'Sin contexto'});
+      const form=findNode(renderContent(),node=>node.type==='form');
+      await (form?.props.onSubmit as (event:FormEvent)=>Promise<void>)({preventDefault:vi.fn()} as unknown as FormEvent);
+      expect(vi.mocked(safeFetch).mock.calls).toHaveLength(1);
+      expect(JSON.parse(String(vi.mocked(safeFetch).mock.calls[0][1]?.body))).toMatchObject({mode:'rag',libraryScope:{kind:'private'}});
+    }finally{hooks.active=false;}
+  });
   it('opens the book search mode without sending a generation request', () => {
     searchParams.current = 'source=books';
     const markup = renderToStaticMarkup(createElement(RecipeSearchPage));

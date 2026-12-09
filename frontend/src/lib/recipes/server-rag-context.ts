@@ -1,3 +1,4 @@
+import { matchesLibraryScope, type LibraryScope } from '@/lib/recipes/library-scope';
 import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
 import { OpenAIEmbeddingService } from '@/services/openai-embeddings';
 import { searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
@@ -23,6 +24,7 @@ export interface ServerRagContextInput {
   tenantId: string;
   userId: string;
   ingredients: string[];
+  libraryScope?: LibraryScope;
   recipeName?: string;
   mealType?: string;
   day?: string;
@@ -182,7 +184,7 @@ export async function retrieveServerRagContext(
           );
           const rows = await searchChunks({
             embedding,
-            ...(embeddingModel ? { embeddingModel } : {}),
+            ...(input.libraryScope ? {libraryScope:input.libraryScope} : {}),            ...(embeddingModel ? { embeddingModel } : {}),
             tenantId: input.tenantId,
             userId: input.userId,
             matchThreshold: options?.matchThreshold,
@@ -193,7 +195,8 @@ export async function retrieveServerRagContext(
           });
           return rows
             .map((row) => adaptMatchChunk(row, input.tenantId))
-            .filter((chunk): chunk is RecipeBookChunk => chunk !== null);
+            .filter((chunk): chunk is RecipeBookChunk => chunk !== null)
+            .filter(chunk => matchesLibraryScope(input.libraryScope,{sourceType:chunk.sourceType ?? "",bookId:chunk.book_id}));
         },
       },
     },

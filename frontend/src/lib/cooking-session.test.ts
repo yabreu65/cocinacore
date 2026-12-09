@@ -18,6 +18,14 @@ describe('cooking session domain', () => {
     });
   });
 
+  it('keeps explicit sequential recipe steps in immutable new sessions, excluding tips', () => {
+    const snapshot = createInstructionSnapshot('recipe-1','version-1','Arroz','1. Dorar.\n2. Cocer.\n3. Reposar.\n\nTIPS\n- Servir.',2,[{name:'Arroz',quantity:'100',unit:'g'}]);
+    expect(snapshot?.steps).toEqual([
+      {index:1,title:'Paso 1',instruction:'Dorar.'},
+      {index:2,title:'Paso 2',instruction:'Cocer.'},
+      {index:3,title:'Paso 3',instruction:'Reposar.'},
+    ]);
+  });
   it('rejects empty or oversized instructions', () => {
     expect(
       createInstructionSnapshot('recipe-1', 'version-1', 'Rice', ' ', 2, [

@@ -55,7 +55,7 @@ export async function listWastePreventionInventoryByTenant(
     ? Math.min(MAX_WASTE_PREVENTION_INVENTORY_LIMIT, Math.max(1, Math.floor(limit)))
     : MAX_WASTE_PREVENTION_INVENTORY_LIMIT;
   const sql = `select * from public.recipe_inventory_items
-     where tenant_id = $1
+     where tenant_id = $1 and archived_at is null
      order by expiration_date asc nulls last, created_at asc, id asc
      limit $2`;
   const params = [tenantId, Math.min(MAX_WASTE_PREVENTION_INVENTORY_LIMIT + 1, boundedLimit + 1)];
@@ -78,7 +78,7 @@ export async function listTodayInventoryContextByTenant(
     : MAX_TODAY_INVENTORY_LIMIT;
   const sql = `select tenant_id, ingredient_name, quantity, unit, expiration_date
      from public.recipe_inventory_items
-     where tenant_id = $1 and (expiration_date is null or
+     where tenant_id = $1 and archived_at is null and (expiration_date is null or
        (case when (expiration_date at time zone 'UTC')::time = time '00:00:00'
          then (expiration_date at time zone 'UTC')::date
          else (expiration_date at time zone $4)::date end) >= $2::date)
@@ -102,7 +102,7 @@ export async function listInventoryItemsByTenant(
   const boundedLimit =
     typeof limit === 'number' && Number.isInteger(limit) && limit > 0 ? Math.min(limit, 501) : null;
   const sql = `select * from public.recipe_inventory_items
-     where tenant_id = $1
+     where tenant_id = $1 and archived_at is null
      order by created_at desc${boundedLimit === null ? '' : ' limit $2'}`;
   const params = boundedLimit === null ? [tenantId] : [tenantId, boundedLimit];
   requireInventoryScope(tenantId, scope);
@@ -132,7 +132,7 @@ export async function listInventoryItemsScoped(
 ): Promise<RecipeInventoryItemRow[]> {
   return scopedTransaction(scope, async (client) => {
     const result = await client.query<RecipeInventoryItemRow>(
-      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where tenant_id = $1 order by created_at desc`,
+      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where tenant_id = $1 and archived_at is null order by created_at desc`,
       [scope.tenantId]
     );
     return result.rows;
@@ -147,7 +147,7 @@ export async function findInventoryItemById(
   requireInventoryScope(tenantId, scope);
   return scopedTransaction(scope, async (client) => {
     const result = await client.query<RecipeInventoryItemRow>(
-      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where id = $1 and tenant_id = $2`,
+      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where id = $1 and tenant_id = $2 and archived_at is null`,
       [id, tenantId]
     );
     return result.rows[0] ?? null;
@@ -205,7 +205,7 @@ export async function updateInventoryItem(
   fields.push(`updated_at = now()`);
   values.push(id, tenantId);
 
-  const sql = `update public.recipe_inventory_items set ${fields.join(', ')} where id = $${paramIndex} and tenant_id = $${paramIndex + 1} returning *, ${INVENTORY_ROW_REVISION} as revision`;
+  const sql = `update public.recipe_inventory_items set ${fields.join(', ')} where id = $${paramIndex} and tenant_id = $${paramIndex + 1} and archived_at is null returning *, ${INVENTORY_ROW_REVISION} as revision`;
   const write = async (client: PoolClient) => {
     await lockInventorySourceTenant(client, tenantId);
     return client.query<RecipeInventoryItemRow>(sql, values);
@@ -243,7 +243,7 @@ export async function deleteInventoryItem(
           where other.conrelid = c.conrelid and other.confrelid = c.confrelid
             and other.contype = 'f' and other.oid <> c.oid and other.confdeltype = 'c')
     ) as history_protected
-           from public.recipe_inventory_items where id = $1 and tenant_id = $2 for update`,
+           from public.recipe_inventory_items where id = $1 and tenant_id = $2 and archived_at is null for update`,
           [id, tenantId]
         );
         if (!locked.rows.length) return 'not_found';
@@ -251,7 +251,7 @@ export async function deleteInventoryItem(
         // Never permit deletion without the database-enforced non-cascading FK.
         if (locked.rows[0].history_protected !== true) return 'history_unavailable';
         const deleted = await client.query<{ id: string }>(
-          'delete from public.recipe_inventory_items where id = $1 and tenant_id = $2 returning id',
+          'delete from public.recipe_inventory_items where id = $1 and tenant_id = $2 and archived_at is null returning id',
           [id, tenantId]
         );
         return deleted.rows.length === 1 ? 'deleted' : 'not_found';

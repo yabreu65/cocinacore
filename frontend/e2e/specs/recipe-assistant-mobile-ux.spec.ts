@@ -40,7 +40,7 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
 
     await page.getByLabel('Modo').selectOption('rag');
     await expect(
-      page.getByText('Buscaremos información en los libros disponibles de la biblioteca.')
+      page.getByText('Por defecto, CocinaCore consulta todas tus fuentes disponibles.')
     ).toBeVisible();
     await page.getByLabel(/Quiero cocinar con/).fill('pollo\nzanahoria');
     await page.getByLabel('Restricciones (separadas por comas)').fill('sin leche');
@@ -52,6 +52,7 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
     await expect(page.getByRole('button', { name: 'Importar al recetario' })).toBeVisible();
     expect(body).toMatchObject({
       mode: 'rag',
+      strictIngredients: true,
       ingredients: ['pollo', 'zanahoria'],
       recipeName: 'Pollo con verduras',
       culinaryProfile: { avoid: ['sin leche'] },
@@ -107,6 +108,7 @@ test.describe('Asistente de recetas: experiencia móvil', () => {
     await expect(page.getByLabel('Comensales')).toHaveValue('3');
     expect(submitted).toBeNull();
     await page.getByLabel('Comensales').fill('2');
+    await page.getByRole('button', { name: 'Sorprendeme' }).click();
     await page.getByRole('button', { name: 'Generar receta' }).click();
     await expect(page.getByRole('heading', { name: generated.title })).toBeVisible();
     expect(submitted).toMatchObject({ mode: 'rag', peopleCount: 2 });
@@ -168,5 +170,23 @@ test('selects real pantry names without changing stock, and retains manual ingre
   await expect(page.getByRole('heading',{name:generated.title})).toBeVisible();
   expect(generatedBody).toMatchObject({mode:'rag',ingredients:['arroz','Pollo','Limón'],availableTimeMinutes:30});
   expect(writes).toBe(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('selects one authorized book on mobile and sends only its typed identifier',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await injectAuth(page);
+  const id='00000000-0000-4000-8000-000000000123';
+  let body:unknown;
+  await page.route('**/api/library/searchable-books',route=>route.fulfill({json:{books:[{id,title:'Mis salsas',library:'private'}]}}));
+  await page.route('**/api/recipe-generate',route=>{body=route.request().postDataJSON();return route.fulfill({json:generated});});
+  await page.goto('/recipes/search?slot=lunch&title=Pollo&ingredient=pollo');
+  await expect(page.getByLabel('Fuente bibliográfica')).toHaveValue('all');
+  await page.getByLabel('Fuente bibliográfica').selectOption('book');
+  await expect(page.getByRole('button',{name:'Generar receta'})).toBeDisabled();
+  await page.getByLabel('Libro',{exact:true}).selectOption('private:'+id);
+  await page.getByRole('button',{name:'Generar receta'}).click();
+  await expect(page.getByRole('heading',{name:generated.title})).toBeVisible();
+  expect(body).toMatchObject({mode:'rag',libraryScope:{kind:'book',library:'private',bookId:id}});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 });

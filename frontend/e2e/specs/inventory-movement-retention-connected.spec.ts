@@ -100,6 +100,7 @@ test('rejects a stale price from the same account and reloads the current price 
     const original = await persisted();
     await page.goto('/recipes/inventory');
     const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name, exact: true }) });
+    await item.getByText('Precio por separado', { exact: true }).click();
     await item.getByRole('button', { name: 'Actualizar precio' }).click();
     await item.getByLabel('Importe', { exact: true }).fill('1800');
     // Another tab of this same authenticated account updates the row first.
@@ -120,7 +121,7 @@ test('rejects a stale price from the same account and reloads the current price 
     await expect(item.getByRole('button', { name: 'Guardar precio' })).toBeDisabled();
     await item.getByRole('button', { name: 'Revisé el precio actual' }).click();
     await item.getByRole('button', { name: 'Guardar precio' }).click();
-    await expect(item.getByRole('button', { name: 'Actualizar precio' })).toBeVisible();
+    await expect(item.getByText('Precio por separado', { exact: true })).toBeVisible();
     const final = await persisted();
     expect(Number(final.estimated_unit_price)).toBe(1800);
     expect(Number(final.quantity)).toBe(2);

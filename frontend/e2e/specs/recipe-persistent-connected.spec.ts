@@ -69,6 +69,8 @@ async function createRecipe(
 async function generateRecipe(page: Page): Promise<void> {
   await page.goto('/recipes/search');
   await expect(page.getByRole('heading', { name: 'Buscar recetas' })).toBeVisible();
+  await page.getByRole('button', { name: 'Tengo un plato en mente' }).click();
+  await page.getByLabel('Nombre de receta (opcional)').fill('Pollo');
   await page.getByLabel(/Quiero cocinar con/).fill('chicken');
   await page.getByLabel('Restricciones (separadas por comas)').fill('none');
   await page.getByLabel('Modo').selectOption('free');

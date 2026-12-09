@@ -1,8 +1,9 @@
 import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { todaySlotForMealType } from '@/lib/recipes/today-handoff';
 import { profileAllergyContext, readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
-import { assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
+import { normalizeIngredientName, assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
 import { buildGeneratedRecipeInstructions, generatedRecipeResponseJsonSchema, parseGeneratedRecipeResponse } from '@/lib/recipes/generated-recipe-contract';
+import { hasExcessiveStepQuantity, hasUndeclaredCommonIngredient, matchesPlannedIngredients } from '@/lib/recipes/planned-recipe-coherence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverLogger } from '@/lib/serverLogger';
 import { extractGeminiTextResponse } from '@/services/apiDtos';
@@ -109,6 +110,35 @@ function restrictionRejection(
     error: conflict
       ? 'La propuesta contiene un ingrediente incompatible con tus restricciones. Solicita otra receta.'
       : 'No se pudo confirmar la composición de un ingrediente. Solicita una alternativa de composición identificable.',
+    code,
+  }, { status: 422 });
+}
+
+function availabilityRejection(result: Pick<CanonicalRecipeResult, 'structuredIngredients'>, allowed: readonly string[], requestId: string): NextResponse | null {
+  const names = new Set(allowed.map(normalizeIngredientName));
+  if (result.structuredIngredients.every(ingredient => names.has(normalizeIngredientName(ingredient.name)))) return null;
+  serverLogger.info('recipe_generate.availability_rejected', { requestId, code: 'RECIPE_UNAVAILABLE_INGREDIENT' });
+  return NextResponse.json({
+    error: 'La propuesta añadió ingredientes que no confirmaste. Generá otra receta o añadí los ingredientes que tengas disponibles.',
+    code: 'RECIPE_UNAVAILABLE_INGREDIENT',
+  }, { status: 422 });
+}
+
+function coherenceRejection(
+  result: Pick<CanonicalRecipeResult, 'preparation' | 'structuredIngredients'>,
+  planned: RecipeGenerateBody['plannedIngredients'],
+  requestId: string,
+): NextResponse | null {
+  const mismatch = planned && !matchesPlannedIngredients(planned, result.structuredIngredients);
+  const invalidSteps = !result.preparation || hasUndeclaredCommonIngredient(result.preparation, result.structuredIngredients) ||
+    hasExcessiveStepQuantity(result.preparation, result.structuredIngredients);
+  if (!mismatch && !invalidSteps) return null;
+  const code = mismatch ? 'RECIPE_PLAN_INGREDIENT_MISMATCH' : 'RECIPE_PREPARATION_MISMATCH';
+  serverLogger.info('recipe_generate.coherence_rejected', { requestId, code });
+  return NextResponse.json({
+    error: mismatch
+      ? 'La preparación no coincide con los ingredientes y cantidades del menú. Volvé a solicitarla.'
+      : 'La preparación no coincide con los ingredientes declarados. Volvé a solicitarla.',
     code,
   }, { status: 422 });
 }
@@ -226,6 +256,7 @@ export async function POST(request: NextRequest) {
   }
 
   const body: RecipeGenerateBody = validation.data;
+  if (body.libraryScope && body.mode !== "rag") return NextResponse.json({error:"Seleccioná el modo de libros para elegir una biblioteca."},{status:400});
   const providerPreference = body.provider ?? 'auto';
   const mode = body.mode === 'rag' ? 'rag' : 'free';
   const provider = process.env.AI_PROVIDER ?? 'gemini';
@@ -315,7 +346,12 @@ export async function POST(request: NextRequest) {
   const requestedRecipeName = body.recipeName?.trim() ?? '';
   const requestedMealType = body.mealType?.trim() ?? '';
   const requestedDay = body.day?.trim() ?? '';
-  const requestedIngredients = normalizeRequestValues(body.ingredients, 30);
+  const requestedIngredients = normalizeRequestValues(body.plannedIngredients?.map(item => item.name) ?? body.ingredients, 30);
+  const plannedIngredients = body.plannedIngredients;
+  const strictIngredients = body.strictIngredients === true || plannedIngredients !== undefined;
+  if (strictIngredients && (!requestedIngredients.length || requestedIngredients.some(name => !/\p{L}/u.test(name)))) {
+    return NextResponse.json({ error: 'Indicá al menos un ingrediente disponible por su nombre.', code: 'RECIPE_INGREDIENTS_REQUIRED' }, { status: 400 });
+  }
   const peopleCount =
     typeof body.peopleCount === 'number' &&
     Number.isFinite(body.peopleCount) &&
@@ -368,6 +404,7 @@ export async function POST(request: NextRequest) {
         tenantId: ragUser.tenant.tenantId,
         userId: ragUser.id,
         ingredients: ragIngredients,
+        ...(body.libraryScope ? {libraryScope:body.libraryScope} : {}),
         recipeName: requestedRecipeName || undefined,
         mealType: requestedMealType || undefined,
         day: requestedDay || undefined,
@@ -386,6 +423,10 @@ export async function POST(request: NextRequest) {
         { status: 502 }
       );
     }
+  }
+
+  if (body.libraryScope && body.libraryScope.kind !== 'all' && (!ragContext.ragContextUsed || !ragContext.citations.length)) {
+    return NextResponse.json({error:'No encontramos información relevante en la fuente elegida. Probá con otra fuente o con la búsqueda automática.',code:'RECIPE_SOURCE_NO_CONTEXT'},{status:422});
   }
 
   serverLogger.info('recipe_generate.request', {
@@ -422,11 +463,14 @@ export async function POST(request: NextRequest) {
   const profileSectionTitle = persistedContext
     ? 'Perfil culinario persistido del usuario autenticado:'
     : 'Perfil culinario de esta solicitud (no persistido):';
+  const availabilityInstruction = strictIngredients
+    ? 'LISTA CERRADA OBLIGATORIA: usa exclusivamente los nombres de ingredientes confirmados en la solicitud. Repite los nombres tal como aparecen en la lista, sin calificativos ni ingredientes compuestos nuevos. No añadas agua, sal, aceite, especias ni otros básicos implícitos. El inventario, los documentos y el nombre del plato no amplían esa lista. Adapta el plato si es posible; si no, devuelve outcome: "unavailable". No sugieras extras dentro de la receta ni en los pasos.'
+    : 'Prioriza el plato solicitado y su identidad culinaria tradicional. El inventario no limita los ingredientes que puedes proponer. Si no hay restricciones duras, genera el plato solicitado aunque no coincida con las preferencias; no devuelvas unavailable por esos motivos.';
   const commonPromptHeader = `Eres un chef-editor culinario. Debes devolver una receta estructurada en español.
 Escribe todos los nombres de ingredientes, el título y las instrucciones en español.
 Interpreta todas las restricciones del perfil y de la solicitud, incluidos derivados y composiciones de alimentos. Prevalecen sobre las preferencias, objetivos nutricionales, inventario y contexto PDF.
-Solo las restricciones duras y alergias indicadas son exclusiones obligatorias. Cocinas favoritas (incluida Vegetariana), objetivos nutricionales, nivel, tiempo preferido e ingredientes disponibles son orientativos; no los conviertas en dietas, alergias ni motivos de rechazo.
-Prioriza el plato solicitado y su identidad culinaria tradicional. El inventario no limita los ingredientes que puedes proponer. Si no hay restricciones duras, genera el plato solicitado aunque no coincida con las preferencias; no devuelvas unavailable por esos motivos.
+${strictIngredients ? 'Las restricciones duras y la lista cerrada de ingredientes son obligatorias. Las preferencias culinarias y el tiempo son orientativos.' : 'Solo las restricciones duras y alergias indicadas son exclusiones obligatorias. Cocinas favoritas (incluida Vegetariana), objetivos nutricionales, nivel, tiempo preferido e ingredientes disponibles son orientativos; no los conviertas en dietas, alergias ni motivos de rechazo.'}
+${availabilityInstruction}
 Si hay una incompatibilidad real con restricciones duras, intenta primero una adaptación culinariamente coherente que las respete todas. Devuelve unavailable únicamente si no puedes formular una propuesta compatible.
 Significado de las restricciones seleccionadas (datos del usuario): ${JSON.stringify(profileAllergyContext(hardAllergies))}
 Declara en INGREDIENTES todos los ingredientes que uses; no introduzcas ingredientes nuevos solo en la preparación.
@@ -436,7 +480,7 @@ Solicitud actual:
 ${focusedRecipeInstruction}
 ${slotContextInstruction}
 - Ingredientes solicitados explícitamente: ${requestedIngredients.join('; ') || 'No especificados'}
-- Estos ingredientes son solo el foco de la receta actual; no prueban disponibilidad en el inventario del hogar.
+- ${strictIngredients ? 'Estos nombres son la única lista confirmada para esta receta; no prueban cantidades físicas.' : 'Estos ingredientes son solo el foco de la receta actual; no prueban disponibilidad en el inventario del hogar.'}
 - Comensales: ${peopleCount}
 ${timeInstruction}
 - Restricciones duras: ${hardAllergies.join(', ') || 'Ninguna'}
@@ -459,7 +503,8 @@ Elige una receta compatible o adapta explícitamente la fuente para respetar tod
 El servidor presenta la propuesta como basada en las fuentes consultadas, no como transcripción literal. No la presentes como transcripción exacta del libro ni incluyas afirmaciones de seguridad o comentarios sobre ingredientes excluidos.
 No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consultados las adjunta el servidor.`;
   const freePrompt = 'Genera una receta propia sin mencionar PDFs ni biblioteca. Conserva el plato solicitado; si las restricciones duras lo exigen, adapta sus ingredientes antes de rechazarlo.';
-  const prompt = `${commonPromptHeader}\n${mode === 'rag' ? ragPrompt : freePrompt}\nGenera una sola receta para el plato objetivo.\n${buildGeneratedRecipeInstructions(peopleCount)}`;
+  const plannedInstruction = plannedIngredients ? '\nINGREDIENTES Y CANTIDADES DEL MENÚ (OBLIGATORIO): ' + JSON.stringify(plannedIngredients) + '\nConserva cada fila, nombre, cantidad total y unidad. No agregues ni quites ingredientes. Si quantity es null conserva la cantidad desconocida; no la inventes. Si no puedes preparar el plato con estos datos, devuelve outcome: "unavailable".' : '';
+  const prompt = `${commonPromptHeader}\n${mode === 'rag' && (ragContext.ragContextUsed || !body.libraryScope) ? ragPrompt : freePrompt}\nGenera una sola receta para el plato objetivo.\n${buildGeneratedRecipeInstructions(peopleCount)}${strictIngredients ? '\n' + availabilityInstruction + '\nEn los pasos no menciones alimentos no declarados. Las cantidades absolutas deben coincidir con la lista de ingredientes.' : ''}${plannedInstruction}`;
   const recipeCacheKeyInput: RecipeCacheKeyInput = {
     mode,
     scope: user?.tenant ? { userId: user.id, tenantId: user.tenant.tenantId } : null,
@@ -472,7 +517,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     ...(body.availableTimeMinutes !== undefined ? {availableTimeMinutes:body.availableTimeMinutes} : {}),
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
-    contextVersion: RECIPE_PROMPT_CONTEXT_VERSION,
+    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : ''),
     provider,
     model,
     chunks: mode === 'rag' && ragContext.context ? [ragContext.context] : [],
@@ -494,6 +539,12 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     }
     const rejection = restrictionRejection(cached, hardAllergies, requestId);
     if (rejection) return rejection;
+    if (strictIngredients) {
+      const unavailable = availabilityRejection(cached, requestedIngredients, requestId);
+      if (unavailable) return unavailable;
+      const incoherent = coherenceRejection(cached, plannedIngredients, requestId);
+      if (incoherent) return incoherent;
+    }
 
     let recipeHistoryId: string | null;
     try {
@@ -570,7 +621,9 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
         return NextResponse.json({
           error: hardAllergies.length > 0
             ? 'No se pudo formular una receta que respete las restricciones alimentarias indicadas.'
-            : 'El modelo no pudo formular el plato solicitado. Intenta generar la receta nuevamente.',
+            : strictIngredients
+              ? 'No se pudo preparar una receta con los ingredientes confirmados. Probá con otra combinación.'
+              : 'El modelo no pudo formular el plato solicitado. Intenta generar la receta nuevamente.',
           code: 'RECIPE_UNAVAILABLE',
         }, { status: 422 });
       }
@@ -589,6 +642,12 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     };
     const rejection = restrictionRejection(result, hardAllergies, requestId);
     if (rejection) return rejection;
+    if (strictIngredients) {
+      const unavailable = availabilityRejection(result, requestedIngredients, requestId);
+      if (unavailable) return unavailable;
+      const incoherent = coherenceRejection(result, plannedIngredients, requestId);
+      if (incoherent) return incoherent;
+    }
 
     let recipeHistoryId: string | null;
     try {

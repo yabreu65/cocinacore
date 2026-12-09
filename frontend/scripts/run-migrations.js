@@ -36,8 +36,11 @@ const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql';
 const PRIVATE_PDF_MIGRATION = '025_private_tenant_pdf_creation.sql';
 const KITCHEN_EQUIPMENT_MIGRATION = '026_kitchen_equipment.sql';
 const MOBILE_PROFILE_MIGRATION = '027_mobile_culinary_profile.sql';
+const INVENTORY_ARCHIVE_MIGRATION = '028_inventory_archive.sql';
+const METRICS_GUARD_MIGRATION = '029_owner_metrics_guard.bootstrap.sql';
+const METRICS_GUARD_MIGRATION_SHA256 = 'dee9e052c808058f54698f95f35f9272eadad8d5b7f3872077028a5afe10d4bf';
 function capabilityVersion(applied) {
-  return applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
+  return applied.has(METRICS_GUARD_MIGRATION) ? '029' : applied.has(INVENTORY_ARCHIVE_MIGRATION) ? '028' : applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
 }
 const MIGRATION_NAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*(\.bootstrap)?\.sql$/;
 const LANES = new Set(['migration', 'bootstrap']);
@@ -70,8 +73,8 @@ function getOptions() {
   if (!LANES.has(lane)) throw new Error('--lane must be exactly migration or bootstrap.');
   const stopAfter = values.get('--stop-after');
   const verifyBoundary = values.get('--verify-boundary');
-  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026', '027'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
-    throw new Error('Supported stop boundaries are 019–027; verification boundary is 019.');
+  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026', '027', '028'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
+    throw new Error('Supported stop boundaries are 019–028; verification boundary is 019.');
   if ((stopAfter || verifyBoundary) && (lane !== 'migration' || flags.has('--verify-complete') || (verifyBoundary && (flags.size || stopAfter))))
     throw new Error('Boundary options cannot be combined with another mode or bootstrap lane.');
   return { lane, dryRun: flags.has('--dry-run'), verifyComplete: flags.has('--verify-complete'), stopAfter, verifyBoundary };
@@ -232,7 +235,11 @@ function assertTransactionPolicy(filename, lane, sql) {
     }
 
     if (lane === 'bootstrap') {
-      const allowed =
+      // Only the pinned 029 replacement of an existing independently owned view.
+      const exactMetricsRepair = filename === METRICS_GUARD_MIGRATION &&
+        statements.length === 1 && starts(tokens, 'CREATE', 'OR', 'REPLACE', 'VIEW', 'PUBLIC', 'OWNER_METRICS_RLS_GUARD', 'AS') &&
+        crypto.createHash('sha256').update(sql).digest('hex') === METRICS_GUARD_MIGRATION_SHA256;
+      const allowed = exactMetricsRepair ||
         starts(tokens, 'CREATE', 'ROLE') ||
         starts(tokens, 'ALTER', 'ROLE') ||
         starts(tokens, 'GRANT') ||
@@ -1020,7 +1027,7 @@ async function assertAndAssumeMigrationIdentity(client, manifest, migrations, se
     assertGlobalOrder(migrations, applied);
   }
 
-  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
+  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
     throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog attestation.');
   }
 
@@ -1535,6 +1542,11 @@ async function runMigration(client, migration, ledgerMode, { post020Applied = fa
         if (await attestActivatedCapabilities(client, '025') !== 'active') throw new Error('ACTIVATION_PENDING: 026 requires active 025 capabilities.');
       } else if (migration.filename === MOBILE_PROFILE_MIGRATION && post020Applied) {
         if (await attestActivatedCapabilities(client, '026') !== 'active') throw new Error('ACTIVATION_PENDING: 027 requires active 026 capabilities.');
+      } else if (migration.filename === INVENTORY_ARCHIVE_MIGRATION && post020Applied) {
+        if (await attestActivatedCapabilities(client, '027') !== 'active') throw new Error('ACTIVATION_PENDING: 028 requires active 027 capabilities.');
+      } else if (migration.filename === METRICS_GUARD_MIGRATION && post020Applied) {
+        await assertBootstrapIdentity(client);
+        if (await attestActivatedCapabilities(client, '028') !== 'active') throw new Error('ACTIVATION_PENDING: 029 requires active 028 capabilities.');
       } else {
         throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog transition.');
       }
@@ -1543,6 +1555,9 @@ async function runMigration(client, migration, ledgerMode, { post020Applied = fa
     if (migration.prefix >= 20) {
       const activationState = await attestActivatedCapabilities(client, capabilityVersion(new Set([migration.filename])));
       if (activationState === 'pending') console.log('ACTIVATION PENDING: post-020 grants are incomplete.');
+      if (migration.filename === METRICS_GUARD_MIGRATION && (await client.query('select available from public.owner_metrics_rls_guard')).rows[0]?.available !== true) {
+        throw new Error('METRICS_GUARD_029_UNAVAILABLE');
+      }
     }
     if (ledgerMode === 'provenance') {
       await client.query(
@@ -1767,6 +1782,9 @@ async function main() {
       if (migration.lane !== options.lane) {
         console.log(`BOUNDARY ${migration.filename} requires --lane ${migration.lane}`);
         return;
+      }
+      if (migration.filename === METRICS_GUARD_MIGRATION && (!expectedPending || expectedPending.size !== 1 || !expectedPending.has(METRICS_GUARD_MIGRATION))) {
+        throw new Error('029 requires explicit MIGRATION_EXPECTED_PENDING containing only the metrics repair.');
       }
       console.log(`APPLY ${migration.filename}`);
       const post020Applied = migrations.some((entry) => entry.prefix >= 20 && applied.has(entry.filename));

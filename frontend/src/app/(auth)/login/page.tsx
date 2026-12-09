@@ -6,6 +6,7 @@ import { AuthBenefitsPanel } from '../AuthBenefitsPanel';
 import { useRouter } from 'next/navigation';
 import { mapAuthError } from '@/lib/auth/errors';
 import { getSafeRedirectPath } from '@/lib/auth/safeRedirect';
+import { isHouseholdPath, isPlatformPath } from '@/lib/auth/access-scope';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -37,10 +38,10 @@ export default function LoginPage() {
       const response = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, next: new URLSearchParams(window.location.search).get('next') }),
       });
 
-      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      const body = (await response.json().catch(() => null)) as { error?: string; redirectTo?: string } | null;
 
       if (!response.ok) {
         setErrorMessage(body?.error ?? mapAuthError(null, 'login'));
@@ -48,8 +49,19 @@ export default function LoginPage() {
       }
 
       setSuccessMessage('Sesión iniciada correctamente. Redirigiendo...');
-      const next = getSafeRedirectPath(new URLSearchParams(window.location.search).get('next'));
-      router.push(next);
+      if (typeof body?.redirectTo !== 'string') {
+        setSuccessMessage(null);
+        setErrorMessage('No se pudo determinar el destino de tu sesión. Volvé a intentar.');
+        return;
+      }
+      const next = getSafeRedirectPath(body.redirectTo);
+      const path = new URL(next, window.location.origin).pathname;
+      if (next !== body.redirectTo || (!isHouseholdPath(path) && !isPlatformPath(path))) {
+        setSuccessMessage(null);
+        setErrorMessage('No se pudo determinar el destino de tu sesión.');
+        return;
+      }
+      router.replace(next);
       router.refresh();
     } catch (error) {
       setErrorMessage(mapAuthError(error, 'login'));

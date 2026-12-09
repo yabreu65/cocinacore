@@ -266,3 +266,21 @@ describe('retrieveServerRagContext', () => {
     ]);
   });
 });
+
+it('excludes out-of-selection chunks even if the repository adapter returned them',async()=>{
+  generateEmbeddingMock.mockResolvedValue([0.1,0.2,0.3]);
+  const bookId='00000000-0000-4000-8000-000000000001';
+  searchChunksMock.mockResolvedValue([
+    matchRow({id:'g',source_type:'global_pdf',global_book_id:bookId,content:'GLOBAL'}) as MatchChunkResult,
+    matchRow({id:'p',source_type:'tenant_pdf',tenant_id:'tenant-1',tenant_book_id:bookId,content:'OWN PRIVATE'}) as MatchChunkResult,
+    matchRow({id:'other',source_type:'tenant_pdf',tenant_id:'tenant-2',tenant_book_id:bookId,content:'FOREIGN'}) as MatchChunkResult,
+    matchRow({id:'otherbook',source_type:'tenant_pdf',tenant_id:'tenant-1',tenant_book_id:'different',content:'OTHER BOOK'}) as MatchChunkResult,
+  ]);
+  const result=await retrieveServerRagContext({apiKey:'test',tenantId:'tenant-1',userId:'user-1',ingredients:['tomate'],restrictions:{allergies:[],dietaryRules:[]},libraryScope:{kind:'book',library:'private',bookId}});
+  expect(result.context).toContain('OWN PRIVATE');
+  expect(result.context).not.toContain('GLOBAL');
+  expect(result.context).not.toContain('FOREIGN');
+  expect(result.context).not.toContain('OTHER BOOK');
+  expect(result.citations).toHaveLength(1);
+  expect(searchChunksMock).toHaveBeenLastCalledWith(expect.objectContaining({libraryScope:{kind:'book',library:'private',bookId}}));
+});

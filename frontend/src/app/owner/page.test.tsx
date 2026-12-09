@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/server', () => ({ getCurrentUser: mocks.user }));
 vi.mock('@/lib/db/repositories/platformOwnerRepository', () => ({ isPlatformOwner: mocks.owner }));
 vi.mock('@/lib/owner/metrics', () => ({ getOwnerMetrics: mocks.metrics }));
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect, usePathname: mocks.pathname }));
+vi.mock('next/navigation', () => ({ redirect: mocks.redirect, usePathname: mocks.pathname, useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 const { default: Page } = await import('./page');
 const { default: OwnerShell } = await import('./OwnerShell');
 const { default: OwnerSectionPlaceholder } = await import('./OwnerSectionPlaceholder');
@@ -113,13 +113,13 @@ describe('owner dashboard presentation', () => {
     expect(markup).not.toContain('>—</p>');
   });
 
-  it('uses Spanish navigation, active page semantics and a return to the household', () => {
+  it('uses Spanish navigation, active page semantics and a real sign-out rather than a household link', () => {
     mocks.pathname.mockReturnValue('/owner/global-pdfs/upload');
     const markup = renderToStaticMarkup(<OwnerShell><p>Contenido</p></OwnerShell>);
     expect(markup).toContain('aria-label="Administración"');
     expect(markup).toContain('aria-label="Administración móvil"');
-    expect(markup).toContain('Volver a mi hogar');
-    expect(markup).toContain('href="/app"');
+    expect(markup).toContain('Cerrar sesión');
+    expect(markup).not.toContain('href="/app"');
     const uploadLinks = (markup.match(/<a\b[^>]*>/g) ?? []).filter(
       (tag) => tag.includes('href="/owner/global-pdfs/upload"')
     );

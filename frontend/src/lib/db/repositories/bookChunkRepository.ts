@@ -1,3 +1,4 @@
+import { LibraryScopeSchema, type LibraryScope, type SearchableBook } from '@/lib/recipes/library-scope';
 import type { EmbeddingModel } from '@/lib/ai/embedding-provenance';
 import { query, scopedTransaction, type DbOperationOptions } from '@/lib/db';
 import { BookChunkRow } from '@/lib/db/types';
@@ -5,6 +6,7 @@ import { BookChunkRow } from '@/lib/db/types';
 export interface SearchChunksInput {
   embedding: number[];
   embeddingModel?: EmbeddingModel;
+  libraryScope?: LibraryScope;
   tenantId: string;
   userId: string;
   matchThreshold?: number;
@@ -33,6 +35,15 @@ export async function searchChunks(input: SearchChunksInput): Promise<MatchChunk
   if (!Number.isSafeInteger(input.statementTimeoutMs) || input.statementTimeoutMs <= 0)
     throw new Error('Statement timeout must be a positive safe integer.');
   const modelFilter = input.embeddingModel ? "bc.metadata->>'embedding_model' = $5" : "coalesce(bc.metadata->>'embedding_model', 'gemini-embedding-001') = 'gemini-embedding-001'";
+  const params = [JSON.stringify(input.embedding), threshold, count, input.tenantId, ...(input.embeddingModel ? [input.embeddingModel] : [])];
+  const scope = input.libraryScope === undefined ? undefined : LibraryScopeSchema.parse(input.libraryScope);
+  let libraryFilter = '';
+  if (scope?.kind === 'global' || (scope?.kind === 'book' && scope.library === 'global')) libraryFilter = " and bc.source_type = 'global_pdf'";
+  if (scope?.kind === 'private' || (scope?.kind === 'book' && scope.library === 'private')) libraryFilter = " and bc.source_type = 'tenant_pdf'";
+  if (scope?.kind === 'book') {
+    params.push(scope.bookId);
+    libraryFilter += ' and bc.' + (scope.library === 'global' ? 'global_book_id' : 'tenant_book_id') + ' = $' + params.length + '::uuid';
+  }
   const sql = `select bc.id, bc.content, 1 - (bc.embedding <=> $1::vector(1536)) as similarity,
        bc.metadata, bc.tenant_id, bc.global_book_id, bc.tenant_book_id, bc.source_type
      from public.book_chunks bc
@@ -41,10 +52,9 @@ export async function searchChunks(input: SearchChunksInput): Promise<MatchChunk
         and bc.tenant_book_id is null and exists (select 1 from public.global_books gb where gb.id = bc.global_book_id))
        or (bc.source_type = 'tenant_pdf' and bc.tenant_id = $4::uuid and bc.global_book_id is null
         and bc.tenant_book_id is not null and exists (select 1 from public.tenant_books tb where tb.id = bc.tenant_book_id and tb.tenant_id = $4::uuid))
-     ) and ${modelFilter} and 1 - (bc.embedding <=> $1::vector(1536)) > $2
+     ) and ${modelFilter}${libraryFilter} and 1 - (bc.embedding <=> $1::vector(1536)) > $2
      order by bc.embedding <=> $1::vector(1536)
      limit $3`;
-  const params = [JSON.stringify(input.embedding), threshold, count, input.tenantId, ...(input.embeddingModel ? [input.embeddingModel] : [])];
   const options = {
     signal: input.signal,
     deadlineAt: input.deadlineAt,
@@ -104,4 +114,19 @@ export async function createBookChunks(inputs: CreateBookChunkInput[]): Promise<
     chunks.push(await createBookChunk(input));
   }
   return chunks;
+}
+
+/** Minimal catalog of searchable books, using the same model and authorization predicates as retrieval. */
+export async function listSearchableBooks(scope: {tenantId:string;userId:string}, embeddingModel?:EmbeddingModel):Promise<SearchableBook[]> {
+  const params = [scope.tenantId, ...(embeddingModel ? [embeddingModel] : [])];
+  const modelFilter = embeddingModel ? "bc.metadata->>'embedding_model' = $2" : "coalesce(bc.metadata->>'embedding_model','gemini-embedding-001') = 'gemini-embedding-001'";
+  const result = await scopedTransaction(scope, client => client.query<SearchableBook>(
+    `select gb.id,gb.title,'global'::text as library from public.global_books gb
+      where exists (select 1 from public.book_chunks bc where bc.source_type='global_pdf' and bc.global_book_id=gb.id and bc.tenant_id is null and bc.tenant_book_id is null and ${modelFilter})
+      union all
+      select tb.id,tb.title,'private'::text as library from public.tenant_books tb
+      where tb.tenant_id=$1::uuid and exists (select 1 from public.book_chunks bc where bc.source_type='tenant_pdf' and bc.tenant_book_id=tb.id and bc.tenant_id=$1::uuid and bc.global_book_id is null and ${modelFilter})
+      order by library,title,id`, params
+  ));
+  return result.rows;
 }

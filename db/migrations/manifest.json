@@ -1390,6 +1390,26 @@
           "identity": "user_culinary_profiles.user_culinary_profiles_mobile_sections_check"
         }
       ]
+    },
+    {
+      "id": "028",
+      "filename": "028_inventory_archive.sql",
+      "lane": "migration",
+      "sha256": "7193fc1d874c64d4e4c6ea2c1a457ecf017ebeab24d9d23321636eee0987e674",
+      "byteLength": 248,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": []
+    },
+    {
+      "id": "029",
+      "filename": "029_owner_metrics_guard.bootstrap.sql",
+      "lane": "bootstrap",
+      "sha256": "dee9e052c808058f54698f95f35f9272eadad8d5b7f3872077028a5afe10d4bf",
+      "byteLength": 37411,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": []
     }
   ],
   "baselineObjects": {

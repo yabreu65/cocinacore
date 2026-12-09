@@ -33,6 +33,11 @@ export default async function globalSetup(): Promise<void> {
   const targets = validateE2ETargets(process.env);
   const email = requiredEnvironment('E2E_USER_EMAIL');
   const password = requiredEnvironment('E2E_USER_PASSWORD');
+  const ownerEmail = requiredEnvironment('E2E_OWNER_EMAIL');
+  const ownerPassword = requiredEnvironment('E2E_OWNER_PASSWORD');
+  if (ownerEmail.trim().toLowerCase() === email.trim().toLowerCase()) {
+    throw new Error('E2E household and platform identities must be distinct.');
+  }
   const appPort = process.env.E2E_APP_PORT ?? '4320';
   if (!/^\d{1,5}$/.test(appPort) || Number(appPort) < 1 || Number(appPort) > 65535) {
     throw new Error('E2E_APP_PORT must be an integer from 1 to 65535.');
@@ -99,22 +104,39 @@ export default async function globalSetup(): Promise<void> {
       throw new Error(`HTTP profile onboarding bootstrap failed (${profile.status}).`);
     }
 
+    const login = await postJson(`${baseUrl}/api/auth/login`, { email, password });
+    const loginSessionCookie = login.headers.get('set-cookie')?.split(';', 1)[0];
+    if (!login.ok || !loginSessionCookie || ((await login.json()) as { redirectTo?: unknown }).redirectTo !== '/app') {
+      throw new Error(`HTTP household login validation failed (${login.status}).`);
+    }
+    process.env.COCINACORE_E2E_BOOTSTRAP_SESSION_COOKIE = loginSessionCookie;
+
+    // The platform owner is a separate synthetic identity in the disposable DB.
+    const ownerSignup = await postJson(`${baseUrl}/api/auth/signup`, {
+      email: ownerEmail,
+      password: ownerPassword,
+      confirmPassword: ownerPassword,
+      fullName: 'CI E2E Platform Owner',
+      termsAccepted: true,
+    });
+    if (!ownerSignup.ok) throw new Error(`HTTP platform fixture signup failed (${ownerSignup.status}).`);
+    const ownerId = ((await ownerSignup.json()) as SignupResponse).user?.id;
+    if (typeof ownerId !== 'string' || ownerId === userId ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ownerId)) {
+      throw new Error('Invalid separate platform fixture identity.');
+    }
     await fixturePool.query(
       `insert into public.platform_owners (user_id, requires_manual_review)
        values ($1, false)
        on conflict (user_id) do update set requires_manual_review = false`,
-      [userId]
+      [ownerId]
     );
-
-    const login = await postJson(`${baseUrl}/api/auth/login`, { email, password });
-    const loginSessionCookie = login.headers.get('set-cookie')?.split(';', 1)[0];
-    if (!login.ok || !loginSessionCookie) {
-      throw new Error(`HTTP login validation failed (${login.status}).`);
+    const ownerLogin = await postJson(`${baseUrl}/api/auth/login`, { email: ownerEmail, password: ownerPassword });
+    const ownerCookie = ownerLogin.headers.get('set-cookie')?.split(';', 1)[0];
+    if (!ownerLogin.ok || !ownerCookie || ((await ownerLogin.json()) as { redirectTo?: unknown }).redirectTo !== '/owner') {
+      throw new Error(`HTTP platform login validation failed (${ownerLogin.status}).`);
     }
-    // Playwright passes global-setup environment changes to test workers. Reuse the
-    // real, validated login session instead of exhausting the login rate limit
-    // when a failed E2E assertion restarts its worker for a retry.
-    process.env.COCINACORE_E2E_BOOTSTRAP_SESSION_COOKIE = loginSessionCookie;
+    process.env.COCINACORE_E2E_OWNER_SESSION_COOKIE = ownerCookie;
   } finally {
     await Promise.all([runtimePool.end(), fixturePool.end()]);
   }

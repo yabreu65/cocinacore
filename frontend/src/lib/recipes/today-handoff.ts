@@ -19,6 +19,7 @@ export interface TodayRecipeRequestFields {
 
 export interface RecipeGenerationRequestInput {
   mode: 'free' | 'rag';
+  strictIngredients?: boolean;
   ingredients: string;
   recipeName: string;
   restrictions: string;
@@ -34,6 +35,7 @@ export function buildRecipeGenerationRequestPayload(
 
   return {
     mode: input.mode,
+    ...(input.strictIngredients ? { strictIngredients: true } : {}),
     ingredients: input.ingredients.split('\n').map((ingredient) => ingredient.trim()).filter(Boolean),
     ...(input.recipeName.trim() ? { recipeName: input.recipeName.trim() } : {}),
     ...(input.todayFields ? { mealType: input.todayFields.mealType } : {}),

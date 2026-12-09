@@ -5,7 +5,7 @@ import { safeFetch } from '@/lib/api';
 import { RecipeEditor, type Draft } from '../recipes/RecipeLibraryClient';
 import { renderRecipeDisplay } from '@/lib/recipes/recipe-import';
 import type { StructuredMeal } from '@/lib/meal-planner/structured-plan';
-import MealPreparationAction from './MealPreparationAction';
+import MealPreparationAction, { splitPreparation } from './MealPreparationAction';
 
 const { hooks } = vi.hoisted(() => ({ hooks: { active: false, cursor: 0, values: [] as unknown[] } }));
 
@@ -101,13 +101,16 @@ describe('MealPreparationAction', () => {
       expect(url).toBe('/api/recipe-generate');
       expect(init).toMatchObject({ method: 'POST', credentials: 'same-origin' });
       expect(JSON.parse(String(init?.body)) as unknown).toMatchObject({
-        mode: 'free', recipeName: 'Pabellón criollo', peopleCount: 6, mealType: 'Almuerzo',
+        mode: 'free', strictIngredients: true, plannedIngredients: meal.ingredients, recipeName: 'Pabellón criollo', peopleCount: 6, mealType: 'Almuerzo',
         ingredients: ['Carne de res', 'Arroz', 'Caraotas negras'],
         culinaryProfile: { avoid: ['Sin gluten'] },
       });
       const loaded = renderAction({ peopleCount: 6, hardRestrictions: ['Sin gluten'] });
       expect(findNode(loaded, (node) => node.props['aria-label'] === 'Preparación de Pabellón criollo')).toBeDefined();
-      expect(findNode(loaded, (node) => node.props.children === '1. Cocer las caraotas.\n2. Preparar el arroz.')).toBeDefined();
+      const html = renderToStaticMarkup(loaded);
+      expect(html).toContain('<ol');
+      expect(html).toContain('Cocer las caraotas.');
+      expect(html).toContain('Preparar el arroz.');
       const toggle = findNode(loaded, (node) => node.type === 'button' && node.props.children === 'Ocultar preparación');
       (toggle?.props.onClick as () => void)();
       renderAction({ peopleCount: 6, hardRestrictions: ['Sin gluten'] });
@@ -169,4 +172,10 @@ describe('MealPreparationAction', () => {
       expect(safeFetch).toHaveBeenCalledTimes(1);
     } finally { hooks.active = false; }
   });
+});
+
+it('separates numbered preparations and tips, without fabricating steps for legacy prose', () => {
+  expect(splitPreparation('1. Cocinar.\n2. Servir.\n\nTIPS\n- Dejar reposar.')).toEqual({ steps: ['Cocinar.', 'Servir.'], tips: ['Dejar reposar.'] });
+  expect(splitPreparation('Cocinar y servir.')).toBeNull();
+  expect(splitPreparation('1. Cocinar.\n3. Servir.')).toBeNull();
 });

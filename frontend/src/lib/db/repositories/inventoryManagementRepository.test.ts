@@ -58,7 +58,7 @@ describe('audited inventory management', () => {
     );
     expect(client.query).toHaveBeenNthCalledWith(
       2,
-      expect.stringMatching(/where id=\$1 and tenant_id=\$2 for update/),
+      expect.stringMatching(/where id=\$1 and tenant_id=\$2 and archived_at is null for update/),
       [id, scope.tenantId]
     );
     expect(client.query).toHaveBeenNthCalledWith(
@@ -82,6 +82,35 @@ describe('audited inventory management', () => {
       ]
     );
     expect(queryMock).not.toHaveBeenCalled();
+  });
+  it('retires the lot with revision and tenant lock, retaining quantity and history', async () => {
+    client.query.mockReset()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [row] })
+      .mockResolvedValueOnce({ rows: [{ ...row, archived_at: '2026-12-08T04:00:00Z' }] });
+    expect(await manageInventoryItem(scope, { id, revision, action: 'archive' })).toMatchObject({ status: 'updated', item: { quantity: '500', archived_at: '2026-12-08T04:00:00Z' } });
+    expect(client.query).toHaveBeenNthCalledWith(3, expect.stringContaining('set archived_at=now(),updated_at=now()'), [id, scope.tenantId]);
+    expect(client.query).toHaveBeenCalledTimes(3);
+  });
+  it('rejects stale archive and archived or foreign rows without writing', async () => {
+    expect(await manageInventoryItem(scope, { id, revision: '122:1', action: 'archive' })).toEqual({ status: 'conflict' });
+    client.query.mockReset().mockResolvedValue({ rows: [] });
+    expect(await manageInventoryItem(scope, { id, revision, action: 'archive' })).toEqual({ status: 'not_found' });
+    expect(client.query).toHaveBeenCalledTimes(2);
+  });
+  it('edits stock and price in one audited transaction', async () => {
+    const priceReference = { amount: '1200', currency: 'ARS', referenceQuantity: '1', referenceUnit: 'kg' } as const;
+    const result = await manageInventoryItem(scope, { id, revision, action: 'edit', stock: { quantity: '0,3', unit: 'kg', lowStockThreshold: '0,1' }, priceReference });
+    expect(result.status).toBe('updated');
+    expect(client.query).toHaveBeenNthCalledWith(3, expect.stringContaining('quantity=$1,unit=$2,low_stock_threshold=$3,estimated_unit_price=$4'), ['0.3', 'kg', '0.1', '1200', 'ARS', '1', 'kg', id, scope.tenantId]);
+    expect(client.query).toHaveBeenNthCalledWith(4, expect.stringContaining('insert into public.inventory_movements'), [scope.tenantId, scope.userId, id, 'manual_adjustment', '-0.2', 'kg', 'harina', 'manual_inventory_count', expect.stringContaining('signed_delta')]);
+  });
+  it('does not create a movement for an equivalent conversion or permit an incompatible edit', async () => {
+    expect(await manageInventoryItem(scope, { id, revision, action: 'edit', stock: { quantity: '0.5', unit: 'kg', lowStockThreshold: '0.25' } })).toMatchObject({ status: 'updated' });
+    expect(client.query).toHaveBeenCalledTimes(3);
+    client.query.mockReset().mockResolvedValueOnce({rows: []}).mockResolvedValueOnce({rows: [row]});
+    expect(await manageInventoryItem(scope, { id, revision, action: 'edit', stock: { quantity: '1', unit: 'ml', lowStockThreshold: null } })).toMatchObject({ status: 'invalid' });
+    expect(client.query).toHaveBeenCalledTimes(2);
   });
   it('audits a confirmed legacy baseline without inventing a physical delta', async () => {
     client.query

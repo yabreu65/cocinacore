@@ -20,6 +20,7 @@ const {
   toggleRecipeSaved,
   listRecipeHistoryByTenant,
   findRecipeHistoryById,
+  findOwnRecipeHistoryForTutor,
   createRecipeHistory,
   deleteRecipeHistory,
   updateRecipeFeedback,
@@ -449,4 +450,11 @@ describe('persistent recipe repository', () => {
       /update\\s+public\\.user_recipe_versions|delete\\s+from\\s+public\\.user_recipe/i
     );
   });
+});
+
+it('reads generated tutor history only for the originating user and unexpired record',async()=>{
+  queryMock.mockReset().mockResolvedValue({rows:[ownedRow]});
+  mapSingleRowMock.mockImplementation((result:{rows:unknown[]})=>result.rows[0]??null);
+  await expect(findOwnRecipeHistoryForTutor('recipe-1',{tenantId:'tenant-1',userId:'user-1'})).resolves.toEqual(ownedRow);
+  expect(queryMock).toHaveBeenCalledWith(expect.stringContaining('tenant_id=$2 and user_id=$3 and (expires_at is null or expires_at > now())'),['recipe-1','tenant-1','user-1']);
 });

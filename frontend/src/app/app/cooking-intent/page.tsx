@@ -89,7 +89,7 @@ function CookingIntentPreviewContent() {
       <section className="mx-auto max-w-5xl">
         <header className="rounded-3xl bg-bistro-inverse p-5 text-white shadow-sm sm:p-8">
           <p className="text-xs font-bold uppercase tracking-wider text-bistro-champagne">
-            Vista previa
+            {preview.source === "saved_recipe" ? "Cocinar con CocinaCore" : "Preparación del menú"}
           </p>
           <h1 className="mt-2 break-words font-bistro-heading text-3xl font-semibold leading-tight sm:text-4xl">
             {preview.title || 'Preparación seleccionada'}
@@ -137,7 +137,7 @@ function CookingIntentPreviewContent() {
           aria-labelledby="ingredients-heading"
         >
           <h2 id="ingredients-heading" className="font-bistro-heading text-2xl font-semibold">
-            Ingredientes y evidencia
+            Ingredientes
           </h2>
           <ul className="mt-3 grid gap-3 sm:grid-cols-2">
             {preview.ingredients.map((ingredient) => (
@@ -172,13 +172,8 @@ function CookingIntentPreviewContent() {
           </ul>
         </section>
 
-        <section
-          className="mt-5 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6"
-          aria-labelledby="steps-heading"
-        >
-          <h2 id="steps-heading" className="font-bistro-heading text-2xl font-semibold">
-            Pasos disponibles
-          </h2>
+        <details className="mt-5 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
+          <summary className="min-h-11 cursor-pointer font-bistro-heading text-xl font-semibold">Ver preparación completa</summary>
           {preview.steps.length === 0 ? (
             <p className="mt-2 text-sm text-bistro-text-secondary">
               No hay instrucciones estructuradas disponibles.
@@ -193,7 +188,7 @@ function CookingIntentPreviewContent() {
               ))}
             </ol>
           )}
-        </section>
+        </details>
 
         {preview.limitations.length > 0 && (
           <section

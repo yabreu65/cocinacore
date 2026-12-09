@@ -173,3 +173,26 @@ export function planInventoryStockChange(
           },
   };
 }
+
+
+/** A confirmed physical count in the chosen unit; changing units alone must not
+ * create a movement. An explicit minimum is independent of available stock. */
+export function planDirectInventoryEdit(
+  snapshot: InventoryStockSnapshot,
+  draft: { quantity: string; unit: InventoryUnit; lowStockThreshold: string | null }
+): InventoryStockPlan {
+  const next = validateInventoryFields(draft);
+  if (!next.ok) return next;
+  if (next.quantity === null || next.unit === null) return fail('Indica la cantidad disponible y su unidad.');
+  const previous = validateInventoryFields({ quantity: snapshot.quantity, unit: snapshot.unit });
+  const reason = 'Edición de cantidad disponible';
+  if (!previous.ok || previous.quantity === null || previous.unit === null) {
+    return planInventoryStockChange(snapshot, { kind: 'correct', ...draft, reason });
+  }
+  // The minimum is explicitly supplied by this edit, not a physical amount.
+  const base = planInventoryStockChange({ ...snapshot, lowStockThreshold: null }, { kind: 'convert', unit: next.unit });
+  if (!base.ok) return base;
+  const counted = planInventoryStockChange(base, { kind: 'count', quantity: next.quantity, reason });
+  if (!counted.ok) return counted;
+  return { ...counted, lowStockThreshold: next.lowStockThreshold === null ? null : String(next.lowStockThreshold) };
+}

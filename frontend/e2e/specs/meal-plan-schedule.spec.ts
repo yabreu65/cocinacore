@@ -77,10 +77,10 @@ test('a late old-plan schedule cannot replace a newly generated plan', async ({ 
     await page.getByRole('button', { name: 'Confirmar agenda y porciones' }).click();
     await expect.poll(() => received).toBe(true);
     await page.getByRole('button', { name: 'Generar menú' }).click();
-    await expect(page.getByRole('heading', { name: '1. Confirmar fecha y porciones' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Aceptar menú' })).toBeVisible();
     release();
     await responseFinished;
     await expect(page.getByRole('heading', { name: 'Agenda confirmada' })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '1. Confirmar fecha y porciones' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Aceptar menú' })).toBeVisible();
   } finally { release(); }
 });

@@ -6,6 +6,7 @@ export const AuthEmailSchema = z.object({
 
 export const LoginSchema = AuthEmailSchema.extend({
   password: z.string().min(1, 'Ingresá tu contraseña.'),
+  next: z.string().max(2048).nullable().optional(),
 });
 
 export const SignupSchema = AuthEmailSchema.extend({

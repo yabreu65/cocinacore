@@ -45,7 +45,7 @@ describe('private PDF upload page', () => {
     expect(markup).toContain('accept="application/pdf"');
     expect(markup).toContain('Home: hasta 5 PDF');
     expect(markup).toContain('Professional: hasta 15 PDF');
-    expect(markup).toContain('10 MiB');
+    expect(markup).toContain('30 MiB');
     expect(markup).toContain('500 páginas');
     expect(markup).toContain('1000 fragmentos');
     expect(markup).toContain('no se aplica OCR');

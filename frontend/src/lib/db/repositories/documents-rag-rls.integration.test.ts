@@ -78,7 +78,7 @@ async function inContext<T>(
   }
 }
 
-describe.skipIf(!enabled)('020D3 document and RAG FORCE RLS on disposable PostgreSQL', () => {
+describe.skipIf(!enabled)('document and RAG FORCE RLS on current disposable PostgreSQL', () => {
   beforeAll(async () => {
     const adminUrl = disposableUrl(process.env.SIGNUP_TEST_ADMIN_URL, 'postgres');
     const runtimeUrl = disposableUrl(process.env.DATABASE_URL, 'cocinacore_runtime_rls');
@@ -339,7 +339,7 @@ describe.skipIf(!enabled)('020D3 document and RAG FORCE RLS on disposable Postgr
     }
   });
 
-  it('permits tenant-private chunk inserts and same-tenant deletes, while denying global/runtime writes', async () => {
+  it('permits authorized private creation and deletes while denying unauthorized and global runtime writes', async () => {
     const privateChunkId = randomUUID();
     const insert =
       'insert into public.book_chunks(id,tenant_id,tenant_book_id,source_type,content,metadata,embedding) values ($1,$2,$3,$4,$5,$6,$7::vector(1536))';
@@ -393,14 +393,57 @@ describe.skipIf(!enabled)('020D3 document and RAG FORCE RLS on disposable Postgr
         )
       )
     ).rejects.toMatchObject({ code: '42501' });
-    await expect(
-      inContext(a1, (client) =>
-        client.query('insert into public.tenant_books(tenant_id,title) values ($1,$2)', [
-          tenantA,
-          'runtime private book',
-        ])
+    // Since migration 025, creation within the authenticated tenant is allowed
+    // on a narrowly scoped set of columns. Global writes remain prohibited.
+    const created = await inContext(a1, (client) =>
+      client.query<{ id: string }>(
+        'insert into public.tenant_books(tenant_id,title) values ($1,$2) returning id',
+        [tenantA, 'runtime private book']
       )
-    ).rejects.toMatchObject({ code: '42501' });
+    );
+    const privateBookId = created.rows[0].id;
+    const createdPdf = await inContext(a1, (client) =>
+      client.query<{ id: string }>(
+        'insert into public.tenant_pdf_library(tenant_id,tenant_book_id,storage_path,uploaded_by) values ($1,$2,$3,$4) returning id',
+        [tenantA, privateBookId, 'runtime/private-created.pdf', userA1]
+      )
+    );
+    expect(createdPdf.rowCount).toBe(1);
+    expect((await inContext(a2, (client) => client.query(
+      'select id from public.tenant_pdf_library where id=$1', [createdPdf.rows[0].id]
+    ))).rowCount).toBe(1);
+    expect((await inContext(b1, (client) => client.query(
+      'select id from public.tenant_books where id=$1', [privateBookId]
+    ))).rowCount).toBe(0);
+    expect((await inContext(b1, (client) => client.query(
+      'select id from public.tenant_pdf_library where id=$1', [createdPdf.rows[0].id]
+    ))).rowCount).toBe(0);
+    for (const scope of [a1, null, { tenantId: tenantA, userId: userWithoutMembership }]) {
+      await expect(inContext(scope, (client) => client.query(
+        'insert into public.tenant_books(tenant_id,title) values ($1,$2)',
+        [tenantB, 'runtime unauthorized private book']
+      ))).rejects.toMatchObject({ code: '42501' });
+    }
+    await expect(inContext(a1, (client) => client.query(
+      'insert into public.tenant_books(id,tenant_id,title) values ($1,$2,$3)',
+      [randomUUID(), tenantA, 'runtime forbidden explicit id']
+    ))).rejects.toMatchObject({ code: '42501' });
+    for (const [scope, tenant, parent] of [
+      [a1, tenantA, tenantBookB], [a1, tenantB, tenantBookB],
+      [null, tenantA, privateBookId],
+      [{ tenantId: tenantA, userId: userWithoutMembership }, tenantA, privateBookId],
+    ] as const) {
+      await expect(inContext(scope, (client) => client.query(
+        'insert into public.tenant_pdf_library(tenant_id,tenant_book_id,storage_path,uploaded_by) values ($1,$2,$3,$4)',
+        [tenant, parent, 'runtime/unauthorized-private.pdf', userA1]
+      ))).rejects.toMatchObject({ code: '42501' });
+    }
+    expect((await inContext(a1, (client) => client.query(
+      'delete from public.tenant_pdf_library where id=$1', [createdPdf.rows[0].id]
+    ))).rowCount).toBe(1);
+    expect((await inContext(a1, (client) => client.query(
+      'delete from public.tenant_books where id=$1', [privateBookId]
+    ))).rowCount).toBe(1);
     await expect(
       inContext(a1, (client) =>
         client.query(

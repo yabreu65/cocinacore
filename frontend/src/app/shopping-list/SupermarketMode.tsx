@@ -8,7 +8,7 @@ import { filterShoppingProducts } from './shopping-view';
 import { safeFetch } from '@/lib/api';
 import type { StoredInventoryPrice } from '@/lib/inventory/inventory-price';
 import type { ConsolidatedShoppingProduct } from './consolidate-shopping';
-import { suggestedPurchaseDraft } from './purchase-quantity';
+import { suggestedPurchaseDraft, validateActualPurchaseQuantity } from './purchase-quantity';
 import {
   buildSupermarketBatch,
   estimateSupermarket,
@@ -25,17 +25,20 @@ export function SupermarketMode({
   busy,
   reloadRequired,
   onConfirm,
+  onSelectionChange,
 }: {
   products: ConsolidatedShoppingProduct[];
   busy: boolean;
   reloadRequired: boolean;
   onConfirm: (entries: BatchPurchase[]) => Promise<void>;
+  onSelectionChange: (selected: boolean) => void;
 }) {
   const [tab, setTab] = useState<'pending' | 'selected'>('pending');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [review, setReview] = useState(false);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, PurchaseDraft>>({});
   const [references, setReferences] = useState<Reference[] | null>(null);
   const [referenceError, setReferenceError] = useState(false);
@@ -60,6 +63,7 @@ export function SupermarketMode({
     products.filter((p) => drafts[p.key]).map((p) => [p.key, drafts[p.key]])
   );
   const selectedCount = Object.keys(activeDrafts).length;
+  useEffect(() => { onSelectionChange(selectedCount > 0); }, [selectedCount, onSelectionChange]);
   const plan = buildSupermarketBatch(products, activeDrafts);
   const actual = summarizePurchasePrices(
     Object.values(activeDrafts).map((d) => {
@@ -93,7 +97,7 @@ export function SupermarketMode({
           <ShoppingCart size={21} /> Modo supermercado
         </h2>
         <p className="mt-1 text-sm text-bistro-text-secondary">
-          Marcá lo que compraste y revisá la cantidad real. Nada se registra hasta confirmar.
+          Marcá los productos que ya compraste. Al terminar, revisá las cantidades y confirmá todo junto.
         </p>
         <p role="status" className="mt-3 font-semibold">
           {selectedCount} de {products.length} productos seleccionados
@@ -104,8 +108,8 @@ export function SupermarketMode({
           max={Math.max(1, products.length)}
           className="mt-2 h-2 w-full accent-bistro-action-primary"
         />
-        <div className="mt-3 rounded-xl bg-white p-3 text-sm">
-          <p className="font-semibold">Presupuesto orientativo de pendientes</p>
+        <details className="mt-3 rounded-xl bg-white p-3 text-sm">
+          <summary className="min-h-11 cursor-pointer py-2 font-semibold">Presupuesto orientativo de pendientes</summary>
           {referenceError ? (
             <p>No se pudieron consultar las referencias de precio.</p>
           ) : !estimate ? (
@@ -128,8 +132,8 @@ export function SupermarketMode({
               </p>
             </>
           )}
-        </div>
-        {selectedCount > 0 && (
+        </details>
+        {selectedCount > 0 && tab === 'selected' && (
           <div className="mt-3 rounded-xl bg-white p-3 text-sm">
             <p className="font-semibold">Gasto de las compras marcadas</p>
             {actual.subtotals.map((t) => (
@@ -143,7 +147,7 @@ export function SupermarketMode({
             </p>
           </div>
         )}
-        {selectedCount > 0 && !plan.ok && (
+        {selectedCount > 0 && tab === 'selected' && !plan.ok && (
           <p role="alert" className="mt-2 text-sm text-bistro-danger">
             {plan.error}
           </p>
@@ -155,18 +159,17 @@ export function SupermarketMode({
         )}
         <button
           type="button"
-          disabled={locked || !plan.ok}
+          disabled={locked || (tab === 'pending' ? selectedCount === 0 : !plan.ok)}
           onClick={() => {
-            if (plan.ok) void onConfirm(plan.entries);
+            if (tab === 'pending') selectTab('selected');
+            else if (plan.ok) void onConfirm(plan.entries);
           }}
           className="mt-3 min-h-12 w-full rounded-xl bg-bistro-action-primary px-4 font-semibold text-white disabled:opacity-50"
         >
-          {busy ? 'Registrando compras…' : 'Confirmar compras seleccionadas e inventario'}
+          {busy ? 'Registrando compras…' : tab === 'pending' ? 'Revisar compras (' + selectedCount + ')' : 'Confirmar compras seleccionadas e inventario'}
         </button>
-        <p className="mt-2 text-xs text-bistro-text-secondary">
-          Hasta {MAX_BATCH_PRODUCTS} productos por confirmación. Cada producto se registra por
-          separado; si uno falla, los confirmados se conservan.
-        </p>
+        {tab === 'selected' && <p className="mt-2 text-xs text-bistro-text-secondary">Verificá que las cantidades coincidan con lo que compraste. Podés corregir cada producto y añadir su precio si querés. Si alguna compra falla, las ya registradas se conservan.</p>}
+        {selectedCount >= MAX_BATCH_PRODUCTS && <p role="status" className="mt-2 text-sm">Alcanzaste el límite de {MAX_BATCH_PRODUCTS} productos. Confirmá esta selección para continuar.</p>}
       </div>
       <div role="group" aria-label="Estado de compra" className="grid grid-cols-2 gap-2">
         <button
@@ -280,6 +283,8 @@ export function SupermarketMode({
               const suggestion = suggestedPurchaseDraft(product);
               const draft = activeDrafts[product.key];
               const selectable = !!suggestion && product.rows.length <= 250;
+              const amountError = draft ? validateActualPurchaseQuantity(draft.amount.trim() + ' ' + draft.unit, product.unit, product.requiredAmount) : null;
+              const priceError = draft ? purchasePriceDraft(draft.paid) : null;
               const units =
                 product.unit === 'g'
                   ? ['g', 'kg']
@@ -316,7 +321,7 @@ export function SupermarketMode({
                       </span>
                     </span>
                     <span className="max-w-[45%] text-right text-sm text-bistro-text-secondary">
-                      {product.purchase ?? product.required}
+                      {draft ? draft.amount + ' ' + draft.unit : product.purchase ?? product.required}
                     </span>
                   </label>
                   {!selectable && (
@@ -326,6 +331,11 @@ export function SupermarketMode({
                   )}
                   {draft && (
                     <>
+                      <button type="button" aria-expanded={!!editing[product.key]} disabled={locked} onClick={() => setEditing(current => ({ ...current, [product.key]: !current[product.key] }))} className="ml-9 min-h-11 text-left text-sm font-semibold text-bistro-action-primary">{editing[product.key] ? 'Cerrar edición' : 'Editar cantidad o precio'}</button>
+                      {amountError && <p role="alert" className="ml-9 text-sm text-bistro-danger">{amountError}</p>}
+                      {priceError && !priceError.ok && <p role="alert" className="ml-9 text-sm text-bistro-danger">{priceError.error}</p>}
+                      {priceError?.ok && priceError.price && <p className="ml-9 text-sm text-bistro-text-secondary">Pagado: {priceError.price.currency} {priceError.price.amount}</p>}
+                      {editing[product.key] && <>
                       <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                         <label className="grid gap-1 text-xs font-semibold">
                           Cantidad real
@@ -377,6 +387,7 @@ export function SupermarketMode({
                           }))
                         }
                       />
+                      </>}
                     </>
                   )}
                 </div>
@@ -397,10 +408,13 @@ export function SupermarketMode({
         </p>
       )}
       {tab === 'selected' && selectedCount > 0 && (
+        <div className="grid gap-2">
         <p className="flex gap-2 text-sm text-bistro-text-secondary">
           <CheckCircle2 size={18} className="shrink-0" /> Estos productos aún no se han registrado
           en despensa.
         </p>
+        <button type="button" disabled={locked || !plan.ok} onClick={() => { if (plan.ok) void onConfirm(plan.entries); }} className="min-h-12 rounded-xl bg-bistro-action-primary px-3 font-semibold text-white disabled:opacity-50">Registrar {selectedCount} productos en despensa</button>
+        </div>
       )}
       <p className="text-xs text-bistro-text-secondary">
         El presupuesto usa referencias. Los importes pagados son opcionales y se guardan al

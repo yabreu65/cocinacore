@@ -9,7 +9,7 @@ import { validateActualPurchaseQuantity } from './purchase-quantity';
 
 export type PurchaseDraft = { amount: string; unit: string; paid?:PurchasePriceDraft };
 export type BatchPurchase = { product: ConsolidatedShoppingProduct; actualQuantity: string; purchasePrice?:PurchasePrice };
-export const MAX_BATCH_PRODUCTS = 30;
+export const MAX_BATCH_PRODUCTS = 100;
 
 export function supermarketGroups(products: readonly ConsolidatedShoppingProduct[]) {
   return INVENTORY_CATEGORIES.map((category) => ({

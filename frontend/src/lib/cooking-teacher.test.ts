@@ -469,7 +469,7 @@ describe('cooking teacher safety boundary', () => {
         citations: [{ title: 'Libro', page: 1 }],
       });
       expect(response.kind).toBe('safe_refusal');
-      expect(response.answer).toContain('La sesión continúa sin cambios');
+      expect(response.answer).toContain('tu preparación sigue sin cambios');
       expect(response.citations).toEqual([]);
       expect(response.evidence).toBe('unknown');
     } finally {
@@ -477,6 +477,16 @@ describe('cooking teacher safety boundary', () => {
     }
   });
 
+  it('retries a citation-only Gemini rejection with the same authorized indices and budget',async()=>{
+    const candidate=(indexes:number[])=>new Response(JSON.stringify({candidates:[{content:{parts:[{text:JSON.stringify({kind:'explanation',answer:'Observa el color.',evidence:'partial',citationIndexes:indexes,limitations:[]})}]}}]}));
+    const fetchMock=vi.fn().mockResolvedValueOnce(candidate([1])).mockResolvedValueOnce(candidate([0]));
+    vi.stubGlobal('fetch',fetchMock);
+    try {
+      const result=await new GeminiCookingTeacherProvider('test-key','test-model').answer({context:contextWithUnknownQuantity(),question:'¿Qué observo?',ragContext:'Dorado',citations:[{title:'Libro',page:1}],deadlineAt:Date.now()+4000});
+      expect(result).toMatchObject({kind:'explanation',citations:[{title:'Libro',page:1}],sessionMutation:'none'});
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {vi.unstubAllGlobals();}
+  });
   it('does not call Gemini after the shared deadline expires', async () => {
     const provider = new GeminiCookingTeacherProvider('test-key', 'test-model');
     const originalFetch = globalThis.fetch;
@@ -515,11 +525,11 @@ describe('OpenAI cooking teacher', () => {
     try { await run(fetchMock); }
     finally { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); }
   }
-  function completed(answer: string) {
+  function completed(answer: string, citationIndexes: number[] = []) {
     return new Response(JSON.stringify({
       status: 'completed',
       output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({
-        kind: 'explanation', answer, evidence: 'partial', citationIndexes: [], limitations: [],
+        kind: 'explanation', answer, evidence: 'partial', citationIndexes, limitations: [],
       }) }] }],
       usage: { input_tokens: 10, output_tokens: 20, total_tokens: 30 },
     }));
@@ -532,6 +542,28 @@ describe('OpenAI cooking teacher', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.openai.com/v1/responses');
     expect(JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body))).toMatchObject({ model: 'gpt-6-luna', store: false });
+  }));
+  it('retries only an invalid citation once and returns general culinary guidance without fabricated sources', async () => withOpenAI(async (fetchMock) => {
+    fetchMock.mockResolvedValueOnce(completed('El calor ayuda a dorar.', [1])).mockResolvedValueOnce(completed('Observa un hervor suave.'));
+    const result = await new OpenAICookingTeacherProvider().answer(input);
+    expect(result).toMatchObject({ kind: 'explanation', citations: [], sessionMutation: 'none' });
+    expect(result.limitations).toContain('Orientación culinaria general; no atribuida a una fuente bibliográfica.');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String((fetchMock.mock.calls[1][1] as RequestInit).body)).toContain('Previous output had an unauthorized citation index');
+  }));
+  it('does not authorize a ninth reference omitted from the prompt and stops after the second invalid response', async () => withOpenAI(async (fetchMock) => {
+    const citations = Array.from({length:9}, (_,i)=>({title:'Book '+i,page:i+1}));
+    fetchMock.mockResolvedValueOnce(completed('Observa el color.', [8])).mockResolvedValueOnce(completed('Observa el aroma.', [8]));
+    const result = await new OpenAICookingTeacherProvider().answer({...input, citations});
+    expect(result).toMatchObject({kind:'safe_refusal',citations:[],sessionMutation:'none'});
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(buildCookingTeacherPrompt({...input,citations})).toContain('"index":0,"title":"Book 0"');
+    expect(buildCookingTeacherPrompt({...input,citations})).not.toContain('Book 8');
+  }));
+  it('does not retry an unsafe answer even if it contains an invalid index', async () => withOpenAI(async (fetchMock) => {
+    fetchMock.mockResolvedValueOnce(completed('Añade 500 ml de agua.', [1]));
+    expect(await new OpenAICookingTeacherProvider().answer(input)).toMatchObject({kind:'safe_refusal'});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   }));
   it('rejects unsafe precise quantities and out-of-scope questions', async () => withOpenAI(async (fetchMock) => {
     fetchMock.mockResolvedValueOnce(completed('Añade 500 ml de agua.'));

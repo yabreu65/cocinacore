@@ -110,17 +110,30 @@ describe('ScheduleConfirmation', () => {
 });
 
 
-it('places schedule confirmation inside the saved plan before adaptation, meals and shopping', () => {
+it('places explicit menu acceptance after the visible meals and before exceptions and shopping', () => {
   const page = readFileSync(new URL('./page.tsx', import.meta.url), 'utf8');
   const heading = page.indexOf('>Menú generado</h2>');
-  const schedule = page.indexOf('<ScheduleConfirmation', heading);
-  const adaptation = page.indexOf('>Adaptar menú con evidencia</h3>', heading);
   const meals = page.indexOf('{plan.days.map(', heading);
+  const schedule = page.indexOf('<ScheduleConfirmation', heading);
+  const exceptions = page.indexOf('<QuantityReview', heading);
   const shopping = page.indexOf('>Compras anticipadas</h2>', heading);
   expect(heading).toBeGreaterThan(-1);
-  expect(schedule).toBeGreaterThan(heading);
-  expect(adaptation).toBeGreaterThan(schedule);
-  expect(meals).toBeGreaterThan(adaptation);
-  expect(shopping).toBeGreaterThan(meals);
-  expect(page.slice(heading, schedule)).not.toContain(') : null}');
+  expect(meals).toBeGreaterThan(heading);
+  expect(schedule).toBeGreaterThan(meals);
+  expect(exceptions).toBeGreaterThan(schedule);
+  expect(shopping).toBeGreaterThan(exceptions);
+});
+
+it('accepts the new menu with its selected date and persisted portions in one explicit action', async () => {
+  const tree = render({ preferredStartDate: '2999-01-01' });
+  expect(renderToStaticMarkup(tree)).toContain('Aceptar menú y calcular compras');
+  expect(input(tree, 'checkbox')).toBeUndefined();
+  expect(safeFetch).not.toHaveBeenCalled();
+  vi.mocked(safeFetch).mockResolvedValueOnce({ ok: true, data: { mealPlanId: 'old', schedule } });
+  await submit(tree);
+  expect(safeFetch).toHaveBeenCalledTimes(1);
+  expect(JSON.parse((vi.mocked(safeFetch).mock.calls[0][1] as RequestInit).body as string)).toMatchObject({
+    startDate: '2999-01-01', expectedPeopleCount: 3, confirmed: true, portionBasisConfirmed: true,
+  });
+  expect(onConfirmed).toHaveBeenCalledWith('old', plan, schedule);
 });

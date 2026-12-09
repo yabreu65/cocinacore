@@ -186,6 +186,7 @@ export interface ShoppingListItemRow {
 }
 
 export interface RecipeInventoryItemRow {
+  archived_at?: string | null;
   revision?: string;
   id: string;
   tenant_id: string;

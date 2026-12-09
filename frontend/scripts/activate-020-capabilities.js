@@ -12,7 +12,7 @@ const LOCK_NAMESPACE_PREFIX = 'cocinacore:database-change:v1:';
 const TRUSTED_BASE_COMMIT = '2069fc1f5a1ffc8407bd99cd91f9fadfbd04c6c4';
 const ACTIVATION_LOCK_TIMEOUT_MS = 60_000;
 const EXPECTED_MIGRATION_COUNT = 20;
-const MIGRATION_FILENAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
+const MIGRATION_FILENAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*(\.bootstrap)?\.sql$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
 const ACTIVATION_GRANTS = [
@@ -100,7 +100,8 @@ function loadTrustedMigration020({ repositoryRoot = REPOSITORY_ROOT } = {}) {
       !SHA256.test(migration.sha256 || '') ||
       !Number.isSafeInteger(migration.byteLength) ||
       migration.transactional !== 'required' ||
-      migration.lane !== 'migration'
+      migration.lane !== (migration.filename === '029_owner_metrics_guard.bootstrap.sql' ? 'bootstrap' : 'migration') ||
+      Boolean(match[2]) !== (migration.filename === '029_owner_metrics_guard.bootstrap.sql')
     ) {
       throw activationError('ACTIVATION_MANIFEST_INVALID');
     }

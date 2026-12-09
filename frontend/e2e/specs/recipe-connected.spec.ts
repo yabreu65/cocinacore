@@ -49,6 +49,8 @@ async function generateRecipe(page: Page, mode: 'free' | 'rag'): Promise<void> {
   await page.goto('/recipes/search');
   await expect(page.getByRole('heading', { name: 'Buscar recetas' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Tengo un plato en mente' }).click();
+  await page.getByLabel('Nombre de receta (opcional)').fill('Pollo');
   await page.getByLabel(/Quiero cocinar con/).fill('chicken');
   const restrictions = page.getByLabel('Restricciones (separadas por comas)');
   await restrictions.fill('none');
@@ -222,7 +224,8 @@ test.describe('Connected recipe search', () => {
     await generateRecipe(page, 'rag');
 
     const prompt = generationPrompt(await inspectProvider(page));
-    expect(prompt).toContain('Sin contexto documental relevante encontrado para esta búsqueda.');
+    expect(prompt).toContain('Genera una receta propia sin mencionar PDFs ni biblioteca.');
+    expect(prompt).not.toContain('Contexto documental confiable recuperado del recetario autorizado:');
     await expect(page.getByRole('heading', { name: 'Fuentes del recetario' })).toHaveCount(0);
     await expect(page.getByText(seed.globalBookTitle, { exact: true })).toHaveCount(0);
     await expect(page.getByText(seed.tenantBookTitle, { exact: true })).toHaveCount(0);
