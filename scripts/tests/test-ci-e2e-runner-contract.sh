@@ -23,6 +23,30 @@ const start = job.indexOf(setupName);
 const end = start < 0 ? -1 : job.indexOf('\n      - name:', start + setupName.length);
 const setup = start < 0 ? '' : job.slice(start, end < 0 ? undefined : end);
 if (!setup) fail('single isolated provisioning-and-test step is missing');
+const mailpit = job.slice(job.indexOf('      mailpit:'), job.indexOf('    steps:'));
+if (!mailpit.startsWith('      mailpit:') ||
+    !/image: axllent\/mailpit@sha256:[a-f0-9]{64}/.test(mailpit) ||
+    !mailpit.includes('127.0.0.1:1026:1025') ||
+    !mailpit.includes('127.0.0.1:8026:8025') ||
+    /MP_SMTP_RELAY|MP_RELAY|MP_SMTP_FORWARD/.test(mailpit)) {
+  fail('SMTP capture must use pinned Mailpit and loopback-only ports without relaying');
+}
+for (const setting of [
+  'COCINACORE_E2E_MAILPIT: "1"',
+  'SMTP_HOST: "127.0.0.1"',
+  'SMTP_PORT: "1026"',
+  'SMTP_SECURITY: mailpit',
+  'EMAIL_FROM: no-reply@example.test',
+  'APP_PUBLIC_URL: http://127.0.0.1:4320',
+  'PASSWORD_RESET_TTL_MINUTES: "15"',
+]) {
+  if (!setup.includes(setting)) fail('Missing isolated SMTP setting: ' + setting);
+}
+if (!setup.includes('http://127.0.0.1:8026/api/v1/messages') ||
+    /secrets\.(?:SMTP_|OPENAI_|EMAIL_FROM)/.test(setup)) {
+  fail('SMTP browser acceptance must check the local capture service without real provider secrets');
+}
+
 
 const orderedCommands = [
   'first_admin_password="$(openssl rand -hex 32)"',
