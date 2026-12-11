@@ -81,6 +81,9 @@ jobs:
       - name: Validate standalone Docker image and secret exclusions
         run: sh ../scripts/tests/test-standalone-image-contract.sh --context
 
+      - name: Test staging release descriptor and update guards
+        run: python3 -m unittest discover -s ../scripts/tests -p 'test_staging_sync.py'
+
       - name: Validate GitHub Actions expressions with pinned actionlint
         run: bash ../scripts/ci/run-actionlint.sh
 
@@ -359,3 +362,102 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report/
           retention-days: 7
+
+  publish-staging:
+    name: Publish staging images
+    needs: [frontend-quality, e2e-tests]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout accepted release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Authenticate to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish standalone runtime
+        id: runtime
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.standalone
+          target: runtime
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository }}-runtime:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=standalone-runtime
+          cache-to: type=gha,mode=max,scope=standalone-runtime
+      - name: Publish standalone operations
+        id: operations
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.standalone
+          target: operations
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ghcr.io/${{ github.repository }}-operations:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=standalone-operations
+          cache-to: type=gha,mode=max,scope=standalone-operations
+      - name: Verify published manifests and record release
+        env:
+          RELEASE_SHA: ${{ github.sha }}
+          IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
+          OPERATIONS_DIGEST: ${{ steps.operations.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          for digest in "$RUNTIME_DIGEST" "$OPERATIONS_DIGEST"; do
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          done
+          runtime="$IMAGE_PREFIX-runtime@$RUNTIME_DIGEST"
+          operations="$IMAGE_PREFIX-operations@$OPERATIONS_DIGEST"
+          for image in "$runtime" "$operations"; do
+            docker buildx imagetools inspect --raw "$image" | jq -e '
+              [.manifests[].platform | select(.os == "linux") | .architecture] |
+              (index("amd64") != null and index("arm64") != null)' >/dev/null
+          done
+          docker pull "$operations"
+          docker run --rm --network none --entrypoint node "$operations" -e '
+            const a = require("node:assert/strict");
+            const {loadActivationAttestation} = require("./scripts/activated-capabilities-attestation");
+            for (const version of ["027", "028", "029"]) a.ok(loadActivationAttestation(version).length);
+            console.log("PASS packaged attestation loader");'
+          docker pull "$runtime"
+          docker run --rm --network none --entrypoint sh "$runtime" -ec '
+            test -f /app/server.js
+            test ! -e /app/scripts/bootstrap-first-platform-admin.js
+            test ! -e /app/db/migrations'
+          mkdir -p "$RUNNER_TEMP/staging-release"
+          jq -n --arg sha "$RELEASE_SHA" --arg tree "$(git rev-parse 'HEAD^{tree}')" \
+            --arg schema_sha256 "$(sha256sum db/migrations/manifest.json | cut -d " " -f1)" \
+            --arg runtime "$runtime" --arg operations "$operations" \
+            '{sha:$sha,tree:$tree,schema_sha256:$schema_sha256,runtime:$runtime,operations:$operations}' \
+            > "$RUNNER_TEMP/staging-release/release.json"
+      - name: Upload immutable staging release descriptor
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-release
+          path: ${{ runner.temp }}/staging-release/release.json
+          if-no-files-found: error
+          retention-days: 30
