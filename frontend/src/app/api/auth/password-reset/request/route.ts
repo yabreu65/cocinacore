@@ -8,7 +8,8 @@ import {
 } from '@/lib/auth/password-reset';
 import { createPasswordResetToken } from '@/lib/db/repositories/passwordResetRepository';
 import { findUserByEmailForAuth } from '@/lib/db/repositories/userRepository';
-import { getAppPublicUrl, sendPasswordResetEmail } from '@/lib/email/resend';
+import { sendPasswordResetEmail } from '@/lib/email/smtp';
+import { getEmailConfig } from '@/lib/email/smtp-config';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { serverLogger } from '@/lib/serverLogger';
 import { getSafeErrorReason } from '@/lib/safe-error-reason';
@@ -27,21 +28,10 @@ const GENERIC_RESPONSE = {
     'Si el correo existe en CocinaCore, te enviaremos instrucciones para restablecer la contraseña.',
 };
 
-function buildResetUrl(token: string): string {
-  const url = new URL('/reset-password', getAppPublicUrl());
+function buildResetUrl(token: string, publicUrl: string): string {
+  const url = new URL('/reset-password', publicUrl);
   url.searchParams.set('token', token);
   return url.toString();
-}
-
-function emailConfigured(): boolean {
-  return Boolean(
-    process.env.RESEND_API_KEY?.trim() &&
-    process.env.RESEND_API_KEY !== 'CHANGE_ME' &&
-    process.env.EMAIL_FROM?.trim() &&
-    process.env.EMAIL_FROM !== 'CHANGE_ME' &&
-    process.env.APP_PUBLIC_URL?.trim() &&
-    process.env.APP_PUBLIC_URL !== 'CHANGE_ME'
-  );
 }
 
 export async function POST(request: NextRequest) {
@@ -81,7 +71,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!emailConfigured()) {
+  const emailConfig = getEmailConfig();
+  if (!emailConfig) {
     serverLogger.error('auth.password_reset.email_not_configured', {});
     return NextResponse.json(GENERIC_RESPONSE);
   }
@@ -102,7 +93,7 @@ export async function POST(request: NextRequest) {
 
     await sendPasswordResetEmail({
       to: user.email,
-      resetUrl: buildResetUrl(token),
+      resetUrl: buildResetUrl(token, emailConfig.publicUrl),
     });
   } catch (error) {
     serverLogger.error('auth.password_reset.request_failed', {

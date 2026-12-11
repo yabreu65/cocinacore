@@ -3,7 +3,11 @@ export type ServerSecretKey =
   | 'DATABASE_URL'
   | 'REDIS_URL'
   | 'AUTH_SECRET'
-  | 'RESEND_API_KEY'
+  | 'SMTP_HOST'
+  | 'SMTP_PORT'
+  | 'SMTP_SECURITY'
+  | 'SMTP_USER'
+  | 'SMTP_PASSWORD'
   | 'EMAIL_FROM'
   | 'APP_PUBLIC_URL'
   | 'S3_ENDPOINT'
@@ -12,7 +16,11 @@ export type ServerSecretKey =
   | 'S3_ACCESS_KEY_ID'
   | 'S3_SECRET_ACCESS_KEY';
 
-export type RequiredServerSecretKey = 'GEMINI_API_KEY' | 'DATABASE_URL' | 'REDIS_URL' | 'AUTH_SECRET';
+export type RequiredServerSecretKey =
+  | 'GEMINI_API_KEY'
+  | 'DATABASE_URL'
+  | 'REDIS_URL'
+  | 'AUTH_SECRET';
 
 export type ServerEnvSecrets = Readonly<Record<RequiredServerSecretKey, string>>;
 

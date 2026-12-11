@@ -28,8 +28,7 @@ import {
 import * as userRepository from '@/lib/db/repositories/userRepository';
 
 const emailMock = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/email/resend', () => ({
-  getAppPublicUrl: () => 'https://app.example.test',
+vi.mock('@/lib/email/smtp', () => ({
   sendPasswordResetEmail: emailMock,
 }));
 
@@ -121,7 +120,11 @@ describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runti
     );
     expect(marker.rows[0].marker).toBe('cocinacore-signup-real-disposable');
     process.env.AUTH_SECRET = 'disposable-signup-test-secret';
-    process.env.RESEND_API_KEY = 'disposable-test';
+    process.env.SMTP_HOST = 'smtp.example.test';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_SECURITY = 'starttls';
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
     process.env.EMAIL_FROM = 'test@example.test';
     process.env.APP_PUBLIC_URL = 'https://app.example.test';
     emailMock.mockResolvedValue(undefined);

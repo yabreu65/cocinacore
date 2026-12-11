@@ -32,6 +32,13 @@ describe('password reset helpers', () => {
     );
   });
 
+  it('defaults to 15 minutes', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
+    vi.stubEnv('PASSWORD_RESET_TTL_MINUTES', undefined);
+    expect(getPasswordResetExpiry().toISOString()).toBe('2026-01-01T00:15:00.000Z');
+  });
+
   it('uses the configured reset TTL', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));

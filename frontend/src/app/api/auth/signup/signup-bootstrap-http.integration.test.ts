@@ -9,10 +9,10 @@ vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn().mockResolvedValue({ success: true, limit: 10, remaining: 9, resetAt: 1 }),
 }));
 const emailMock = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/email/resend', () => ({
-  getAppPublicUrl: () => 'https://app.example.test',
+vi.mock('@/lib/email/smtp', () => ({
   sendPasswordResetEmail: emailMock,
 }));
+const realMailpit = process.env.COCINACORE_SMTP_REAL_DB_TEST === '1';
 const wrongRole = process.env.COCINACORE_SIGNUP_WRONG_ROLE_TEST === '1';
 const enabled = process.env.COCINACORE_SIGNUP_BOOTSTRAP_TEST === '1' || wrongRole;
 let admin: Pool;
@@ -40,6 +40,8 @@ describe.skipIf(!enabled)('bootstrap signup HTTP with PostgreSQL', () => {
       url.pathname !== '/signup_real_disposable' ||
       data.host !== url.host ||
       auth.host !== url.host ||
+      data.pathname !== url.pathname ||
+      auth.pathname !== url.pathname ||
       data.username !== 'cocinacore_runtime_rls' ||
       auth.username !== (wrongRole ? 'cocinacore_wrong_auth' : 'cocinacore_auth')
     )
@@ -51,10 +53,25 @@ describe.skipIf(!enabled)('bootstrap signup HTTP with PostgreSQL', () => {
     if (marker.rows[0].marker !== 'cocinacore-signup-real-disposable')
       throw new Error('Disposable marker missing');
     process.env.AUTH_SECRET = 'disposable-signup-bootstrap-test';
-    process.env.RESEND_API_KEY = 'disposable-test';
+    process.env.SMTP_HOST = 'smtp.example.test';
+    process.env.SMTP_PORT = '587';
+    process.env.SMTP_SECURITY = 'starttls';
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASSWORD;
     process.env.EMAIL_FROM = 'test@example.test';
     process.env.APP_PUBLIC_URL = 'https://app.example.test';
-    emailMock.mockResolvedValue(undefined);
+    if (realMailpit) {
+      if (wrongRole) throw new Error('Mailpit requires the normal disposable auth role');
+      process.env.SMTP_HOST = '127.0.0.1';
+      process.env.SMTP_PORT = '1026';
+      process.env.SMTP_SECURITY = 'mailpit';
+      process.env.APP_PUBLIC_URL = 'http://127.0.0.1:3000';
+      process.env.PASSWORD_RESET_TTL_MINUTES = '15';
+      const actual = await vi.importActual<typeof import('@/lib/email/smtp')>('@/lib/email/smtp');
+      emailMock.mockImplementation(actual.sendPasswordResetEmail);
+    } else {
+      emailMock.mockResolvedValue(undefined);
+    }
     process.env.COCINACORE_SIGNUP_BOOTSTRAP_ENABLED = 'true';
   });
   afterAll(async () => {
@@ -99,9 +116,29 @@ describe.skipIf(!enabled)('bootstrap signup HTTP with PostgreSQL', () => {
       expect(resetRequested.status).toBe(200);
       expect(await resetRequested.json()).toMatchObject({ ok: true });
       const resetEmail = emailMock.mock.calls.at(-1)?.[0] as { resetUrl: string } | undefined;
-      const resetToken = new URL(
-        resetEmail?.resetUrl ?? 'https://app.example.test'
-      ).searchParams.get('token');
+      let resetUrl = resetEmail?.resetUrl ?? 'https://app.example.test';
+      if (realMailpit) {
+        const response = await fetch('http://127.0.0.1:8026/api/v1/messages');
+        expect(response.ok).toBe(true);
+        const list = (await response.json()) as {
+          messages: { ID: string; To: { Address: string }[] }[];
+        };
+        const captured = list.messages.filter((m) => m.To.some((r) => r.Address === email));
+        expect(captured).toHaveLength(1);
+        const detail = await fetch(
+          `http://127.0.0.1:8026/api/v1/message/${encodeURIComponent(captured[0].ID)}`
+        );
+        expect(detail.ok).toBe(true);
+        const message = (await detail.json()) as { Text: string; HTML: string };
+        const received = message.Text.match(
+          /http:\/\/127\.0\.0\.1:3000\/reset-password\?token=[A-Za-z0-9_-]+/
+        )?.[0];
+        if (!received || received !== resetUrl || !message.HTML.includes(received)) {
+          throw new Error('Real SMTP recovery link does not match the request');
+        }
+        resetUrl = received;
+      }
+      const resetToken = new URL(resetUrl).searchParams.get('token');
       expect(resetToken).toBeTruthy();
 
       const reset = await updatePassword(
@@ -117,6 +154,20 @@ describe.skipIf(!enabled)('bootstrap signup HTTP with PostgreSQL', () => {
       );
       expect(reset.status).toBe(200);
       expect((await resolveSessionToken(decodeURIComponent(token!)))?.user.email).toBeUndefined();
+      if (realMailpit) {
+        const reused = await updatePassword(
+          new Request('http://localhost/api/auth/password-reset/update', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              token: resetToken,
+              password: 'ReuseMustFail123!',
+              confirmPassword: 'ReuseMustFail123!',
+            }),
+          }) as NextRequest
+        );
+        expect(reused.status).toBe(401);
+      }
       expect(
         (
           await login(

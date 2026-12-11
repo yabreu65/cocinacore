@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
 const checkRateLimitMock = vi.fn();
@@ -19,8 +19,7 @@ vi.mock('@/lib/db/repositories/passwordResetRepository', () => ({
   createPasswordResetToken: createPasswordResetTokenMock,
 }));
 
-vi.mock('@/lib/email/resend', () => ({
-  getAppPublicUrl: () => 'https://app.example.test',
+vi.mock('@/lib/email/smtp', () => ({
   sendPasswordResetEmail: sendPasswordResetEmailMock,
 }));
 
@@ -39,8 +38,13 @@ function request(body: unknown): Request {
 }
 
 describe('POST /api/auth/password-reset/request', () => {
+  afterEach(() => vi.unstubAllEnvs());
   beforeEach(() => {
-    vi.stubEnv('RESEND_API_KEY', 're_test');
+    vi.stubEnv('SMTP_HOST', 'smtp.example.test');
+    vi.stubEnv('SMTP_PORT', '587');
+    vi.stubEnv('SMTP_SECURITY', 'starttls');
+    vi.stubEnv('SMTP_USER', '');
+    vi.stubEnv('SMTP_PASSWORD', '');
     vi.stubEnv('EMAIL_FROM', 'CocinaCore <no-reply@example.test>');
     vi.stubEnv('APP_PUBLIC_URL', 'https://app.example.test');
     checkRateLimitMock.mockResolvedValue({ success: true, limit: 3, remaining: 2, resetAt: 1 });
@@ -96,14 +100,13 @@ describe('POST /api/auth/password-reset/request', () => {
   });
 
   it.each([
-    { label: 'both values absent', apiKey: undefined, sender: undefined },
-    { label: 'API key absent', apiKey: undefined, sender: 'CocinaCore <no-reply@example.test>' },
-    { label: 'sender absent', apiKey: 're_test', sender: undefined },
+    { label: 'both values absent', host: undefined, sender: undefined },
+    { label: 'SMTP host absent', host: undefined, sender: 'CocinaCore <no-reply@example.test>' },
+    { label: 'sender absent', host: 'smtp.example.test', sender: undefined },
   ])(
     'returns generic success without lookup when email config is incomplete ($label)',
-    async ({ apiKey, sender }) => {
-      if (apiKey === undefined) delete process.env.RESEND_API_KEY;
-      else vi.stubEnv('RESEND_API_KEY', apiKey);
+    async ({ host, sender }) => {
+      vi.stubEnv('SMTP_HOST', host);
       if (sender === undefined) delete process.env.EMAIL_FROM;
       else vi.stubEnv('EMAIL_FROM', sender);
 
@@ -125,7 +128,7 @@ describe('POST /api/auth/password-reset/request', () => {
 
   it('returns a generic success when email sending fails', async () => {
     findUserByEmailForAuthMock.mockResolvedValue({ id: 'user-1', email: 'user@example.test' });
-    sendPasswordResetEmailMock.mockRejectedValue(new Error('resend unavailable'));
+    sendPasswordResetEmailMock.mockRejectedValue(new Error('smtp unavailable'));
 
     const response = await POST(request({ email: 'user@example.test' }) as unknown as NextRequest);
 
@@ -137,7 +140,7 @@ describe('POST /api/auth/password-reset/request', () => {
     );
     const logPayload = loggerErrorMock.mock.calls[0]?.[1] as { requestId?: unknown };
     expect(typeof logPayload.requestId).toBe('string');
-    expect(JSON.stringify(loggerErrorMock.mock.calls)).not.toContain('resend unavailable');
+    expect(JSON.stringify(loggerErrorMock.mock.calls)).not.toContain('smtp unavailable');
   });
 
   it('rate limits password reset requests before user lookup', async () => {

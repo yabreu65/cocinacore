@@ -761,7 +761,7 @@ case "$STORAGE_DRIVER" in
     ;;
 esac
 
-if grep -q '^RESEND_API_KEY=.' "$RUNTIME_ENV_FILE" && grep -q '^EMAIL_FROM=.' "$RUNTIME_ENV_FILE"; then
+if grep -q '^SMTP_HOST=.' "$RUNTIME_ENV_FILE" && grep -q '^SMTP_PORT=.' "$RUNTIME_ENV_FILE" && grep -Eq '^SMTP_SECURITY=(starttls|tls)$' "$RUNTIME_ENV_FILE" && grep -q '^EMAIL_FROM=.' "$RUNTIME_ENV_FILE"; then
   log 'Transactional email configuration is present'
 else
   log 'WARNING: transactional email is not configured; password-reset email remains unavailable'

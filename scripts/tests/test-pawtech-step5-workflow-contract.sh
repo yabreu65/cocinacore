@@ -73,7 +73,7 @@ done
 
 ! grep -Eq '\.env\.production|\.env\.migration|docker compose -f docker-compose\.prod\.yml' "$WORKFLOW" ||
   fail 'workflow must not use production/migration env files or standalone Compose'
-! grep -Eq 'secrets\.(DATABASE_URL|REDIS_URL|AUTH_SECRET|GEMINI_API_KEY|RESEND_API_KEY|EMAIL_FROM|S3_[A-Z0-9_]+)' "$WORKFLOW" ||
+! grep -Eq 'secrets\.(DATABASE_URL|REDIS_URL|AUTH_SECRET|GEMINI_API_KEY|RESEND_API_KEY|SMTP_[A-Z_]+|EMAIL_FROM|S3_[A-Z0-9_]+)' "$WORKFLOW" ||
   fail 'application runtime secrets must remain VPS-side'
 grep -Fq 'VPS_APP_DIR=/opt/pawtech/' "$WORKFLOW" || fail 'deploy app directory must be pinned to the known PawTech location'
 ! grep -Fq 'secrets.VPS_APP_DIR' "$WORKFLOW" || fail 'deploy app directory must not be caller-controlled'
@@ -195,7 +195,9 @@ done
 grep -Fq '/opt/pawtech/env/cocinacore.env' "$RUNBOOK" || fail 'runbook runtime environment path is missing'
 grep -Fq 'npm run db:migrate:verify' "$RUNBOOK" || fail 'runbook must retain the read-only migration verification policy'
 grep -Fq 'Never run `pg_restore --clean` or restore automatically' "$RUNBOOK" || fail 'runbook must forbid automatic database restore'
-grep -Fq 'RESEND_API_KEY: ${RESEND_API_KEY:-}' "$COMPOSE" || fail 'Compose must permit absent optional email API key'
+for key in SMTP_HOST SMTP_PORT SMTP_SECURITY SMTP_USER SMTP_PASSWORD; do
+  grep -Fq "$key: "'$'"{$key:-}" "$COMPOSE" || fail "Compose must permit absent optional SMTP setting $key"
+done
 grep -Fq 'EMAIL_FROM: ${EMAIL_FROM:-}' "$COMPOSE" || fail 'Compose must permit absent optional sender address'
 grep -Fq 'AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET is required}' "$COMPOSE" || fail 'Compose must keep AUTH_SECRET required'
 ! grep -Eq '\.env\.production|\.env\.migration|docker compose -f docker-compose\.prod\.yml' "$WORKFLOW" || fail 'workflow must not use standalone Compose or alternate env files'

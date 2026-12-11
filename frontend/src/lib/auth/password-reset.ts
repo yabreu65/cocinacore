@@ -1,7 +1,7 @@
 import { randomBytes, createHash } from 'crypto';
 
 const TOKEN_BYTES = 32;
-const DEFAULT_RESET_TTL_MINUTES = 30;
+const DEFAULT_RESET_TTL_MINUTES = 15;
 
 export function generatePasswordResetToken(): string {
   return randomBytes(TOKEN_BYTES).toString('base64url');
