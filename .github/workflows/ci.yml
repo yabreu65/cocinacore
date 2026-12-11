@@ -141,6 +141,14 @@ jobs:
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
+      mailpit:
+        image: axllent/mailpit@sha256:0059ef81e492a7192af3816281eed6859eb078bd7bdc58b76757c13e10e53a7d
+        env:
+          MP_MAX_MESSAGES: "30"
+          MP_MAX_AGE: "1h"
+        ports:
+          - 127.0.0.1:1026:1025
+          - 127.0.0.1:8026:8025
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -164,6 +172,13 @@ jobs:
           RUN_CONNECTED_TODAY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/feat/m3-4-u5-hosted-e2e' && inputs.run_connected_today == true }}
           COCINACORE_E2E_EXECUTION_ID: gha-${{ github.run_id }}-${{ github.run_attempt }}
           E2E_APP_PORT: "4320"
+          COCINACORE_E2E_MAILPIT: "1"
+          SMTP_HOST: "127.0.0.1"
+          SMTP_PORT: "1026"
+          SMTP_SECURITY: mailpit
+          EMAIL_FROM: no-reply@example.test
+          APP_PUBLIC_URL: http://127.0.0.1:4320
+          PASSWORD_RESET_TTL_MINUTES: "15"
           AUTH_SECRET: ci-${{ github.run_id }}-${{ github.run_attempt }}-auth-secret
           E2E_USER_EMAIL: test@cocinacore.local
           E2E_USER_PASSWORD: TestPassword123!
@@ -348,6 +363,8 @@ jobs:
             .next-e2e-gha-[A-Za-z0-9_-]*) ;;
             *) echo 'Unsafe E2E output directory.' >&2; exit 1 ;;
           esac
+          # Check the capture service before the mandatory SMTP browser case.
+          curl --fail --silent --show-error --max-time 5 --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:8026/api/v1/messages >/dev/null
           npm run test:e2e
 
           if [ "$RUN_CONNECTED_TODAY" = 'true' ]; then

@@ -1,0 +1,12 @@
+# Local/staging testing only. No SMTP host port, no external relaying or persistent mail.
+# Use with docker-compose.standalone.yml and docker-compose.standalone.local.yml.
+services:
+  mailpit:
+    image: axllent/mailpit@sha256:0059ef81e492a7192af3816281eed6859eb078bd7bdc58b76757c13e10e53a7d
+    networks: [edge]
+    ports:
+      - '127.0.0.1:${CC_MAILPIT_UI_PORT:?choose a distinct local mail UI port}:8025'
+    environment:
+      MP_MAX_MESSAGES: '30'
+      MP_MAX_AGE: '1h'
+    restart: unless-stopped

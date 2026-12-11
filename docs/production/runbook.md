@@ -17,7 +17,7 @@ Pawtech live topology.
   existing Pawtech Traefik.
 - Local uploads bind: `/opt/pawtech/data/cocinacore/uploads:/app/uploads`; `STORAGE_DRIVER=local`
   is supported and requires this directory to exist.
-- Email is optional; absent or partial `RESEND_API_KEY` / `EMAIL_FROM` does not block M1. Legacy
+- Email is optional; absent or partial SMTP settings / `EMAIL_FROM` does not block M1. Legacy
   session duration remains 30 days. Separated database lanes remain disabled for the application.
 - Secrets stay on the VPS. Application deployment does not use migration credentials or run a
   provisioner. M5 schema migrations use the separate manual workflow and VPS-local migration

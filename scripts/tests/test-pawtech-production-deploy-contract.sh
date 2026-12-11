@@ -224,11 +224,11 @@ sha_check_line=$(grep -nF "printf '%s' \"\$RELEASE_SHA\" | grep -Eq '^[0-9a-f]{4
 grep -Fq 's3)' "$SCRIPT" || fail 'S3 storage mode is missing'
 grep -Fq 'for key in S3_ENDPOINT S3_BUCKET S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY' "$SCRIPT" ||
   fail 'S3 credentials are not scoped to S3 storage'
-grep -Eq 'if .*RESEND_API_KEY.*&&.*EMAIL_FROM|if .*EMAIL_FROM.*&&.*RESEND_API_KEY' "$SCRIPT" ||
-  fail 'email settings must be treated as configured only when both values are present'
-email_fallback=$(sed -n '/if .*RESEND_API_KEY/,/^[[:space:]]*fi[[:space:]]*$/p' "$SCRIPT" | sed -n '/^[[:space:]]*else[[:space:]]*$/,$p')
+grep -Eq 'if .*SMTP_HOST.*&&.*SMTP_PORT.*&&.*SMTP_SECURITY.*&&.*EMAIL_FROM' "$SCRIPT" ||
+  fail 'email settings must be treated as configured only when required SMTP values are present'
+email_fallback=$(sed -n '/if .*SMTP_HOST/,/^[[:space:]]*fi[[:space:]]*$/p' "$SCRIPT" | sed -n '/^[[:space:]]*else[[:space:]]*$/,$p')
 [ -n "$email_fallback" ] || fail 'incomplete email configuration must have a nonblocking fallback branch'
-! printf '%s\n' "$email_fallback" | grep -Eq 'required_env (RESEND_API_KEY|EMAIL_FROM)|fail[[:space:]]' ||
+! printf '%s\n' "$email_fallback" | grep -Eq 'required_env (SMTP_HOST|SMTP_PORT|SMTP_SECURITY|SMTP_USER|SMTP_PASSWORD|EMAIL_FROM)|fail[[:space:]]' ||
   fail 'missing or partial email settings must not be required or fail deployment'
 printf '%s\n' "$email_fallback" | grep -Eq 'transactional email is not configured|^[[:space:]]*:[[:space:]]*$' ||
   fail 'incomplete email configuration must warn or explicitly no-op'

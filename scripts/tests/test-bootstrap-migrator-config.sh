@@ -327,7 +327,7 @@ MIGRATION_DATABASE_URL=postgresql://migration_admin:placeholder@postgres:5432/co
 MIGRATION_ADMIN_PASSWORD=placeholder-placeholder-placeholder
 ENV
 
-env -u RESEND_API_KEY -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
+env -u SMTP_HOST -u SMTP_PORT -u SMTP_SECURITY -u SMTP_USER -u SMTP_PASSWORD -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
   --env-file "$TMP_ENV" config --format json >"$TMP_CONFIG"
 node - "$TMP_CONFIG" <<'NODE'
 const fs = require('fs');
@@ -337,17 +337,19 @@ for (const secret of ['MIGRATION_DATABASE_URL','BOOTSTRAP_DATABASE_URL','MIGRATI
   if (Object.prototype.hasOwnProperty.call(app, secret)) process.exit(1);
 }
 if (!app.AUTH_SECRET) process.exit(1);
-if (app.RESEND_API_KEY !== '' || app.EMAIL_FROM !== '') process.exit(1);
+for (const key of ['SMTP_HOST','SMTP_PORT','SMTP_SECURITY','SMTP_USER','SMTP_PASSWORD','EMAIL_FROM']) {
+  if (app[key] !== '') process.exit(1);
+}
 if (app.COCINACORE_SEPARATED_DB_LANES_ENABLED !== 'false') process.exit(1);
 NODE
 
 grep -v '^AUTH_SECRET=' "$TMP_ENV" >"$TMP_NO_AUTH"
-if env -u AUTH_SECRET -u RESEND_API_KEY -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
+if env -u AUTH_SECRET -u SMTP_HOST -u SMTP_PORT -u SMTP_SECURITY -u SMTP_USER -u SMTP_PASSWORD -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
   --env-file "$TMP_NO_AUTH" config --format json >"$TMP_CONFIG" 2>/dev/null; then
   fail 'Compose must reject a runtime env file without required AUTH_SECRET'
 fi
 
-env -u RESEND_API_KEY -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
+env -u SMTP_HOST -u SMTP_PORT -u SMTP_SECURITY -u SMTP_USER -u SMTP_PASSWORD -u EMAIL_FROM docker compose -f "$ROOT/docker-compose.prod.yml" --project-directory "$ROOT" \
   --env-file "$TMP_ENV" --env-file "$TMP_MIGRATION" --profile operations config --format json >"$TMP_CONFIG"
 node - "$TMP_CONFIG" <<'NODE'
 const fs = require('fs');
