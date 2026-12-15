@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AlertCircle,
   Camera,
   CheckCircle2,
   FileImage,
@@ -24,7 +25,8 @@ import {
   type ReceiptDraft,
 } from '@/lib/inventory/receipt-import';
 import { parsePurchasePrice } from '@/lib/inventory/purchase-price';
-import { parseInventoryDecimal } from '@/lib/inventory/inventory-input';
+import { receiptLineIssues, receiptReviewIssues } from '@/lib/inventory/receipt-review';
+import styles from './ReceiptScanner.module.css';
 
 const field =
   'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
@@ -41,17 +43,15 @@ const blankLine = (): ReceiptDraft['lines'][number] => ({
 });
 
 function needsReview(line: ReceiptDraft['lines'][number]) {
-  const qty = parseInventoryDecimal(line.quantity);
-  return (
-    !line.name.trim() ||
-    !line.amount ||
-    !/^\d{1,8}(?:[.,]\d{1,2})?$/.test(line.amount.trim()) ||
-    (line.food &&
-      (!line.unit ||
-        qty === null ||
-        qty <= 0 ||
-        ((line.unit === 'unidad' || line.unit === 'paquete') && !Number.isInteger(qty))))
-  );
+  return Object.values(receiptLineIssues(line)).some(Boolean);
+}
+
+function reviewField(invalid: boolean) {
+  return {
+    className:
+      field + (invalid ? ' border-amber-700 bg-amber-50 focus-visible:outline-amber-700' : ''),
+    'aria-invalid': invalid || undefined,
+  };
 }
 
 async function preparePhoto(file: File): Promise<Blob> {
@@ -110,6 +110,9 @@ export default function ReceiptScanner({
   const [success, setSuccess] = useState<number | null>(null);
   const [refreshWarning, setRefreshWarning] = useState(false);
   const lock = useRef(false);
+  const photoPanel = useRef<HTMLDivElement>(null);
+  const reviewPanel = useRef<HTMLDivElement>(null);
+  const scanErrorPanel = useRef<HTMLDivElement>(null);
   const controller = useRef<AbortController | null>(null);
   const camera = useRef<HTMLInputElement>(null),
     gallery = useRef<HTMLInputElement>(null);
@@ -121,6 +124,33 @@ export default function ReceiptScanner({
   );
   useEffect(() => () => controller.current?.abort(), []);
   const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const issues = draft ? receiptReviewIssues(draft, zone) : null;
+  useEffect(() => {
+    const target =
+      busy === 'scan'
+        ? photoPanel.current
+        : draft
+          ? reviewPanel.current
+          : error
+            ? scanErrorPanel.current
+            : null;
+    if (!target) return;
+    // Do not move focus/scroll on each edit; only scan and initial result trigger this.
+    if (busy === 'scan' || (!busy && error && !draft)) {
+      target.scrollIntoView({
+        block: 'center',
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 'instant'
+          : 'smooth',
+      });
+    }
+  }, [busy, draft, error]);
+  useEffect(() => {
+    if (!imageHash) return;
+    reviewPanel.current?.focus({ preventScroll: true });
+    reviewPanel.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [imageHash]);
+
   function begin(phase: NonNullable<typeof busy>) {
     if (lock.current) return false;
     lock.current = true;
@@ -208,7 +238,10 @@ export default function ReceiptScanner({
       setImageHash(result.data.imageHash);
     } catch {
       if (!abort.signal.aborted)
-        setError('No se pudo leer la factura. Revisa la conexión y vuelve a intentar.');
+        setError(
+          'No se pudo conectar con el escáner. Comprueba tu conexión a Internet e inténtalo de nuevo.'
+        );
+      else setError('Lectura cancelada. Puedes volver a intentarlo.');
     } finally {
       controller.current = null;
       end();
@@ -397,16 +430,32 @@ export default function ReceiptScanner({
               </div>
             )}
             {preview && (
-              <details open={!draft} className="rounded-xl border border-bistro-border p-2">
+              <details
+                key={busy === 'scan' ? 'scanning' : 'preview'}
+                open={!draft}
+                className="rounded-xl border border-bistro-border p-2"
+              >
                 <summary className="cursor-pointer p-2 text-sm font-semibold">
                   Ver foto de la factura
                 </summary>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={preview}
-                  alt="Foto seleccionada de la factura"
-                  className="mx-auto max-h-[420px] max-w-full rounded-lg object-contain"
-                />
+                <div
+                  ref={photoPanel}
+                  className="relative mx-auto w-fit max-w-full overflow-hidden rounded-lg"
+                  aria-busy={busy === 'scan'}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={preview}
+                    alt="Foto seleccionada de la factura"
+                    className="mx-auto max-h-[420px] max-w-full rounded-lg object-contain"
+                  />
+                  {busy === 'scan' && (
+                    <div className={styles.scanOverlay} aria-hidden="true">
+                      <span className={styles.scanBeam} />
+                      <span className={styles.scanCorners} />
+                    </div>
+                  )}
+                </div>
               </details>
             )}
             {busy === 'prepare' && (
@@ -423,7 +472,8 @@ export default function ReceiptScanner({
               >
                 {busy === 'scan' ? (
                   <>
-                    <Loader2 className="animate-spin" aria-hidden="true" /> Leyendo factura…
+                    <Loader2 className="motion-safe:animate-spin" aria-hidden="true" /> Leyendo
+                    factura…
                   </>
                 ) : (
                   <>
@@ -433,13 +483,42 @@ export default function ReceiptScanner({
               </button>
             )}
             {busy === 'scan' && (
-              <p role="status" className="text-center text-sm text-bistro-text-secondary">
-                Reconociendo productos, cantidades e importes. No se ha guardado ninguna compra.
-              </p>
+              <div className="grid gap-2 rounded-xl bg-bistro-surface-warm p-3 text-center">
+                <p role="status" className="text-sm font-semibold">
+                  Reconociendo productos, cantidades e importes…
+                </p>
+                <p className="text-xs text-bistro-text-secondary">
+                  No se ha guardado ninguna compra.
+                </p>
+                <button
+                  type="button"
+                  className={secondary}
+                  onClick={() => controller.current?.abort()}
+                >
+                  Cancelar lectura
+                </button>
+              </div>
+            )}
+            {error && !draft && (
+              <div
+                ref={scanErrorPanel}
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-bistro-danger/30 bg-white p-3 text-sm text-bistro-danger"
+              >
+                <AlertCircle size={20} className="shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">No se pudo completar la lectura</p>
+                  <p className="mt-1">{error}</p>
+                </div>
+              </div>
             )}
           </div>
           {draft && (
-            <div className="grid gap-4 rounded-2xl border border-bistro-border bg-white p-4">
+            <div
+              ref={reviewPanel}
+              tabIndex={-1}
+              className="grid scroll-mt-20 gap-4 rounded-2xl border border-bistro-border bg-white p-4"
+            >
               <div>
                 <h3 className="font-bistro-heading text-xl font-semibold">
                   Revisa los datos detectados
@@ -449,12 +528,37 @@ export default function ReceiptScanner({
                   campos ilegibles no se completan automáticamente.
                 </p>
               </div>
+              {issues && (
+                <div
+                  role="status"
+                  className={
+                    'flex items-start gap-2 rounded-xl p-3 text-sm font-semibold ' +
+                    (issues.count || issues.mismatch
+                      ? 'border border-amber-300 bg-amber-50 text-amber-900'
+                      : 'bg-bistro-surface-warm text-bistro-text-primary')
+                  }
+                >
+                  {issues.count || issues.mismatch ? (
+                    <AlertCircle size={20} className="shrink-0" aria-hidden="true" />
+                  ) : (
+                    <CheckCircle2 size={20} className="shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
+                    {issues.count ? issues.count + ' campos por revisar.' : 'Datos completos.'}{' '}
+                    {issues.mismatch
+                      ? 'Los importes no coinciden con el total.'
+                      : issues.count
+                        ? 'Completa los campos marcados.'
+                        : 'Comprueba que coincidan con tu ticket.'}
+                  </span>
+                </div>
+              )}
               <fieldset disabled={!!busy} className="grid min-w-0 gap-3">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="grid gap-1 text-sm font-semibold">
                     Comercio
                     <input
-                      className={field}
+                      {...reviewField(!!issues?.fields.merchant)}
                       maxLength={200}
                       value={draft.merchant ?? ''}
                       onChange={(e) => edit({ merchant: e.target.value })}
@@ -463,7 +567,7 @@ export default function ReceiptScanner({
                   <label className="grid gap-1 text-sm font-semibold">
                     Número completo de factura
                     <input
-                      className={field}
+                      {...reviewField(!!issues?.fields.number)}
                       maxLength={100}
                       value={draft.number ?? ''}
                       onChange={(e) => edit({ number: e.target.value })}
@@ -472,7 +576,7 @@ export default function ReceiptScanner({
                   <label className="grid gap-1 text-sm font-semibold">
                     Fecha de compra
                     <input
-                      className={field}
+                      {...reviewField(!!issues?.fields.date)}
                       type="date"
                       value={draft.date ?? ''}
                       onChange={(e) => edit({ date: e.target.value || null })}
@@ -481,7 +585,7 @@ export default function ReceiptScanner({
                   <label className="grid gap-1 text-sm font-semibold">
                     Moneda
                     <select
-                      className={field}
+                      {...reviewField(!!issues?.fields.currency)}
                       value={draft.currency ?? ''}
                       onChange={(e) =>
                         edit({
@@ -499,7 +603,7 @@ export default function ReceiptScanner({
                 <label className="grid gap-1 text-sm font-semibold">
                   Total pagado en la factura
                   <input
-                    className={field}
+                    {...reviewField(!!(issues?.fields.total || issues?.mismatch))}
                     inputMode="decimal"
                     value={draft.total ?? ''}
                     onChange={(e) => edit({ total: e.target.value || null })}
@@ -508,7 +612,12 @@ export default function ReceiptScanner({
                 {draft.lines.map((line, i) => (
                   <fieldset
                     key={i}
-                    className="grid min-w-0 gap-2 rounded-xl border border-bistro-border p-3"
+                    className={
+                      'grid min-w-0 gap-2 rounded-xl border p-3 ' +
+                      (needsReview(line)
+                        ? 'border-amber-500 bg-amber-50/40'
+                        : 'border-bistro-border')
+                    }
                   >
                     <legend className="px-1 text-xs font-semibold text-bistro-text-secondary">
                       Producto {i + 1}
@@ -565,8 +674,8 @@ export default function ReceiptScanner({
                       </button>
                     </div>
                     {needsReview(line) && (
-                      <p className="text-sm font-semibold text-bistro-action-primary">
-                        Revisar datos pendientes
+                      <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                        <AlertCircle size={16} aria-hidden="true" /> Revisar datos pendientes
                       </p>
                     )}
                     {editing.includes(i) && (
@@ -574,7 +683,7 @@ export default function ReceiptScanner({
                         <label className="grid gap-1 text-sm font-semibold">
                           Nombre del producto
                           <input
-                            className={field}
+                            {...reviewField(!!issues?.lines[i]?.name)}
                             maxLength={200}
                             value={line.name}
                             onChange={(e) => editLine(i, { name: e.target.value })}
@@ -585,7 +694,7 @@ export default function ReceiptScanner({
                             <label className="grid gap-1 text-sm font-semibold">
                               Cantidad
                               <input
-                                className={field}
+                                {...reviewField(!!issues?.lines[i]?.quantity)}
                                 inputMode="decimal"
                                 value={line.quantity ?? ''}
                                 onChange={(e) => editLine(i, { quantity: e.target.value || null })}
@@ -594,7 +703,7 @@ export default function ReceiptScanner({
                             <label className="grid gap-1 text-sm font-semibold">
                               Unidad
                               <select
-                                className={field}
+                                {...reviewField(!!issues?.lines[i]?.unit)}
                                 value={line.unit ?? ''}
                                 onChange={(e) =>
                                   editLine(i, {
@@ -613,7 +722,7 @@ export default function ReceiptScanner({
                         <label className="grid gap-1 text-sm font-semibold">
                           Importe final del producto
                           <input
-                            className={field}
+                            {...reviewField(!!issues?.lines[i]?.amount)}
                             inputMode="decimal"
                             value={line.amount ?? ''}
                             onChange={(e) => editLine(i, { amount: e.target.value || null })}
@@ -702,7 +811,7 @@ export default function ReceiptScanner({
               </button>
             </div>
           )}
-          {error && (
+          {error && draft && (
             <p
               role="alert"
               className="rounded-xl border border-bistro-danger/30 bg-white p-3 text-sm text-bistro-danger"

@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getOpenAIApiKey } from '@/lib/ai/openai-config';
-import { extractReceipt, readReceiptImage } from '@/lib/inventory/receipt-scan';
+import { extractReceipt, readReceiptImage, ReceiptScanError } from '@/lib/inventory/receipt-scan';
 import { isReceiptImported } from '@/lib/db/repositories/receiptRepository';
+
+import { serverLogger } from '@/lib/serverLogger';
 
 const headers = { 'Cache-Control': 'private, no-store' };
 export async function POST(request: NextRequest) {
@@ -29,7 +31,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Esta foto ya fue registrada.' }, { status: 409, headers });
     if (!getOpenAIApiKey())
       return NextResponse.json(
-        { error: 'El escáner no está disponible. Puedes introducir los productos manualmente.' },
+        {
+          error:
+            'El servicio de reconocimiento no está configurado. Vuelve a Compras para registrar los productos manualmente.',
+        },
         { status: 503, headers }
       );
     const limit = await checkRateLimit('receipt-scan-user', user.id, undefined, {
@@ -44,7 +49,12 @@ export async function POST(request: NextRequest) {
       : limit;
     if (!tenantLimit.success)
       return NextResponse.json(
-        { error: 'Escáner temporalmente no disponible o límite alcanzado.' },
+        {
+          error:
+            tenantLimit.storage === 'unavailable'
+              ? 'El escáner no está disponible temporalmente. Intenta más tarde.'
+              : 'Alcanzaste el límite de lecturas. Intenta más tarde.',
+        },
         { status: tenantLimit.storage === 'unavailable' ? 503 : 429, headers }
       );
     return NextResponse.json(
@@ -54,12 +64,47 @@ export async function POST(request: NextRequest) {
       },
       { headers }
     );
-  } catch {
-    return NextResponse.json(
-      {
-        error: 'No se pudo leer la factura. Revisa la foto o introduce los productos manualmente.',
+  } catch (error) {
+    const code = error instanceof ReceiptScanError ? error.code : 'internal_error';
+    const failures = {
+      invalid_document: {
+        status: 422,
+        error:
+          'La imagen no parece un ticket de supermercado con productos identificables. Elige una factura válida.',
       },
-      { status: 502, headers }
-    );
+      unreadable: {
+        status: 422,
+        error:
+          'No se distinguen los productos del ticket. Toma otra foto completa, nítida y sin reflejos.',
+      },
+      provider_unavailable: {
+        status: 503,
+        error:
+          'El servicio de reconocimiento no está disponible temporalmente. Intenta nuevamente más tarde.',
+      },
+      provider_timeout: {
+        status: 504,
+        error: 'La lectura tardó demasiado. Intenta nuevamente con una foto más nítida.',
+      },
+      invalid_response: {
+        status: 502,
+        error:
+          'No pudimos obtener una lectura válida. Intenta nuevamente o registra los productos desde Compras.',
+      },
+      cancelled: { status: 408, error: 'Lectura cancelada. Puedes volver a intentarlo.' },
+      internal_error: {
+        status: 500,
+        error: 'No se pudo completar la lectura. Intenta nuevamente más tarde.',
+      },
+    } as const;
+    const failure = failures[code];
+    serverLogger.warn('receipt_scan_failed', {
+      code,
+      status: failure.status,
+      ...(error instanceof ReceiptScanError && error.providerStatus !== undefined
+        ? { providerStatus: error.providerStatus }
+        : {}),
+    });
+    return NextResponse.json({ error: failure.error, code }, { status: failure.status, headers });
   }
 }

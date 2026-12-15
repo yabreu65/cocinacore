@@ -1,0 +1,41 @@
+.scanOverlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: rgba(12, 55, 38, 0.12);
+  border: 2px solid #58d59a;
+  border-radius: inherit;
+}
+.scanBeam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 6%;
+  height: 2px;
+  background: #c2ffde;
+  box-shadow:
+    0 0 14px 3px rgba(59, 234, 158, 0.9),
+    0 -20px 42px 12px rgba(59, 234, 158, 0.3);
+  animation: scanReceipt 2.4s ease-in-out infinite alternate;
+}
+.scanCorners {
+  position: absolute;
+  inset: 9px;
+  border: 1px solid rgba(220, 255, 236, 0.7);
+  border-radius: 8px;
+}
+@keyframes scanReceipt {
+  from {
+    top: 6%;
+  }
+  to {
+    top: 94%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scanBeam {
+    animation: none;
+    top: 50%;
+  }
+}

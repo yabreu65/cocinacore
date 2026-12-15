@@ -1,9 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { extractReceipt, readReceiptImage, receiptImageMime } from './receipt-scan';
+import {
+  extractReceipt,
+  readReceiptImage,
+  receiptImageMime,
+  ReceiptScanError,
+} from './receipt-scan';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
 import { RECEIPT_MAX_BYTES } from './receipt-import';
 
-vi.mock('@/lib/ai/openai-generation', () => ({ generateOpenAIResponse: vi.fn() }));
+vi.mock('@/lib/ai/openai-generation', async (original) => ({
+  ...(await original<typeof import('@/lib/ai/openai-generation')>()),
+  generateOpenAIResponse: vi.fn(),
+}));
 const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 0]);
 const draft = {
   merchant: 'Prueba',
@@ -39,19 +47,39 @@ describe('receipt scan boundary', () => {
       )
     ).rejects.toThrow();
   });
+  it.each(['invalid_document', 'unreadable'] as const)(
+    'distinguishes %s without fabricating a draft',
+    async (status) => {
+      vi.mocked(generateOpenAIResponse).mockResolvedValueOnce({
+        text: JSON.stringify({ status, draft: null }),
+        usage: null,
+      });
+      await expect(extractReceipt(png, 'image/png')).rejects.toEqual(new ReceiptScanError(status));
+    }
+  );
+  it('distinguishes provider timeout and invalid response', async () => {
+    vi.mocked(generateOpenAIResponse).mockRejectedValueOnce(new Error('OpenAI request timed out'));
+    await expect(extractReceipt(png, 'image/png')).rejects.toEqual(
+      new ReceiptScanError('provider_timeout')
+    );
+    vi.mocked(generateOpenAIResponse).mockResolvedValueOnce({ text: 'invalid', usage: null });
+    await expect(extractReceipt(png, 'image/png')).rejects.toEqual(
+      new ReceiptScanError('invalid_response')
+    );
+  });
   it('passes image only to the provider, keeps unknown fields null and rejects invented format', async () => {
     vi.mocked(generateOpenAIResponse).mockResolvedValueOnce({
-      text: JSON.stringify(draft),
+      text: JSON.stringify({ status: 'receipt', draft }),
       usage: null,
     });
     expect(await extractReceipt(png, 'image/png')).toEqual(draft);
     expect(vi.mocked(generateOpenAIResponse).mock.calls[0][0]).toMatchObject({
       imageDataUrl: 'data:image/png;base64,' + png.toString('base64'),
       max_output_tokens: 4000,
-      format: { name: 'receipt_v1', strict: true },
+      format: { name: 'receipt_v2', strict: true },
     });
     vi.mocked(generateOpenAIResponse).mockResolvedValueOnce({
-      text: JSON.stringify({ ...draft, lines: [] }),
+      text: JSON.stringify({ status: 'receipt', draft: { ...draft, lines: [] } }),
       usage: null,
     });
     await expect(extractReceipt(png, 'image/png')).rejects.toThrow();

@@ -83,10 +83,36 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
   // The only mocked network boundary is paid image recognition; confirmation, RLS,
   // financial reads, inventory creation and concurrency use the real isolated database.
   let scans = 0;
+  let releaseScan: (() => void) | undefined;
   await page.route('**/api/shopping-list/receipt/scan', async (route) => {
     scans++;
     expect(route.request().headers()['content-type']).toBe('image/jpeg');
-    await route.fulfill({ json: { draft, imageHash } });
+    if (scans === 1) {
+      await route.fulfill({
+        status: 422,
+        json: {
+          code: 'invalid_document',
+          error:
+            'La imagen no parece un ticket de supermercado con productos identificables. Elige una factura válida.',
+        },
+      });
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      releaseScan = resolve;
+    });
+    await route.fulfill({
+      json: {
+        draft: {
+          ...draft,
+          number: null,
+          lines: draft.lines.map((line, index) =>
+            index === 0 ? { ...line, quantity: null } : line
+          ),
+        },
+        imageHash,
+      },
+    });
   });
   await page.goto('/shopping-list');
   const capture = process.env.CC_RECEIPT_CAPTURE_DIR;
@@ -133,8 +159,31 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
       buffer: Buffer.from(png, 'base64'),
     });
   await scanner.getByRole('button', { name: 'Leer factura' }).click();
+  await expect(scanner.getByRole('alert')).toContainText('La imagen no parece un ticket');
+  if (capture) await page.screenshot({ path: join(capture, 'documento-invalido.png') });
+  expect(await counts()).toEqual(before);
+  await scanner.getByRole('button', { name: 'Leer factura' }).click();
+  await expect(scanner.getByRole('button', { name: 'Cancelar lectura' })).toBeVisible();
+  await expect(scanner.locator('[class*="scanBeam"]')).toBeVisible();
+  await expect.poll(() => typeof releaseScan).toBe('function');
+  if (capture) await page.screenshot({ path: join(capture, 'leyendo-factura.png') });
+  releaseScan?.();
   await expect(scanner.getByRole('heading', { name: 'Revisa los datos detectados' })).toBeVisible();
-  expect(scans).toBe(1);
+  expect(scans).toBe(2);
+  await expect(scanner.getByText(/2 campos por revisar/)).toBeVisible();
+  await expect(
+    scanner.getByRole('textbox', { name: 'Número completo de factura' })
+  ).toHaveAttribute('aria-invalid', 'true');
+  await expect(scanner.getByRole('textbox', { name: 'Cantidad' })).toHaveAttribute(
+    'aria-invalid',
+    'true'
+  );
+  if (capture)
+    await page.screenshot({ path: join(capture, 'campos-pendientes.png'), fullPage: true });
+  await scanner.getByRole('textbox', { name: 'Número completo de factura' }).fill(draft.number);
+  await scanner.getByRole('textbox', { name: 'Cantidad' }).fill('1');
+  await expect(scanner.getByText(/Datos completos/)).toBeVisible();
+  await scanner.getByRole('button', { name: 'Cerrar edición de Arroz de prueba' }).click();
   expect(await counts()).toEqual(before);
   const confirm = scanner.getByRole('button', { name: 'Confirmar e ingresar a despensa' });
   await expect(confirm).toBeDisabled();

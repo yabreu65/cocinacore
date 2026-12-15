@@ -4,7 +4,7 @@ import { POST } from './route';
 import { requireUser } from '@/lib/auth/server';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getOpenAIApiKey } from '@/lib/ai/openai-config';
-import { extractReceipt } from '@/lib/inventory/receipt-scan';
+import { extractReceipt, ReceiptScanError } from '@/lib/inventory/receipt-scan';
 import { isReceiptImported } from '@/lib/db/repositories/receiptRepository';
 
 vi.mock('@/lib/auth/server', () => ({ requireUser: vi.fn() }));
@@ -67,6 +67,18 @@ describe('receipt scan route', () => {
     });
     expect((await POST(request())).status).toBe(503);
     expect(extractReceipt).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['invalid_document', 422],
+    ['unreadable', 422],
+    ['provider_unavailable', 503],
+    ['provider_timeout', 504],
+    ['invalid_response', 502],
+  ] as const)('returns actionable %s error', async (code, status) => {
+    vi.mocked(extractReceipt).mockRejectedValueOnce(new ReceiptScanError(code));
+    const response = await POST(request());
+    expect(response.status).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
   });
   it('returns only a read-only draft, with a non-cached image fingerprint', async () => {
     const response = await POST(request());
