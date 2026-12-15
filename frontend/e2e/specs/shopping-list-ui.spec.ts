@@ -182,7 +182,7 @@ async function openShoppingList(
   await injectAuth(page);
   const api = await setupShoppingApi(page, items);
   await page.goto('/shopping-list');
-  if (detailed) await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+  if (detailed) await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
   return api;
 }
 
@@ -278,7 +278,7 @@ test.describe('Shopping List UI', () => {
       ],
     });
     await page.reload();
-    await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+    await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
     const bought = page.getByRole('region', { name: 'Huevos consolidado' });
     await expect(bought).toContainText('Necesario: 26 unidades');
     await expect(bought).toContainText('Comprado e ingresado al inventario: 30 unidades');
@@ -469,7 +469,7 @@ test.describe('Shopping List UI', () => {
     await expect(submit).toBeDisabled();
     expect(api.requests.filter((r) => r.method === 'POST' && r.pathname.endsWith('/purchase-group'))).toHaveLength(2);
     await page.getByRole('button', { name: 'Actualizar lista' }).click();
-    await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+    await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
     await expect(page.getByRole('heading', { name: 'Pendientes (2)' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Comprados (1)' })).toBeVisible();
   });
@@ -497,4 +497,19 @@ test.describe('Shopping List UI', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   });
 
+});
+
+test('economy navigation protects unconfirmed supermarket selections', async ({ page }) => {
+  const api = await openShoppingList(page, [manualItem], false);
+  await page.getByRole('checkbox', { name: 'Compré Tomates' }).click();
+  await expect(page.getByRole('button', { name: 'Revisar compras (1)' })).toBeEnabled();
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Economía familiar', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Revisar compras (1)' })).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Economía familiar', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Herramientas de economía familiar' })).toBeVisible();
+  await page.getByRole('button', { name: 'Comprar ahora', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Revisar compras (0)' })).toBeDisabled();
+  expect(api.requests.filter(request=>request.method!=='GET')).toHaveLength(0);
 });

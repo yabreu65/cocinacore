@@ -1,5 +1,5 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
 import type { ReplenishmentSuggestion } from '@/lib/inventory/replenishment';
@@ -8,8 +8,12 @@ import type { ShoppingItem } from './ShoppingTransferControls';
 export default function Replenishment({
   onAdded,
   disabled,
+  onBusyChange,
+  timeZone,
 }: {
   onAdded: (item: ShoppingItem) => void;
+  onBusyChange: (busy: boolean) => void;
+  timeZone?: string;
   disabled: boolean;
 }) {
   const [items, setItems] = useState<ReplenishmentSuggestion[] | null>(null);
@@ -19,7 +23,7 @@ export default function Replenishment({
   const lock = useRef(false);
   const endpoint = () =>
     '/api/shopping-list/replenishment?' +
-    new URLSearchParams({ timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    new URLSearchParams({ timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone });
   async function load() {
     if (lock.current || disabled) return;
     lock.current = true;
@@ -44,6 +48,7 @@ export default function Replenishment({
   async function add(candidate: ReplenishmentSuggestion) {
     if (lock.current || disabled || candidate.status !== 'buy') return;
     lock.current = true;
+    onBusyChange(true);
     setBusy(true);
     setError('');
     setMessage('');
@@ -74,14 +79,20 @@ export default function Replenishment({
       setError('No se pudo confirmar. Volvé a consultar la reposición antes de reintentar.');
     } finally {
       lock.current = false;
+      onBusyChange(false);
       setBusy(false);
     }
   }
+  const initialLoad = useEffectEvent(() => { void load(); });
+  useEffect(() => {
+    const timer = window.setTimeout(() => initialLoad(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
-    <details className="mb-4 rounded-xl border border-bistro-border bg-white p-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bistro-action-primary">
+    <section className="min-w-0 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         Sugerencias de reposición
-      </summary>
+      </h2>
       <div className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
           Reponé solo lo necesario para alcanzar los mínimos de tu despensa. No se registra ninguna
@@ -150,6 +161,6 @@ export default function Replenishment({
           </Link>
         </p>
       </div>
-    </details>
+    </section>
   );
 }

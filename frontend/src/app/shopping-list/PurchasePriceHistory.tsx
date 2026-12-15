@@ -35,10 +35,10 @@ export default function PurchasePriceHistory() {
   }
 
   return (
-    <details className="mb-4 rounded-xl border border-bistro-border bg-white p-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bistro-action-primary">
+    <section className="min-w-0 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         Historial de precios
-      </summary>
+      </h2>
       <form onSubmit={(event) => void load(event)} className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
           Buscá por el nombre registrado en tus compras. Compará importes realmente pagados, no
@@ -127,6 +127,6 @@ export default function PurchasePriceHistory() {
           </p>
         </div>
       )}
-    </details>
+    </section>
   );
 }

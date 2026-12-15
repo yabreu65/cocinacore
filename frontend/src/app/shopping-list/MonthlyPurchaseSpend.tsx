@@ -1,10 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { safeFetch } from '@/lib/api';
+import { currentBudgetPeriods } from '@/lib/inventory/household-budget';
 import type { MonthlyPurchaseSpend as Spend } from '@/lib/inventory/monthly-purchase-spend';
 
-export default function MonthlyPurchaseSpend() {
+export default function MonthlyPurchaseSpend({ timeZone }: { timeZone?: string }) {
   const [month, setMonth] = useState('');
   const [result, setResult] = useState<Spend | null>(null);
   const [busy, setBusy] = useState(false);
@@ -13,8 +14,8 @@ export default function MonthlyPurchaseSpend() {
 
   async function load() {
     if (locked.current) return;
-    const now = new Date();
-    const selected = month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const zone = timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const selected = month || currentBudgetPeriods(zone)?.month.start.slice(0, 7) || new Date().toISOString().slice(0, 7);
     locked.current = true;
     setBusy(true);
     setMonth(selected);
@@ -23,7 +24,7 @@ export default function MonthlyPurchaseSpend() {
     try {
       const params = new URLSearchParams({
         month: selected,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: zone,
       });
       const response = await safeFetch<Spend>(`/api/shopping-list/monthly-spend?${params}`, {
         credentials: 'same-origin',
@@ -39,11 +40,16 @@ export default function MonthlyPurchaseSpend() {
     }
   }
 
+  const initialLoad = useEffectEvent(() => { void load(); });
+  useEffect(() => {
+    const timer = window.setTimeout(() => initialLoad(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
-    <details className="mb-4 rounded-xl border border-bistro-border bg-white p-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bistro-action-primary">
+    <section className="min-w-0 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         Gastos mensuales de la familia
-      </summary>
+      </h2>
       <div className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
           Consultá los importes pagados en compras ingresadas desde la lista, aunque ya no aparezcan
@@ -98,6 +104,6 @@ export default function MonthlyPurchaseSpend() {
           </div>
         )}
       </div>
-    </details>
+    </section>
   );
 }

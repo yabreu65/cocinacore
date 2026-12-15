@@ -69,7 +69,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
       route.fulfill({ status: 200, json: { items: [] } })
     );
     await page.goto('/shopping-list');
-      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+      await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
     await expect(page.getByRole('heading', { name: 'Lista de compras' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Agregar', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Tu lista está vacía' })).toBeVisible();

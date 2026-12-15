@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { parseBudgetSettings, type HouseholdBudget } from '@/lib/inventory/budget-settings';
 import { safeFetch } from '@/lib/api';
 import { compareBudget, type BudgetSpend } from '@/lib/inventory/household-budget';
@@ -83,7 +83,7 @@ function PeriodBudget({
   );
 }
 
-export default function BudgetPreview() {
+export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () => void; onBusyChange: (busy: boolean) => void }) {
   const [currency, setCurrency] = useState<InventoryCurrency | ''>('');
   const [week, setWeek] = useState('');
   const [month, setMonth] = useState('');
@@ -151,6 +151,7 @@ export default function BudgetPreview() {
       return;
     }
     lock.current = true;
+    onBusyChange(true);
     setBusy(true);
     setError('');
     setMessage('');
@@ -169,6 +170,7 @@ export default function BudgetPreview() {
       setTimeZone(saved.timeZone);
       setCanManage(result.data.canManage);
       setMessage('Presupuesto guardado para toda la familia.');
+      onSaved();
       try {
         await refreshSpend(saved.timeZone);
       } catch {
@@ -179,13 +181,19 @@ export default function BudgetPreview() {
     } finally {
       setBusy(false);
       lock.current = false;
+      onBusyChange(false);
     }
   }
+  const initialLoad = useEffectEvent(() => { void load(); });
+  useEffect(() => {
+    const timer = window.setTimeout(() => initialLoad(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
-    <details className="mb-4 rounded-xl border border-bistro-border bg-white p-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bistro-action-primary">
+    <section className="min-w-0 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         Presupuesto familiar
-      </summary>
+      </h2>
       <div className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
           Configurá límites semanales y mensuales frente a tus compras registradas. La semana
@@ -302,6 +310,6 @@ export default function BudgetPreview() {
           demostrado.
         </p>
       </div>
-    </details>
+    </section>
   );
 }

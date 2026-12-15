@@ -220,7 +220,7 @@ test.describe('Connected full Meal Planner to Shopping List journey', () => {
       await page.goto('/app');
       await page.getByRole('link', { name: 'Compras', exact: true }).click();
       await expect(page).toHaveURL('/shopping-list');
-      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+      await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
       const shoppingArticle = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name: shortageName, exact: true }) });
@@ -259,7 +259,7 @@ test.describe('Connected full Meal Planner to Shopping List journey', () => {
       });
 
       await page.reload();
-      await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
+      await page.getByRole('button', { name: 'Historial y gestión de compras' }).click();
       const reloadedArticle = page
         .getByRole('article')
         .filter({ has: page.getByRole('heading', { name: shortageName, exact: true }) });

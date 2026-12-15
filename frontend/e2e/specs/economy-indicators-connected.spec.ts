@@ -50,14 +50,13 @@ test('mobile spending trends and replenishment use real isolated data and explic
     ]
   );
   await page.goto('/shopping-list');
-  await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
-  await page.getByText('Indicadores de ahorro familiar', { exact: true }).click();
-  await page.getByRole('button', { name: 'Comparar gastos mensuales' }).click();
+  await page.getByRole('button', { name: 'Economía familiar' }).click();
+  await page.getByRole('button', { name: /^Indicadores de ahorro familiar/ }).click();
   await expect(
     page.getByText('Menor gasto registrado: ARS 200.00 (-20.0 %)', { exact: true })
   ).toBeVisible();
-  await page.getByText('Sugerencias de reposición', { exact: true }).click();
-  await page.getByRole('button', { name: 'Revisar qué falta reponer' }).click();
+  await page.getByRole('button', { name: 'Volver a economía familiar' }).click();
+  await page.getByRole('button', { name: /^Sugerencias de reposición/ }).click();
   const endpoint = '/api/shopping-list/replenishment?timeZone=UTC';
   const selection = { key: name.toLowerCase(), quantity: '1.5', unit: 'kg' };
   await expect(page.getByText('1.5 kg', { exact: true })).toBeVisible();

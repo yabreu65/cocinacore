@@ -15,9 +15,8 @@ test('household budget survives reload and is isolated from another family', asy
   expect(before.ok()).toBe(true);
   expect(await before.json()).toEqual({ settings: null, canManage: true });
   await page.goto('/shopping-list');
-  await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
-  await page.getByText('Presupuesto familiar', { exact: true }).click();
-  await page.getByRole('button', { name: 'Consultar presupuesto familiar' }).click();
+  await page.getByRole('button', { name: 'Economía familiar' }).click();
+  await page.getByRole('button', { name: /^Presupuesto familiar/ }).click();
   await page.getByLabel('Moneda del presupuesto').selectOption('ARS');
   await page.getByLabel('Presupuesto semanal — límite').fill('75000');
   await page.getByLabel('Presupuesto mensual — límite').fill('300000');
@@ -33,9 +32,8 @@ test('household budget survives reload and is isolated from another family', asy
     canManage: true,
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Ver lista detallada e historial' }).click();
-  await page.getByText('Presupuesto familiar', { exact: true }).click();
-  await page.getByRole('button', { name: 'Consultar presupuesto familiar' }).click();
+  await page.getByRole('button', { name: 'Economía familiar' }).click();
+  await page.getByRole('button', { name: /^Presupuesto familiar/ }).click();
   await expect(page.getByLabel('Presupuesto semanal — límite')).toHaveValue('75000.00');
   await expect(page.getByLabel('Presupuesto mensual — límite')).toHaveValue('300000.00');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(

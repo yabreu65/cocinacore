@@ -1,9 +1,9 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { safeFetch } from '@/lib/api';
 import type { SavingsIndicators as Indicators } from '@/lib/inventory/savings-indicators';
 
-export default function SavingsIndicators() {
+export default function SavingsIndicators({ timeZone }: { timeZone?: string }) {
   const [data, setData] = useState<Indicators | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -16,7 +16,7 @@ export default function SavingsIndicators() {
     setData(null);
     try {
       const params = new URLSearchParams({
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        timeZone: timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       });
       const result = await safeFetch<Indicators>(`/api/shopping-list/savings?${params}`, {
         credentials: 'same-origin',
@@ -31,11 +31,16 @@ export default function SavingsIndicators() {
       setBusy(false);
     }
   }
+  const initialLoad = useEffectEvent(() => { void load(); });
+  useEffect(() => {
+    const timer = window.setTimeout(() => initialLoad(), 0);
+    return () => window.clearTimeout(timer);
+  }, []);
   return (
-    <details className="mb-4 rounded-xl border border-bistro-border bg-white p-3">
-      <summary className="min-h-11 cursor-pointer py-2 font-semibold text-bistro-action-primary">
+    <section className="min-w-0 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
+      <h2 className="mb-4 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         Indicadores de ahorro familiar
-      </summary>
+      </h2>
       <div className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
           Compará los últimos dos meses completos. Un gasto menor no demuestra por sí solo ahorro:
@@ -96,6 +101,6 @@ export default function SavingsIndicators() {
           </div>
         )}
       </div>
-    </details>
+    </section>
   );
 }

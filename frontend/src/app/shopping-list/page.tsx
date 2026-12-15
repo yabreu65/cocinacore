@@ -15,7 +15,8 @@ import Replenishment from './Replenishment';
 import { buildSupermarketBatch, supermarketGroups, type BatchPurchase } from './supermarket';
 
 import { shoppingSections, filterShoppingProducts, confirmedPurchaseSpend } from './shopping-view';
-import { Search, ShoppingBasket } from 'lucide-react';
+import { ArrowLeft, Search, ShoppingBasket, ShoppingCart, Wallet } from 'lucide-react';
+import { EconomyOverview, economyTools, useEconomyOverview, type EconomyTool } from './EconomyOverview';
 import { PurchasePriceFields, EMPTY_PURCHASE_PRICE } from './PurchasePriceFields';
 import { purchasePriceDraft, type PurchasePrice, type PurchasePriceDraft } from '@/lib/inventory/purchase-price';
 
@@ -28,6 +29,10 @@ function provenanceLabel(source: string): string {
 
 export default function ShoppingListPage() {
   const [supermarketMode, setSupermarketMode] = useState(true);
+  const [view, setView] = useState<'shopping' | 'economy'>('shopping');
+  const [economyTool, setEconomyTool] = useState<EconomyTool | null>(null);
+  const [economyBusy, setEconomyBusy] = useState(false);
+  const [economyRevision, setEconomyRevision] = useState(0);
   const [adding, setAdding] = useState(false);
   const [hasSelections, setHasSelections] = useState(false);
   const [query,setQuery]=useState('');
@@ -54,6 +59,17 @@ export default function ShoppingListPage() {
   const [purchaseBusy, setPurchaseBusy] = useState<string | null>(null);
   const purchaseBusyRef = useRef(false);
   const [purchaseMessage, setPurchaseMessage] = useState<string | null>(null);
+
+  const overview = useEconomyOverview(!isLoading && !loadError, items, economyRevision);
+  const economyZone = overview?.budget?.settings?.timeZone;
+  const navigationBusy = purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired || economyBusy;
+  function openView(next: 'shopping' | 'economy', tool?: EconomyTool) {
+    if (navigationBusy) return;
+    if (view !== next && hasSelections && !window.confirm('¿Cambiar de vista? Las selecciones sin confirmar no se guardarán.')) return;
+    if (view !== next) setHasSelections(false);
+    setView(next);
+    setEconomyTool(tool ?? null);
+  }
 
   useEffect(() => {
     let active = true;
@@ -587,7 +603,7 @@ export default function ShoppingListPage() {
               Lista de compras
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-bistro-cream">
-              Marcá lo que compraste y pasalo al inventario cuando lo tengas en casa.
+              Organiza tus compras, tu presupuesto y lo que falta en casa.
             </p>
           </div>
           <Link
@@ -629,6 +645,29 @@ export default function ShoppingListPage() {
           </p>
         ) : null}
 
+        <nav aria-label="Área de compras" className="mb-5 grid grid-cols-2 gap-2 sm:gap-3">
+          {([{id:'shopping', title:'Comprar ahora', icon:ShoppingCart},{id:'economy', title:'Economía familiar', icon:Wallet}] as const).map(({id,title,icon:Icon}) => (
+            <button key={id} type="button" aria-pressed={view===id} disabled={navigationBusy || isLoading || !!loadError} onClick={()=>openView(id)}
+              className={'flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3 text-center text-sm font-semibold sm:min-h-16 sm:flex-row sm:text-base '+(view===id?'border-bistro-inverse bg-bistro-inverse text-white':'border-bistro-border bg-white text-bistro-text-primary')+' disabled:opacity-60'}>
+              <Icon size={24} aria-hidden="true" className={view===id?'text-bistro-champagne':'text-bistro-action-primary'}/>{title}
+            </button>
+          ))}
+        </nav>
+        {reloadRequired && <button type="button" onClick={()=>window.location.reload()} className="mb-4 min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white">Actualizar lista</button>}
+        {view==='economy' && !isLoading && !loadError ? (
+          economyTool===null ? <EconomyOverview data={overview} disabled={navigationBusy} onOpen={tool=>openView('economy',tool)}/> : (
+            <section className="grid gap-3" aria-label={economyTools.find(t=>t.id===economyTool)?.title}>
+              <button type="button" disabled={navigationBusy} onClick={()=>openView('economy')} className="flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-bistro-action-primary disabled:opacity-50"><ArrowLeft size={18} aria-hidden="true"/> Volver a economía familiar</button>
+              {economyTool==='budget' && <BudgetPreview onSaved={()=>setEconomyRevision(v=>v+1)} onBusyChange={setEconomyBusy}/>}
+              {economyTool==='spend' && (overview ? <MonthlyPurchaseSpend timeZone={economyZone}/> : <p role="status">Consultando gastos…</p>)}
+              {economyTool==='prices' && <PurchasePriceHistory/>}
+              {economyTool==='savings' && (overview ? <SavingsIndicators timeZone={economyZone}/> : <p role="status">Consultando gastos…</p>)}
+              {economyTool==='restock' && (overview ? <Replenishment timeZone={economyZone} disabled={navigationBusy && !economyBusy} onBusyChange={setEconomyBusy} onAdded={item=>setItems(current=>current.some(row=>row.id===item.id)?current:[...current,item])}/> : <p role="status">Consultando despensa…</p>)}
+            </section>
+          )
+        ) : null}
+        {view==='shopping' && <>
+        {!isLoading && !loadError && <EconomyOverview compact data={overview} disabled={navigationBusy} onOpen={()=>openView('economy')}/>}
         {!isLoading && !loadError && items.length === 0 ? (
           <section
             aria-labelledby="empty-shopping-title"
@@ -675,9 +714,9 @@ export default function ShoppingListPage() {
             <button type="button" aria-pressed={supermarketMode} disabled={purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired} onClick={() => {
               if (!supermarketMode || !hasSelections || window.confirm('¿Volver a la lista detallada? Las selecciones sin confirmar no se guardarán.')) { setHasSelections(false); setSupermarketMode((current) => !current); }
             }} className="min-h-12 w-full rounded-xl bg-bistro-action-primary px-4 font-semibold text-white disabled:opacity-50 sm:w-auto">
-              {supermarketMode ? 'Ver lista detallada e historial' : 'Abrir modo supermercado'}
+              {supermarketMode ? 'Historial y gestión de compras' : 'Abrir modo supermercado'}
             </button>
-            {reloadRequired && <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white">Actualizar lista</button>}
+
           </div>
         )}
         {!isLoading && !loadError && supermarketMode && items.length > 0 && <button type="button" onClick={() => setAdding(v => !v)} disabled={hasSelections || purchaseBusy !== null || reloadRequired} aria-expanded={adding} className="mb-3 min-h-11 w-full rounded-xl border border-bistro-border bg-white px-3 text-sm font-semibold text-bistro-action-primary disabled:opacity-50">{adding ? 'Ocultar formulario' : '+ Agregar producto'}</button>}
@@ -737,12 +776,6 @@ export default function ShoppingListPage() {
           </div>
         </details>}
         {!isLoading&&!loadError&&spend.total>0&&<section className="mb-4 rounded-xl border border-bistro-border bg-white p-4"><h2 className="font-semibold">Gasto registrado en la lista</h2>{spend.subtotals.map(t=><p key={t.currency} className="text-xl font-semibold text-bistro-action-primary">{t.currency} {t.amount}</p>)}<p className="text-sm text-bistro-text-secondary">{spend.covered} de {spend.total} compras físicas con precio informado. No es un total de período ni incluye importes desconocidos.</p></section>}
-        {!isLoading && !loadError && !supermarketMode && <BudgetPreview />}
-        {!isLoading && !loadError && !supermarketMode && <MonthlyPurchaseSpend />}
-        {!isLoading && !loadError && !supermarketMode && <PurchasePriceHistory />}
-        {!isLoading && !loadError && !supermarketMode && <SavingsIndicators />}
-        {!isLoading && !loadError && !supermarketMode && <Replenishment disabled={purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired} onAdded={item => setItems(current => current.some(row => row.id === item.id) ? current : [...current,item])} />}
-
         {!isLoading&&!loadError&&!supermarketMode&&<div className="mb-4 grid gap-3">
           <div role="group" aria-label="Estado de la lista de compras" className="grid grid-cols-3 gap-1">
             {([{value:'pending',label:'Por comprar',count:sections.pending.length},{value:'purchased',label:'Comprados sin ingresar',count:sections.purchased.length},{value:'transferred',label:'Ingresados en despensa',count:sections.transferred.length}] as const).map(t=><button key={t.value} type="button" aria-pressed={listFilter===t.value} onClick={()=>{setListFilter(old=>old===t.value?'all':t.value);setQuery('');setCategory('')}} className={'flex min-h-20 min-w-0 flex-col items-center justify-center rounded-xl border p-2 text-xs font-semibold '+(listFilter===t.value?'border-bistro-action-secondary bg-bistro-surface-warm':'border-bistro-border bg-white')}><strong className="text-2xl">{t.count}</strong>{t.label}</button>)}
@@ -753,7 +786,7 @@ export default function ShoppingListPage() {
             {(query||category||listFilter!=='all')&&<button type="button" onClick={()=>{setQuery('');setCategory('');setListFilter('all')}} className="min-h-11 text-left text-sm font-semibold text-bistro-action-primary underline">Limpiar filtros</button>}
           </section>
         </div>}
-        {supermarketMode&&!isLoading&&!loadError&&<div className="mb-3 rounded-xl border border-bistro-border bg-white p-3 text-sm"><strong>{sections.transferred.length}</strong> productos ingresados en despensa · <strong>{sections.purchased.length}</strong> comprados sin ingresar. <p className="mt-1 text-xs text-bistro-text-secondary">Consultá la lista detallada para gestionar compras ya registradas.</p></div>}
+        {supermarketMode&&!isLoading&&!loadError&&<div className="mb-3 rounded-xl border border-bistro-border bg-white p-3 text-sm"><strong>{sections.transferred.length}</strong> productos ingresados en despensa · <strong>{sections.purchased.length}</strong> comprados sin ingresar. <p className="mt-1 text-xs text-bistro-text-secondary">En Historial y gestión de compras puedes gestionar las compras ya registradas.</p></div>}
         <div className="grid gap-6">
           {supermarketMode ? (!isLoading && !loadError && (
             <SupermarketMode products={pendingProducts} busy={purchaseBusy !== null || isCreating || busyItemIds.size > 0} reloadRequired={reloadRequired} onConfirm={onConfirmBatch} onSelectionChange={setHasSelections} />
@@ -787,6 +820,7 @@ export default function ShoppingListPage() {
           </section>
           )}
         </div>
+        </>}
       </section>
     </main>
   );
