@@ -1,0 +1,108 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { requireUser } from '@/lib/auth/server';
+import { checkRateLimit } from '@/lib/rate-limit';
+import { getOpenAIApiKey } from '@/lib/ai/openai-config';
+import { readReceiptImage, ReceiptScanError } from '@/lib/inventory/receipt-scan';
+import { extractFoodPhoto } from '@/lib/inventory/food-photo-scan';
+
+import { serverLogger } from '@/lib/serverLogger';
+
+const headers = { 'Cache-Control': 'private, no-store' };
+export async function POST(request: NextRequest) {
+  let user;
+  try {
+    user = await requireUser(request, 'Unauthorized');
+  } catch {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers });
+  }
+  if (!user.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers });
+  let image;
+  try {
+    image = await readReceiptImage(request);
+  } catch {
+    return NextResponse.json(
+      { error: 'Usa una foto JPEG, PNG o WebP de hasta 1,8 MB.' },
+      { status: 400, headers }
+    );
+  }
+  const scope = { tenantId: user.tenant.tenantId, userId: user.id };
+  try {
+    if (!getOpenAIApiKey())
+      return NextResponse.json(
+        {
+          error:
+            'El servicio de reconocimiento no está configurado. Puedes agregar ingredientes manualmente en Mi despensa.',
+        },
+        { status: 503, headers }
+      );
+    const limit = await checkRateLimit('receipt-scan-user', user.id, undefined, {
+      requireSharedStore: true,
+      signal: request.signal,
+    });
+    const tenantLimit = limit.success
+      ? await checkRateLimit('receipt-scan-tenant', scope.tenantId, undefined, {
+          requireSharedStore: true,
+          signal: request.signal,
+        })
+      : limit;
+    if (!tenantLimit.success)
+      return NextResponse.json(
+        {
+          error:
+            tenantLimit.storage === 'unavailable'
+              ? 'El escáner no está disponible temporalmente. Intenta más tarde.'
+              : 'Alcanzaste el límite de lecturas. Intenta más tarde.',
+        },
+        { status: tenantLimit.storage === 'unavailable' ? 503 : 429, headers }
+      );
+    return NextResponse.json(
+      {
+        draft: await extractFoodPhoto(image.bytes, image.mime, request.signal),
+        imageHash: image.imageHash,
+      },
+      { headers }
+    );
+  } catch (error) {
+    const code = error instanceof ReceiptScanError ? error.code : 'internal_error';
+    const failures = {
+      invalid_document: {
+        status: 422,
+        error:
+          'No se identificaron alimentos en esta imagen. Fotografía alimentos o envases, no facturas.',
+      },
+      unreadable: {
+        status: 422,
+        error:
+          'No se distinguen los alimentos. Toma otra foto nítida, bien iluminada y sin reflejos.',
+      },
+      provider_unavailable: {
+        status: 503,
+        error:
+          'El servicio de reconocimiento no está disponible temporalmente. Intenta nuevamente más tarde.',
+      },
+      provider_timeout: {
+        status: 504,
+        error: 'La lectura tardó demasiado. Intenta nuevamente con una foto más nítida.',
+      },
+      invalid_response: {
+        status: 502,
+        error:
+          'No pudimos obtener una lectura válida. Intenta nuevamente o agrega los ingredientes manualmente.',
+      },
+      cancelled: { status: 408, error: 'Lectura cancelada. Puedes volver a intentarlo.' },
+      internal_error: {
+        status: 500,
+        error: 'No se pudo completar la lectura. Intenta nuevamente más tarde.',
+      },
+    } as const;
+    const failure = failures[code];
+    serverLogger.warn('food_photo_scan_failed', {
+      code,
+      status: failure.status,
+      ...(error instanceof ReceiptScanError && error.providerStatus !== undefined
+        ? { providerStatus: error.providerStatus }
+        : {}),
+    });
+    return NextResponse.json({ error: failure.error, code }, { status: failure.status, headers });
+  }
+}

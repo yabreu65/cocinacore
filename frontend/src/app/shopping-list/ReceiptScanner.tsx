@@ -17,7 +17,6 @@ import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
 import { INVENTORY_CURRENCIES, isInventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
-  RECEIPT_MAX_BYTES,
   RECEIPT_MAX_LINES,
   RECEIPT_UNITS,
   receiptDraftSchema,
@@ -27,6 +26,7 @@ import {
 import { parsePurchasePrice } from '@/lib/inventory/purchase-price';
 import { receiptLineIssues, receiptReviewIssues } from '@/lib/inventory/receipt-review';
 import styles from './ReceiptScanner.module.css';
+import { preparePhoto } from '@/lib/inventory/prepare-photo';
 
 const field =
   'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
@@ -52,38 +52,6 @@ function reviewField(invalid: boolean) {
       field + (invalid ? ' border-amber-700 bg-amber-50 focus-visible:outline-amber-700' : ''),
     'aria-invalid': invalid || undefined,
   };
-}
-
-async function preparePhoto(file: File): Promise<Blob> {
-  if (file.size === 0 || file.size > 20 * 1024 * 1024)
-    throw new Error('Elige una foto de hasta 20 MB.');
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    if (!img.naturalWidth || !img.naturalHeight || img.naturalWidth * img.naturalHeight > 60000000)
-      throw new Error('La foto es demasiado grande.');
-    // Strip metadata, retain a useful resolution for small print, limit network size.
-    const canvas = document.createElement('canvas');
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('No se pudo preparar la foto.');
-    const ratio = Math.min(1, 2600 / Math.max(img.naturalWidth, img.naturalHeight));
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio));
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio));
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    for (const quality of [0.9, 0.78, 0.65, 0.5]) {
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, 'image/jpeg', quality)
-      );
-      if (blob && blob.size <= RECEIPT_MAX_BYTES) return blob;
-    }
-    throw new Error('Acerca la cámara y vuelve a tomar una foto más pequeña.');
-  } finally {
-    URL.revokeObjectURL(url);
-  }
 }
 
 export default function ReceiptScanner({
