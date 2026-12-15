@@ -13,7 +13,7 @@ export async function readMealPlanBudgetContext(scope: AuthenticatedDbScope) {
     const result = await client.query<HistoricalPrice>(
       `select normalized_name, trim_scale(quantity)::text as quantity, unit, notes, created_at
        from public.inventory_movements
-       where tenant_id=$1 and movement_type='purchase' and source='shopping_list'
+       where tenant_id=$1 and movement_type='purchase' and (source='shopping_list' or source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
          and notes like 'shopping_purchase_v1:%'
        order by created_at desc,id desc limit 250`,
       [scope.tenantId]

@@ -19,7 +19,7 @@ export async function readPurchasePriceHistory(
       `select m.id, m.created_at, trim_scale(m.quantity)::text as quantity, m.unit, m.notes
        from public.inventory_movements m
        where m.tenant_id = $1 and m.normalized_name = $2
-         and m.movement_type = 'purchase' and m.source = 'shopping_list'
+         and m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
        order by m.created_at desc, m.id desc
        limit $3`,
       [scope.tenantId, normalized, HISTORY_LIMIT + 1]

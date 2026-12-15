@@ -25,7 +25,7 @@ export async function readBudgetSpend(
            (m.created_at >= ($4::date::timestamp at time zone $6)
              and m.created_at < ($5::date::timestamp at time zone $6)) as in_month
        ) p
-       where m.tenant_id = $1 and m.movement_type = 'purchase' and m.source = 'shopping_list'
+       where m.tenant_id = $1 and m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
          and (p.in_week or p.in_month)
        limit $7`,
       [

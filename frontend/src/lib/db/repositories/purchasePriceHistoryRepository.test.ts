@@ -21,7 +21,7 @@ describe('price history repository', () => {
     expect(transaction).toHaveBeenCalledWith(scope, expect.any(Function));
     const [sql, params] = client.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('m.tenant_id = $1 and m.normalized_name = $2');
-    expect(sql).toContain("m.movement_type = 'purchase' and m.source = 'shopping_list'");
+    expect(sql).toContain("m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')");
     expect(sql).toContain('order by m.created_at desc, m.id desc');
     expect(sql).not.toMatch(/\b(join|insert|update|delete)\b/i);
     expect(params).toEqual(['tenant-1', 'limon', 51]);

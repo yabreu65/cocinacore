@@ -36,6 +36,12 @@ describe('generateOpenAIResponse', () => {
     expect(request.signal).toBeInstanceOf(AbortSignal);
   });
 
+  it('uses the Responses API image input without changing text-only calls', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify(completed)));
+    await generateOpenAIResponse({ prompt: 'Read ticket', imageDataUrl: 'data:image/png;base64,AAAA', max_output_tokens: 100 });
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toMatchObject({ store: false, input: [{ role: 'user', content: [{ type: 'input_text', text: 'Read ticket' }, { type: 'input_image', image_url: 'data:image/png;base64,AAAA', detail: 'high' }] }] });
+  });
+
   it('omits optional fields and allows missing usage', async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ...completed, usage: null })));
     expect(await generateOpenAIResponse({ prompt: 'Hi', max_output_tokens: 5 })).toEqual({ text: 'Hello world', usage: null });

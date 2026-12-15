@@ -19,7 +19,7 @@ describe('monthly purchase repository', () => {
     expect(transaction).toHaveBeenCalledWith(scope, expect.any(Function));
     const [sql, values] = client.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain('m.tenant_id = $1');
-    expect(sql).toContain("m.movement_type = 'purchase' and m.source = 'shopping_list'");
+    expect(sql).toContain("m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')");
     expect(sql).toContain('m.created_at >= ($2::date::timestamp at time zone $4)');
     expect(sql).toContain('m.created_at < ($3::date::timestamp at time zone $4)');
     expect(sql).not.toMatch(/\b(join|insert|update|delete)\b/i);

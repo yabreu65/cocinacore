@@ -18,7 +18,7 @@ export async function readMonthlyPurchaseSpend(
     const result = await client.query<{ notes: string | null }>(
       `select m.notes from public.inventory_movements m
        where m.tenant_id = $1
-         and m.movement_type = 'purchase' and m.source = 'shopping_list'
+         and m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
          and m.created_at >= ($2::date::timestamp at time zone $4)
          and m.created_at < ($3::date::timestamp at time zone $4)
        limit $5`,

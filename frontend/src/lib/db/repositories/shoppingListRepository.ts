@@ -110,7 +110,7 @@ export async function listShoppingListItems(
        from public.inventory_movements m
        where m.inventory_item_id = sl.transfer_inventory_item_id
          and m.tenant_id = sl.tenant_id and m.user_id = sl.user_id
-         and m.movement_type = 'purchase' and m.source = 'shopping_list'
+         and m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
        having count(*) = 1
      ) receipt on true
      where sl.tenant_id = $1 and sl.user_id = $2${statusClause}

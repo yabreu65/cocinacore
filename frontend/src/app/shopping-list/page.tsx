@@ -15,12 +15,14 @@ import Replenishment from './Replenishment';
 import { buildSupermarketBatch, supermarketGroups, type BatchPurchase } from './supermarket';
 
 import { shoppingSections, filterShoppingProducts, confirmedPurchaseSpend } from './shopping-view';
-import { ArrowLeft, Search, ShoppingBasket, ShoppingCart, Wallet } from 'lucide-react';
+import { ArrowLeft, Camera, ChevronRight, Search, ShoppingBasket, ShoppingCart, Wallet } from 'lucide-react';
 import { EconomyOverview, economyTools, useEconomyOverview, type EconomyTool } from './EconomyOverview';
+import ReceiptScanner from './ReceiptScanner';
 import { PurchasePriceFields, EMPTY_PURCHASE_PRICE } from './PurchasePriceFields';
 import { purchasePriceDraft, type PurchasePrice, type PurchasePriceDraft } from '@/lib/inventory/purchase-price';
 
 function provenanceLabel(source: string): string {
+  if (source === 'receipt') return 'Desde factura escaneada';
   if (source === 'manual') return 'Agregado manualmente';
   if (source === 'replenishment') return 'Reposición de despensa';
   if (source.startsWith('meal-plan:')) return 'Desde el planificador';
@@ -30,6 +32,8 @@ function provenanceLabel(source: string): string {
 export default function ShoppingListPage() {
   const [supermarketMode, setSupermarketMode] = useState(true);
   const [view, setView] = useState<'shopping' | 'economy'>('shopping');
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const [receiptDirty, setReceiptDirty] = useState(false);
   const [economyTool, setEconomyTool] = useState<EconomyTool | null>(null);
   const [economyBusy, setEconomyBusy] = useState(false);
   const [economyRevision, setEconomyRevision] = useState(0);
@@ -65,10 +69,27 @@ export default function ShoppingListPage() {
   const navigationBusy = purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired || economyBusy;
   function openView(next: 'shopping' | 'economy', tool?: EconomyTool) {
     if (navigationBusy) return;
+    if (receiptOpen && receiptDirty && !window.confirm('¿Salir del escáner? La revisión sin confirmar no se guardará.')) return;
+    setReceiptOpen(false);setReceiptDirty(false);
     if (view !== next && hasSelections && !window.confirm('¿Cambiar de vista? Las selecciones sin confirmar no se guardarán.')) return;
     if (view !== next) setHasSelections(false);
     setView(next);
     setEconomyTool(tool ?? null);
+  }
+
+  function openReceipt() {
+    if (navigationBusy || isLoading || loadError) return;
+    if (hasSelections && !window.confirm('¿Abrir el escáner? Las selecciones sin confirmar no se guardarán.')) return;
+    setHasSelections(false);setReceiptDirty(false);setReceiptOpen(true);
+  }
+  async function refreshImportedReceipt() {
+    try {
+      const response=await safeFetch<{items:ShoppingItem[]}>('/api/shopping-list',{credentials:'same-origin',cache:'no-store'});
+      if(!response.ok)throw new Error('Refresh failed');
+      setItems(response.data.items);setEconomyRevision(v=>v+1);
+    } catch(error) {
+      reloadRequiredRef.current=true;setReloadRequired(true);throw error;
+    }
   }
 
   useEffect(() => {
@@ -594,7 +615,7 @@ export default function ShoppingListPage() {
   return (
     <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6">
       <section className="mx-auto w-full max-w-5xl">
-        <header className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-bistro-inverse p-5 text-white shadow-sm sm:p-8">
+        {!receiptOpen && <header className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-bistro-inverse p-5 text-white shadow-sm sm:p-8">
           <div>
             <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-bistro-champagne"><ShoppingBasket size={18} aria-hidden="true"/>
               Todo listo para comprar
@@ -612,7 +633,7 @@ export default function ShoppingListPage() {
           >
             Volver
           </Link>
-        </header>
+        </header>}
 
         {isLoading ? (
           <p role="status" className="mb-4 text-sm text-bistro-text-secondary">
@@ -645,14 +666,14 @@ export default function ShoppingListPage() {
           </p>
         ) : null}
 
-        <nav aria-label="Área de compras" className="mb-5 grid grid-cols-2 gap-2 sm:gap-3">
+        {!receiptOpen && <nav aria-label="Área de compras" className="mb-5 grid grid-cols-2 gap-2 sm:gap-3">
           {([{id:'shopping', title:'Comprar ahora', icon:ShoppingCart},{id:'economy', title:'Economía familiar', icon:Wallet}] as const).map(({id,title,icon:Icon}) => (
             <button key={id} type="button" aria-pressed={view===id} disabled={navigationBusy || isLoading || !!loadError} onClick={()=>openView(id)}
               className={'flex min-h-20 min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border px-2 py-3 text-center text-sm font-semibold sm:min-h-16 sm:flex-row sm:text-base '+(view===id?'border-bistro-inverse bg-bistro-inverse text-white':'border-bistro-border bg-white text-bistro-text-primary')+' disabled:opacity-60'}>
               <Icon size={24} aria-hidden="true" className={view===id?'text-bistro-champagne':'text-bistro-action-primary'}/>{title}
             </button>
           ))}
-        </nav>
+        </nav>}
         {reloadRequired && <button type="button" onClick={()=>window.location.reload()} className="mb-4 min-h-11 rounded-xl bg-bistro-action-primary px-4 font-semibold text-white">Actualizar lista</button>}
         {view==='economy' && !isLoading && !loadError ? (
           economyTool===null ? <EconomyOverview data={overview} disabled={navigationBusy} onOpen={tool=>openView('economy',tool)}/> : (
@@ -666,7 +687,12 @@ export default function ShoppingListPage() {
             </section>
           )
         ) : null}
-        {view==='shopping' && <>
+        {view==='shopping' && receiptOpen && <>
+          <button type="button" disabled={navigationBusy} onClick={()=>openView('shopping')} className="mb-3 flex min-h-11 items-center gap-2 font-semibold text-bistro-action-primary disabled:opacity-50"><ArrowLeft size={18} aria-hidden="true"/> Salir del escáner</button>
+          <ReceiptScanner timeZone={economyZone} onBusyChange={setEconomyBusy} onDirtyChange={setReceiptDirty} onImported={refreshImportedReceipt} onClose={()=>{setReceiptOpen(false);setReceiptDirty(false);if(reloadRequiredRef.current)window.location.reload();}}/>
+        </>}
+        {view==='shopping' && !receiptOpen && <>
+        {!isLoading && !loadError && <button type="button" disabled={navigationBusy} onClick={openReceipt} className="mb-4 flex w-full items-center gap-3 rounded-2xl bg-bistro-inverse p-4 text-left text-white shadow-sm disabled:opacity-60"><span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-bistro-champagne"><Camera size={26} aria-hidden="true"/></span><span className="min-w-0 flex-1"><strong className="block text-lg">Escanear factura</strong><span className="block text-sm text-bistro-cream">Fotografía tu ticket y registra tu compra.</span></span><ChevronRight size={22} aria-hidden="true" className="shrink-0 text-bistro-champagne"/></button>}
         {!isLoading && !loadError && <EconomyOverview compact data={overview} disabled={navigationBusy} onOpen={()=>openView('economy')}/>}
         {!isLoading && !loadError && items.length === 0 ? (
           <section

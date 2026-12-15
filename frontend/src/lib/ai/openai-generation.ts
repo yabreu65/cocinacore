@@ -6,6 +6,7 @@ export type OpenAIJsonFormat =
 
 export interface OpenAIGenerationRequest {
   prompt: string;
+  imageDataUrl?: string;
   model?: string;
   instructions?: string;
   max_output_tokens: number;
@@ -89,7 +90,7 @@ export async function generateOpenAIResponse(request: OpenAIGenerationRequest): 
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          model: request.model ?? getOpenAIModel(), input: request.prompt, instructions: request.instructions,
+          model: request.model ?? getOpenAIModel(), input: request.imageDataUrl ? [{ role: "user", content: [{ type: "input_text", text: request.prompt }, { type: "input_image", image_url: request.imageDataUrl, detail: "high" }] }] : request.prompt, instructions: request.instructions,
           max_output_tokens: request.max_output_tokens, store: false,
           ...(request.format ? { text: { format: request.format } } : {}),
         }),
