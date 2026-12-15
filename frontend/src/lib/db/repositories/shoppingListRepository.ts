@@ -16,6 +16,7 @@ import { createInventoryItemInTransaction } from '@/lib/db/repositories/inventor
 import {
   detectInventoryCategory,
   normalizeInventoryName,
+  ingredientIdentity,
 } from '@/lib/inventory/normalize-inventory';
 import { parseExplicitQuantity } from '@/lib/inventory/quantity-normalization';
 import {
@@ -185,14 +186,14 @@ export async function addMealPlanShoppingItemsInTransaction(
       : [input.tenantId, input.userId, input.source]
   );
   const byIdentity = new Map(
-    existingResult.rows.map((row) => [normalizeInventoryName(row.ingredient_name), row])
+    existingResult.rows.map((row) => [ingredientIdentity(row.ingredient_name), row])
   );
   const added: ShoppingListItemRow[] = [];
   const alreadyPresent: ShoppingListItemRow[] = [];
   const seen = new Set<string>();
 
   for (const item of input.items) {
-    const identity = normalizeInventoryName(item.ingredientName);
+    const identity = ingredientIdentity(item.ingredientName);
     if (seen.has(identity)) continue;
     seen.add(identity);
     const existing = byIdentity.get(identity);

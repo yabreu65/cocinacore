@@ -37,6 +37,8 @@ import {
 import { z } from 'zod';
 import { validateOperationalMealPlanRequest } from '@/lib/operational-domain';
 import { getRetryAfterSeconds } from '@/lib/rate-limit-identity';
+import { readMealPlanBudgetContext } from '@/lib/db/repositories/mealPlanBudgetRepository';
+import { budgetGenerationInstructions } from '@/lib/meal-planner/budget-planning';
 
 // Keep one bounded request per plan; long periods need more output time.
 const AI_REQUEST_TIMEOUT_MS: Record<MealPlanBody['period'], number> = {
@@ -235,6 +237,18 @@ export async function POST(request: NextRequest) {
     serverLogger.warn('meal_plan.profile_retrieval_failed', { requestId });
     return NextResponse.json({ error: 'No se pudo recuperar el contexto culinario.' }, { status: 500 });
   }
+  let budgetInstructions = '';
+  if (validation.data.budgetAware) {
+    if (period !== 'week' || mode === 'menu_to_shopping')
+      return NextResponse.json({ error: 'El menú económico requiere 7 días y aprovechar la despensa.' }, { status: 400 });
+    try {
+      const context = await readMealPlanBudgetContext({ tenantId, userId: user.id });
+      if (!context) return NextResponse.json({ error: 'Guardá primero un presupuesto semanal o mensual en Compras.' }, { status: 409 });
+      budgetInstructions = budgetGenerationInstructions(context.target, inventoryItems.filter(item => item.tenant_id === tenantId), context.history);
+    } catch {
+      return NextResponse.json({ error: 'No se pudo consultar el presupuesto familiar.' }, { status: 503 });
+    }
+  }
   const inventoryLines = buildMealPlanInventoryContext(inventoryItems, tenantId);
   const inventoryContext =
     mode === 'menu_to_shopping'
@@ -289,7 +303,7 @@ export async function POST(request: NextRequest) {
     availableTimeMinutes
   );
 
-  const prompt =
+  const basePrompt =
     mode === 'inventory_to_menu'
       ? `Genera un menú de ${periodLabel} basado ÚNICAMENTE en el inventario real disponible del hogar.
 Inventario real disponible del hogar (base de datos, tenant autenticado):
@@ -340,6 +354,8 @@ ${mode === 'menu_to_shopping' ? '- Propón las comidas según el perfil sin prio
 - Si intensidad es media: balancea cocina base y fusión.
 - Si intensidad es alta: fusión protagonista manteniendo coherencia culinaria.
 - Español.`;
+
+  const prompt = basePrompt + budgetInstructions;
 
   try {
     const controller = new AbortController();

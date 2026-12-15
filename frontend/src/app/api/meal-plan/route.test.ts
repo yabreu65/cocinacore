@@ -21,6 +21,8 @@ const findLatestMealPlanByUserAndTenantMock = vi.fn();
 const findMealPlanByIdForUserAndTenantMock = vi.fn();
 const checkRateLimitMock = vi.fn();
 const fetchMock = vi.fn();
+const readBudgetMock = vi.fn();
+vi.mock('@/lib/db/repositories/mealPlanBudgetRepository', () => ({ readMealPlanBudgetContext: readBudgetMock }));
 
 vi.mock('@/lib/auth/server', () => ({
   requireUser: requireUserMock,
@@ -290,6 +292,26 @@ describe('POST /api/meal-plan', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(createMealPlanMock).not.toHaveBeenCalled();
     expect(await response.text()).not.toContain('private response');
+  });
+
+  it('uses only persisted budget context for the optional economic generation', async () => {
+    readBudgetMock.mockReset().mockResolvedValue({target:{amount:'5000.00',currency:'ARS',incompleteSpend:false,timeZone:'UTC',week:{start:'2026-12-14',end:'2026-12-21'},month:{start:'2026-12-01',end:'2027-01-01'}},history:[]});
+    const response = await POST(request({mode:'balanced_ai',period:'week',budgetAware:true}) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(readBudgetMock).toHaveBeenCalledWith({tenantId:'tenant-1',userId:'user-1'});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [,init] = fetchMock.mock.calls[0] as [string,RequestInit];
+    expect(String(init.body)).toContain('5000.00 ARS');
+    expect(String(init.body)).toContain('No reduzcas porciones');
+  });
+
+  it('does not generate a budget menu without a saved limit or in an unsupported mode', async () => {
+    readBudgetMock.mockReset().mockResolvedValue(null);
+    expect((await POST(request({mode:'balanced_ai',period:'week',budgetAware:true}) as unknown as NextRequest)).status).toBe(409);
+    expect((await POST(request({mode:'balanced_ai',period:'month',budgetAware:true}) as unknown as NextRequest)).status).toBe(400);
+    expect((await POST(request({mode:'menu_to_shopping',period:'week',budgetAware:true}) as unknown as NextRequest)).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(createMealPlanMock).not.toHaveBeenCalled();
   });
 
   it('rejects invalid provider configuration without making a request', async () => {

@@ -384,3 +384,20 @@ describe('consumePlannedMeal', () => {
   });
 
 });
+
+it('consumes the equivalent plural inventory lot and preserves its audit name', async () => {
+  const row = {...inventory('3','unidad'),ingredient_name:'Huevos',normalized_name:'huevos'};
+  const other = {...inventory('20','unidad'),id:'55555555-5555-4555-8555-555555555555',ingredient_name:'Huevo de codorniz'};
+  const {client,queries}=mockClient((sql)=>{
+    if(sql.includes('select * from public.user_meal_plans'))return [plan({}, {name:'Huevo',quantity:2,unit:'unidad'})];
+    if(sql.includes('select * from public.recipe_inventory_items'))return [row,other];
+    if(sql.includes('update public.recipe_inventory_items'))return [{id:row.id}];
+    if(sql.includes('update public.user_meal_plans'))return [{id:PLAN_ID}];
+    return [];
+  });
+  const result=await consumePlannedMealInTransaction(client,{mealPlanId:PLAN_ID,tenantId:TENANT_ID,userId:USER_ID,dayIndex:1,mealType:'breakfast'});
+  expect(result.record.decrements).toMatchObject([{inventoryItemId:row.id,quantity:2}]);
+  expect(row.quantity).toBe('1');
+  expect(other.quantity).toBe('20');
+  expect(queries.find(q=>q.sql.includes('insert into public.inventory_movements'))?.params?.[5]).toBe('huevos');
+});

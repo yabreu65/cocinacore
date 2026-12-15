@@ -6,6 +6,7 @@ import {
   ingredientSummary,
   scaleIngredients,
   recipePortionCost,
+  recipeCostSummary,
   type Recipe,
 } from './recipe-ui';
 import RecipeLibraryClient, {
@@ -109,6 +110,39 @@ describe('recipe UI helpers', () => {
     ]);
     expect(scaleIngredients(ingredients, 2, 0)).toEqual({ ingredients, partial: true });
     expect(scaleIngredients(ingredients, 2, 101)).toEqual({ ingredients, partial: true });
+  });
+  it('keeps per-serving costs stable across portion changes without double rounding', () => {
+    const ingredients = [{ name: 'arroz', quantity: '1', unit: 'kg' }];
+    const lots = [
+      {
+        ingredient_name: 'arroz',
+        estimated_unit_price: '1',
+        price_currency: 'USD',
+        price_reference_quantity: '1',
+        price_reference_unit: 'kg',
+      },
+    ];
+    expect(recipeCostSummary(ingredients, 3, 2, lots, 'USD')).toMatchObject({
+      total: { amount: '0.67', status: 'complete' },
+      perServing: { amount: '0.33', status: 'complete' },
+    });
+    expect(recipeCostSummary(ingredients, 3, 6, lots, 'USD')).toMatchObject({
+      total: { amount: '2.00', status: 'complete' },
+      perServing: { amount: '0.33', status: 'complete' },
+    });
+    expect(recipeCostSummary([...ingredients, { name: 'sal' }], 3, 6, lots, 'USD')).toMatchObject({
+      total: { amount: '2.00', status: 'partial' },
+      perServing: { amount: '0.33', status: 'partial' },
+    });
+    for (const target of [0, -1, 1.5, 101, NaN]) {
+      expect(recipeCostSummary(ingredients, 3, target, lots, 'USD')).toMatchObject({
+        total: { amount: null, status: 'unknown' },
+        perServing: null,
+      });
+    }
+    expect(recipeCostSummary(ingredients, 0, 1, lots, 'USD').perServing).toBeNull();
+    expect(recipeCostSummary(ingredients, 3, 1, lots, null).perServing).toBeNull();
+    expect(recipeCostSummary(ingredients, 3, 1, lots, 'ARS').perServing).toBeNull();
   });
   it('uses B1 for scaled costs, with no invented prices or mixed currencies', () => {
     const ingredients = [

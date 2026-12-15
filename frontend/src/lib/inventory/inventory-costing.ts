@@ -9,7 +9,7 @@ import {
   type StoredInventoryPrice,
 } from './inventory-price';
 import { addCost } from './exact-inventory-cost';
-import { normalizeInventoryName } from './normalize-inventory';
+import { ingredientIdentity } from './normalize-inventory';
 import { quantityBaseUnit, quantityUnitFactor } from './quantity-normalization';
 
 export type CostCoverage = Readonly<{
@@ -50,8 +50,8 @@ export function selectIngredientPrice(
   ingredientName: string,
   lots: readonly InventoryCostLot[]
 ): { status: 'known'; price: InventoryPriceReference } | { status: 'unknown' } {
-  const target = normalizeInventoryName(ingredientName);
-  const matching = lots.filter((lot) => normalizeInventoryName(lot.ingredient_name) === target);
+  const target = ingredientIdentity(ingredientName);
+  const matching = lots.filter((lot) => ingredientIdentity(lot.ingredient_name) === target);
   if (!target || matching.length === 0) return { status: 'unknown' };
   const states = matching.map((lot) => readInventoryPrice(lot));
   if (states.some((state) => state.status !== 'known')) return { status: 'unknown' };

@@ -28,6 +28,7 @@ import ScheduleConfirmation, { localToday } from './ScheduleConfirmation';
 import QuantityReview, { isQuantityReviewCurrent } from './QuantityReview';
 import { WeeklyOverview } from './WeeklyOverview';
 import { MealExchange } from './MealExchange';
+import BudgetCheck from './BudgetCheck';
 import { swapPlannedMeals, plannedCalendarDate, weeklyGroups } from '@/lib/meal-planner/weekly-view';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 
@@ -73,6 +74,7 @@ export default function MealPlannerPage() {
   const [startDate, setStartDate] = useState('');
   const [draftStartDate, setDraftStartDate] = useState<string | undefined>();
   const [prioritizePantry, setPrioritizePantry] = useState(true);
+  const [budgetAware, setBudgetAware] = useState(false);
   const [period, setPeriod] = useState<'week' | 'fortnight' | 'month'>('week');
   const [baseCuisine, setBaseCuisine] = useState('');
   const [restrictions, setRestrictions] = useState('');
@@ -508,6 +510,7 @@ export default function MealPlannerPage() {
               .map((restriction) => restriction.trim())
               .filter(Boolean),
             mode: prioritizePantry ? 'balanced_ai' : 'menu_to_shopping',
+            ...(budgetAware && period === 'week' && prioritizePantry ? { budgetAware: true } : {}),
             proposedStartDate: requestedDate,
           }),
         }
@@ -866,6 +869,12 @@ export default function MealPlannerPage() {
             <input type="checkbox" checked={prioritizePantry} disabled={isGenerating} onChange={event => { userEditedRef.current = true; setPrioritizePantry(event.target.checked); }} className="mt-1" />
             <span>Aprovechar mi despensa <span className="block text-xs font-normal text-bistro-text-secondary">Prioriza lo que tenés. Los faltantes siempre se calculan con tus existencias reales.</span></span>
           </label>
+          {period === 'week' && prioritizePantry && (
+            <label className="flex min-h-11 items-start gap-2 rounded-xl bg-bistro-page p-3 text-sm font-semibold">
+              <input type="checkbox" checked={budgetAware} disabled={isGenerating} onChange={event => setBudgetAware(event.target.checked)} className="mt-1" />
+              <span>Planificar según mi presupuesto <span className="block text-xs font-normal text-bistro-text-secondary">Usa tu límite familiar guardado y los precios registrados. Verificá el costo al confirmar el menú.</span></span>
+            </label>
+          )}
           <details className="rounded-xl border border-bistro-border p-3 sm:col-span-2">
             <summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold text-bistro-action-primary">Preferencias adicionales (opcional)</summary>
             <div className="grid gap-3 pt-2 sm:grid-cols-2">
@@ -1265,6 +1274,7 @@ export default function MealPlannerPage() {
                 </select>
               </label>
             </div>
+            <BudgetCheck key={`${activePlanId}:${shoppingHorizon}:${shoppingFingerprint ?? 'pending'}`} mealPlanId={activePlanId} horizon={shoppingHorizon} disabled={isLoadingSuggestions || isConfirming || isGenerating || swapBlocked} />
             {isLoadingSuggestions ? (
               <p className="mt-2 text-sm text-bistro-text-secondary">Calculando compras...</p>
             ) : null}

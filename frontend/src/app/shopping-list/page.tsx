@@ -7,6 +7,11 @@ import { ShoppingTransferControls, type ShoppingItem } from './ShoppingTransferC
 import { consolidateShoppingItems, type ConsolidatedShoppingProduct } from './consolidate-shopping';
 import { validateActualPurchaseQuantity, suggestedPurchaseDraft } from './purchase-quantity';
 import { SupermarketMode } from './SupermarketMode';
+import MonthlyPurchaseSpend from './MonthlyPurchaseSpend';
+import BudgetPreview from './BudgetPreview';
+import PurchasePriceHistory from './PurchasePriceHistory';
+import SavingsIndicators from './SavingsIndicators';
+import Replenishment from './Replenishment';
 import { buildSupermarketBatch, supermarketGroups, type BatchPurchase } from './supermarket';
 
 import { shoppingSections, filterShoppingProducts, confirmedPurchaseSpend } from './shopping-view';
@@ -16,6 +21,7 @@ import { purchasePriceDraft, type PurchasePrice, type PurchasePriceDraft } from 
 
 function provenanceLabel(source: string): string {
   if (source === 'manual') return 'Agregado manualmente';
+  if (source === 'replenishment') return 'Reposición de despensa';
   if (source.startsWith('meal-plan:')) return 'Desde el planificador';
   return 'Origen desconocido';
 }
@@ -731,6 +737,12 @@ export default function ShoppingListPage() {
           </div>
         </details>}
         {!isLoading&&!loadError&&spend.total>0&&<section className="mb-4 rounded-xl border border-bistro-border bg-white p-4"><h2 className="font-semibold">Gasto registrado en la lista</h2>{spend.subtotals.map(t=><p key={t.currency} className="text-xl font-semibold text-bistro-action-primary">{t.currency} {t.amount}</p>)}<p className="text-sm text-bistro-text-secondary">{spend.covered} de {spend.total} compras físicas con precio informado. No es un total de período ni incluye importes desconocidos.</p></section>}
+        {!isLoading && !loadError && !supermarketMode && <BudgetPreview />}
+        {!isLoading && !loadError && !supermarketMode && <MonthlyPurchaseSpend />}
+        {!isLoading && !loadError && !supermarketMode && <PurchasePriceHistory />}
+        {!isLoading && !loadError && !supermarketMode && <SavingsIndicators />}
+        {!isLoading && !loadError && !supermarketMode && <Replenishment disabled={purchaseBusy !== null || isCreating || busyItemIds.size > 0 || reloadRequired} onAdded={item => setItems(current => current.some(row => row.id === item.id) ? current : [...current,item])} />}
+
         {!isLoading&&!loadError&&!supermarketMode&&<div className="mb-4 grid gap-3">
           <div role="group" aria-label="Estado de la lista de compras" className="grid grid-cols-3 gap-1">
             {([{value:'pending',label:'Por comprar',count:sections.pending.length},{value:'purchased',label:'Comprados sin ingresar',count:sections.purchased.length},{value:'transferred',label:'Ingresados en despensa',count:sections.transferred.length}] as const).map(t=><button key={t.value} type="button" aria-pressed={listFilter===t.value} onClick={()=>{setListFilter(old=>old===t.value?'all':t.value);setQuery('');setCategory('')}} className={'flex min-h-20 min-w-0 flex-col items-center justify-center rounded-xl border p-2 text-xs font-semibold '+(listFilter===t.value?'border-bistro-action-secondary bg-bistro-surface-warm':'border-bistro-border bg-white')}><strong className="text-2xl">{t.count}</strong>{t.label}</button>)}

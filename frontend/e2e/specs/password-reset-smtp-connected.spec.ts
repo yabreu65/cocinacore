@@ -9,6 +9,10 @@ test('mobile password recovery delivers real SMTP and redeems a link exactly onc
   if (baseURL !== 'http://127.0.0.1:4320' || process.env.COCINACORE_E2E_DISPOSABLE !== 'true') {
     throw new Error('Disposable loopback app required');
   }
+  const mailpitPort = process.env.COCINACORE_E2E_MAILPIT_HTTP_PORT ?? '8026';
+  if (!['8026', '18026'].includes(mailpitPort))
+    throw new Error('Unexpected disposable Mailpit port');
+  const mailpitOrigin = `http://127.0.0.1:${mailpitPort}`;
   await page.setViewportSize({ width: 390, height: 844 });
   const user = await signupIsolatedE2EUser(page, 'smtp-mobile');
   await page.context().clearCookies();
@@ -19,7 +23,7 @@ test('mobile password recovery delivers real SMTP and redeems a link exactly onc
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
   ).toBeLessThanOrEqual(1);
-  const mailbox = await fetch('http://127.0.0.1:8026/api/v1/messages', {
+  const mailbox = await fetch(mailpitOrigin + '/api/v1/messages', {
     signal: AbortSignal.timeout(3000),
   });
   expect(mailbox.ok).toBe(true);
@@ -27,7 +31,7 @@ test('mobile password recovery delivers real SMTP and redeems a link exactly onc
   const messages = list.messages.filter((m) => m.To.some((r) => r.Address === user.email));
   expect(messages).toHaveLength(1);
   const detail = await fetch(
-    'http://127.0.0.1:8026/api/v1/message/' + encodeURIComponent(messages[0].ID),
+    mailpitOrigin + '/api/v1/message/' + encodeURIComponent(messages[0].ID),
     { signal: AbortSignal.timeout(3000) }
   );
   expect(detail.ok).toBe(true);

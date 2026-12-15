@@ -1410,6 +1410,22 @@
       "transactional": "required",
       "legacyChecksumBackfillAllowed": false,
       "catalogAdditions": []
+    },
+    {
+      "id": "030",
+      "filename": "030_household_budget.sql",
+      "lane": "migration",
+      "sha256": "3bc267cd083214a12fdd106b4ac263f7fe0dc20d9a2445603161c2456259fed1",
+      "byteLength": 1350,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "tenants.tenants_budget_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

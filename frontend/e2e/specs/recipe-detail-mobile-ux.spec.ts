@@ -50,10 +50,30 @@ test.describe('Detalle de receta: mobile first', () => {
       }
     });
     await page.route('**/api/inventory', (route) =>
-      route.fulfill({ status: 200, json: { items: [] } })
+      route.fulfill({
+        status: 200,
+        json: {
+          items: [
+            {
+              ingredient_name: 'Papas',
+              estimated_unit_price: '2000',
+              price_currency: 'ARS',
+              price_reference_quantity: '1',
+              price_reference_unit: 'kg',
+            },
+            {
+              ingredient_name: 'Huevos',
+              estimated_unit_price: '250',
+              price_currency: 'ARS',
+              price_reference_quantity: '1',
+              price_reference_unit: 'unidad',
+            },
+          ],
+        },
+      })
     );
     await page.route('**/api/inventory/currency', (route) =>
-      route.fulfill({ status: 200, json: { currency: null } })
+      route.fulfill({ status: 200, json: { currency: 'ARS' } })
     );
 
     await page.goto('/recipes/demo-recipe');
@@ -71,10 +91,17 @@ test.describe('Detalle de receta: mobile first', () => {
     const ingredients = page.getByRole('list', { name: 'Ingredientes de la receta' });
     await expect(ingredients).toContainText('Papas');
     await expect(ingredients).toContainText('500 g');
+    const costs = page.getByRole('status').filter({ hasText: 'Costo estimado' });
+    await expect(costs).toContainText('2000.00 ARS');
+    await expect(costs).toContainText('500.00 ARS');
     await page.getByLabel('Porciones deseadas').fill('8');
     await expect(ingredients).toContainText('1000 g');
     await expect(ingredients).toContainText('8 unidades');
-    await expect(page.getByRole('status').filter({ hasText: 'Costo estimado' })).toBeVisible();
+    await expect(costs).toContainText('4000.00 ARS');
+    await expect(costs).toContainText('500.00 ARS');
+    await page.getByLabel('Porciones deseadas').fill('0');
+    await expect(costs).toContainText('No disponible');
+    await page.getByLabel('Porciones deseadas').fill('8');
 
     await expect(page.getByRole('link', { name: 'Consultar historial original' })).toBeVisible();
     const restore = page.getByRole('button', { name: 'Restaurar como nueva versión' });

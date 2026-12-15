@@ -11,7 +11,7 @@ import { inventoryExpirationStatus } from '@/lib/meal-planner/expiration-date';
 import { scopedTransaction } from '@/lib/db';
 import type { RecipeInventoryItemRow, UserMealPlanRow } from '@/lib/db/types';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
-import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
+import { normalizeInventoryName, ingredientIdentity } from '@/lib/inventory/normalize-inventory';
 import {
   convertExactQuantity,
   normalizeExplicitUnit,
@@ -53,7 +53,7 @@ export class MealPlanConsumptionError extends Error {
 }
 
 function normalizedInventoryName(item: RecipeInventoryItemRow): string {
-  return normalizeInventoryName(item.ingredient_name);
+  return ingredientIdentity(item.ingredient_name);
 }
 
 async function lockPlan(
@@ -137,7 +137,7 @@ async function consumeIngredient(
   now: Date,
   timeZone: string
 ) {
-  const normalizedName = normalizeInventoryName(ingredient.name);
+  const normalizedName = ingredientIdentity(ingredient.name);
   const requiredUnit = normalizeExplicitUnit(ingredient.unit);
   const required = ingredient.quantity === null ? null : parseExactQuantity(ingredient.quantity);
   if (!required || requiredUnit === 'unknown') {
@@ -201,7 +201,7 @@ async function consumeIngredient(
       parsed.unit,
       input,
       mealTitle,
-      normalizedName
+      normalizeInventoryName(row.ingredient_name)
     );
     record.decrements.push({
       inventoryItemId: row.id,

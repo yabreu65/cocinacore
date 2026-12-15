@@ -1,0 +1,10 @@
+# V2-F01 U05 — A01 persisted household budget
+
+Preserve U01–U04. Add nullable weekly/monthly limits, currency and timezone to existing tenants table in migration 030; no backfill, no new table, no general privilege expansion. Existing tenant owner/admin UPDATE policy remains unchanged. Members read; owners/admins write. Reject malformed values, explicit zero distinct from unset, stable saved timezone. Version 030 attestation must retain all prior 029 checks with only the four approved column grants and new exact schema checks. All historical migration files/attestations unchanged. Update canonical fresh-install/upgrade manifest, CI and operations packaging, not bypass runner. Budget edits explicit save; read-only users cannot save. No live DB changes, no Docker image builds. Connected migration and isolation acceptance required before delivery.
+
+## Evidence 2026-12-15
+- Migration 030 applied through canonical separated migration runner, fresh disposable PostgreSQL 16; ledger 001–030 verified complete. All previous migration bytes and manifest entries unchanged.
+- Connected SQL transaction verified owner write, member read/no write, cross-household denial, invalid constraints and active metrics guard; rollback completed. Evidence: /tmp/cc-budget-030.kOu4md7d/provision.log.
+- Focused budget tests: 34/34; migration/attestation contracts: 30/30; native static contracts PASS; TypeScript, ESLint, build, final native quality gate TEST_PASS.
+- First targeted Playwright run: 4/5 passed. The A05 connected test discovered existing PostgreSQL timestamp parser returns text; corrected the history domain, added regression test (18/18), repeated targeted connected tests: 5/5 PASS (A01 persistence after reload and cross-family isolation, A03 recipe detail, A04/A05 physical purchase and price history). Evidence: /tmp/cc-budget-retest.JyWId86K/run.log.
+- Budget recurrence uses saved timezone; limits shared within household. No historical budget versions or cross-currency conversions. No Docker image builds, changes to live database, commits, pushes or deployment. Full release regression/CI and owner acceptance remain pending.

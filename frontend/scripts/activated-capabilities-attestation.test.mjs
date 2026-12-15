@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '030'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '031'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -211,4 +211,17 @@ it('029 pins the repaired metrics guard and retains all 028 checks', async () =>
   assert.equal(loadActivationAttestation('029'), loadActivationAttestation('028').replace('through migration 028', 'through migration 029').replace('8da147bc319c202a2ee4c8401c3d93ae', '5d0745f088ba6dc6c772378e61b3af56'));
   assert.equal(await attestActivatedCapabilities(mockClient('active'), '029'), 'active');
   await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '029'), /ACTIVATION_PENDING/);
+});
+
+it('030 preserves the 029 guard and checks only the new budget schema and column grants', async () => {
+  const inventory = readFileSync(new URL('./activated-capabilities-030-inventory.sql', import.meta.url));
+  assert.equal(createHash('sha256').update(inventory).digest('hex'), 'a7a4a09e0e2b9c7402f85b36863a36450b95ab97710934c5db9b44c01511c628');
+  const sql = loadActivationAttestation('030');
+  assert.match(sql, /HOUSEHOLD_BUDGET_030_SCHEMA_MISMATCH/);
+  assert.match(sql, /HOUSEHOLD_BUDGET_030_UNEXPECTED_WRITE_ACCESS/);
+  assert.match(sql, /count\(\*\)=61 FROM expected/);
+  assert.match(sql, /5d0745f088ba6dc6c772378e61b3af56/);
+  assert.doesNotMatch(loadActivationAttestation('029'), /HOUSEHOLD_BUDGET_030_SCHEMA_MISMATCH/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '030'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '030'), /ACTIVATION_PENDING/);
 });

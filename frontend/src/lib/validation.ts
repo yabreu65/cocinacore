@@ -72,6 +72,7 @@ export type MealPlanBody = z.infer<typeof MealPlanSchema>;
  * server-owned session/profile state wins. Unknown fields are rejected.
  */
 export const MealPlanRequestSchema = MealPlanSchema.extend({
+  budgetAware: z.boolean().optional(),
   proposedStartDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   cuisine: z.string().trim().max(100).optional(),
   country: z.string().trim().max(100).optional(),

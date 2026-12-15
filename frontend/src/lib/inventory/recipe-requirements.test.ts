@@ -40,7 +40,7 @@ describe('recipe-requirements', () => {
     });
     expect(requirements[0]).toMatchObject({
       ingredientName: 'tomates',
-      normalizedName: 'tomates',
+      normalizedName: 'tomate',
       requiredQuantity: 2,
       requiredUnit: 'unidad',
     });

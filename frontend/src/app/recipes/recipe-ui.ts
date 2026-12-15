@@ -131,6 +131,22 @@ export function recipePortionCost(
   });
 }
 
+/** Keep the per-serving estimate independent of display rounding and target portions. */
+export function recipeCostSummary(
+  ingredients: Ingredient[],
+  baseServings: number,
+  targetServings: number,
+  lots: readonly InventoryCostLot[],
+  currency: InventoryCurrency | null
+) {
+  const total = recipePortionCost(ingredients, baseServings, targetServings, lots, currency);
+  const perServing =
+    total.amount === null || ingredients.length === 0
+      ? null
+      : recipePortionCost(ingredients, baseServings, 1, lots, currency);
+  return { total, perServing };
+}
+
 export function filterRecipes(recipes: Recipe[], search: string, category: string, tag: string) {
   const normalized = (value: string) =>
     value

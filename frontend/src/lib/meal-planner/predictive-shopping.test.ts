@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { assessPurchaseBudget } from './budget-planning';
 import type { RecipeInventoryItemRow, ShoppingListItemRow } from '@/lib/db/types';
 import {
   buildPredictiveShoppingProposal,
@@ -317,5 +318,53 @@ describe('predictive shopping', () => {
         inventoryItems: [{ ...canonical.inventoryItems[0], expiration_date: '2026-11-20' }],
       })
     ).toBeNull();
+  });
+});
+
+it('consolidates huevo/huevos across the menu, pantry, shopping and economic assessment', () => {
+  const menu = plan();
+  for (const day of menu.days) for (const meal of day.meals) meal.ingredients = [];
+  menu.days[0].meals[0].ingredients = [{ name: 'Huevo', quantity: 5, unit: 'unidad' }];
+  menu.days[1].meals[0].ingredients = [{ name: 'Huevos', quantity: 5, unit: 'unidad' }];
+  const lots = [
+    inventory('Huevos', '6', 'unidad', {
+      estimated_unit_price: 250,
+      price_currency: 'ARS',
+      price_reference_quantity: '1',
+      price_reference_unit: 'unidad',
+    }),
+    inventory('Huevo', '2', 'unidad', {
+      estimated_unit_price: 250,
+      price_currency: 'ARS',
+      price_reference_quantity: '1',
+      price_reference_unit: 'unidad',
+    }),
+    inventory('Huevo de codorniz', '30', 'unidad'),
+  ];
+  const proposal = build({
+    plan: menu,
+    inventoryItems: lots,
+    shoppingItems: [shopping('Huevos', 'pending')],
+  });
+  expect(proposal.items).toHaveLength(1);
+  expect(proposal.items[0]).toMatchObject({
+    normalizedName: 'huevo',
+    requiredQuantity: 10,
+    availableQuantity: 8,
+    quantityToBuy: 2,
+    alreadyPresent: true,
+    status: 'buy',
+  });
+  const target = {
+    currency: 'ARS' as const,
+    amount: '1000.00',
+    incompleteSpend: false,
+    timeZone: 'UTC',
+    week: { start: '2026-10-26', end: '2026-11-02' },
+    month: { start: '2026-10-01', end: '2026-11-01' },
+  };
+  expect(assessPurchaseBudget(target, proposal, lots, [])).toMatchObject({
+    status: 'within',
+    cost: { status: 'complete', amount: '500.00' },
   });
 });

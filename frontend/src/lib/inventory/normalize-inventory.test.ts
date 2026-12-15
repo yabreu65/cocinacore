@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   normalizeInventoryName,
+  ingredientIdentity,
   detectInventoryCategory,
   getStockBadge,
   isExpiringSoon,
@@ -279,5 +280,23 @@ describe('isExpiringSoon', () => {
     const dateString = nextWeek.toISOString().split('T')[0];
 
     expect(isExpiringSoon(dateString, 14)).toBe(true);
+  });
+});
+
+describe('ingredient identity', () => {
+  it('matches only explicit grammatical variants while preserving persisted normalization', () => {
+    expect(ingredientIdentity(' HUEVOS ')).toBe(ingredientIdentity('Huevo'));
+    expect(ingredientIdentity('Tomates')).toBe(ingredientIdentity('Tomate'));
+    expect(ingredientIdentity('Limones')).toBe(ingredientIdentity('Limón'));
+    expect(normalizeInventoryName('Huevos')).toBe('huevos');
+    for (const distinct of [
+      'Huevo de codorniz',
+      'Huevo en polvo',
+      'Clara de huevo',
+      'Huevo cocido',
+    ]) {
+      expect(ingredientIdentity(distinct)).not.toBe(ingredientIdentity('Huevo'));
+    }
+    expect(ingredientIdentity('Papas fritas')).not.toBe(ingredientIdentity('Papa'));
   });
 });

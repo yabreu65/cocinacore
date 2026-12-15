@@ -41,7 +41,13 @@ export default function RootLayout({
     <html lang="es" className={`${manrope.variable} ${fraunces.variable}`}>
       <body>
         <AuthProvider>
-          <Suspense fallback={children}>
+          <Suspense
+            fallback={
+              <div role="status" className="p-6 text-bistro-text-secondary">
+                Cargando tu cocina…
+              </div>
+            }
+          >
             <HouseholdShell>{children}</HouseholdShell>
           </Suspense>
         </AuthProvider>

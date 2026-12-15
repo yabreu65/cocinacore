@@ -6,7 +6,7 @@ import {
   type ComparedRequirement,
   type InventoryComparableItem,
 } from '../inventory/recipe-requirements';
-import { normalizeInventoryName } from '../inventory/normalize-inventory';
+import { ingredientIdentity } from '../inventory/normalize-inventory';
 import type { NormalizedUnit } from '../inventory/quantity-normalization';
 import { rankOneSlotOptions, TODAY_SLOT_VALUES, MAX_TODAY_TITLE_LENGTH, type TodayOptionSource, type TodaySlot } from './one-slot';
 
@@ -266,7 +266,7 @@ function availabilityFor(
     }
 
     const matching = currentInventory.filter((item) =>
-      normalizeInventoryName(item.ingredient_name) === requirement.normalizedName
+      ingredientIdentity(item.ingredient_name) === requirement.normalizedName
     );
     if (quantityProvenance !== undefined) {
       return {

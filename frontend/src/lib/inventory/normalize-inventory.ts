@@ -7,6 +7,27 @@ export function normalizeInventoryName(value: string): string {
     .replace(/\s+/g, ' ');
 }
 
+// Explicit grammatical variants only; preserve persisted/display names and never
+// collapse preparations, species or similarly spelled ingredients by fuzzy matching.
+const ingredientPluralKeys = new Map([
+  ['huevos', 'huevo'],
+  ['papas', 'papa'],
+  ['patatas', 'patata'],
+  ['tomates', 'tomate'],
+  ['zanahorias', 'zanahoria'],
+  ['cebollas', 'cebolla'],
+  ['lentejas', 'lenteja'],
+  ['garbanzos', 'garbanzo'],
+  ['manzanas', 'manzana'],
+  ['bananas', 'banana'],
+  ['limones', 'limon'],
+  ['naranjas', 'naranja'],
+]);
+export function ingredientIdentity(value: string): string {
+  const normalized = normalizeInventoryName(value);
+  return ingredientPluralKeys.get(normalized) ?? normalized;
+}
+
 export const HOUSEHOLD_CATEGORIES = [
   'Carnes',
   'Aves',

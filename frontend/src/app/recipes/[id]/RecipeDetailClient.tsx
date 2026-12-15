@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChefHat, Clock3, Pencil, UsersRound } from 'lucide-react';
 import { safeFetch } from '@/lib/api';
-import { recipePortionCost, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
+import { recipeCostSummary, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
@@ -156,9 +156,9 @@ export default function RecipeDetailClient({ id }: { id: string }) {
   const targetServings = Number(servings);
   const scaled = scaleIngredients(version.ingredients, baseServings, targetServings);
   const source = costSource?.recipeId === id ? costSource : null;
-  const cost =
+  const costs =
     source && version.ingredients.length > 0
-      ? recipePortionCost(
+      ? recipeCostSummary(
           version.ingredients,
           baseServings,
           targetServings,
@@ -166,6 +166,8 @@ export default function RecipeDetailClient({ id }: { id: string }) {
           source.currency
         )
       : null;
+  const cost = costs?.total;
+  const perServing = costs?.perServing;
   return (
     <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6 md:py-8">
       <article className="mx-auto max-w-5xl">
@@ -339,15 +341,42 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 No se registraron ingredientes.
               </p>
             )}
-            <p
-              className="mt-4 rounded-xl bg-bistro-surface-warm p-3 text-sm leading-relaxed"
+            <div
+              className="mt-4 grid gap-2 rounded-xl bg-bistro-surface-warm p-3 text-sm leading-relaxed"
               role="status"
             >
-              <strong className="text-bistro-action-primary">Costo estimado: </strong>
-              {cost && cost.amount !== null && cost.currency
-                ? `${cost.amount} ${cost.currency}${cost.status === 'partial' ? ' (parcial; faltan cantidades o precios)' : ''}`
-                : 'No disponible; revisá las porciones, los precios y la moneda del inventario.'}
-            </p>
+              <strong className="text-bistro-action-primary">Costo estimado</strong>
+              {cost && cost.amount !== null && cost.currency ? (
+                <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <div className="min-w-0">
+                      <p>
+                        Total para {targetServings} {targetServings === 1 ? 'porción' : 'porciones'}
+                      </p>
+                      <p className="break-words font-semibold tabular-nums">
+                        {cost.amount} {cost.currency}
+                      </p>
+                    </div>
+                    <div className="min-w-0">
+                      <p>Por porción</p>
+                      <p className="break-words font-semibold tabular-nums">
+                        {perServing?.amount != null && perServing.currency
+                          ? `${perServing.amount} ${perServing.currency}`
+                          : 'No disponible'}
+                      </p>
+                    </div>
+                  </div>
+                  {cost.status === 'partial' && (
+                    <p>Estimación parcial: faltan cantidades o precios de algunos ingredientes.</p>
+                  )}
+                  <p className="text-bistro-text-secondary">
+                    Según los precios registrados en tu despensa; no es el importe de una compra.
+                  </p>
+                </>
+              ) : (
+                <p>No disponible; revisá las porciones, los precios y la moneda del inventario.</p>
+              )}
+            </div>
           </section>
           <section
             aria-label="Instrucciones de la receta"

@@ -23,7 +23,34 @@ test.describe('Connected shopping list API', () => {
     const tenantId = user.tenant?.tenantId;
     if (!tenantId) throw new Error('Missing E2E tenant');
 
+    const month = new Date().toISOString().slice(0, 7);
+    const summaryPath = `/api/shopping-list/monthly-spend?month=${month}&timeZone=UTC`;
+    const monthlySpend = async () => {
+      const response = await page.request.get(summaryPath);
+      expect(response.ok()).toBe(true);
+      const data = (await response.json()) as {
+        total: number; covered: number; subtotals: Array<{ currency: string; amount: string }>;
+      };
+      return {
+        ...data,
+        arsCents: BigInt((data.subtotals.find((line) => line.currency === 'ARS')?.amount ?? '0.00').replace('.', '')),
+      };
+    };
+    const beforeSpend = await monthlySpend();
+
     const name = `E2E shopping pack ${randomUUID()}`;
+    const historyPath = '/api/shopping-list/price-history?' + new URLSearchParams({ ingredient: name });
+    const readHistory = async () => {
+      const response = await page.request.get(historyPath);
+      expect(response.ok()).toBe(true);
+      return (await response.json()) as {
+        ingredient: string;
+        truncated: boolean;
+        entries: Array<{ id: string; quantity: string; unit: string; paid: unknown; rate: unknown; comparison: unknown }>;
+      };
+    };
+    expect((await readHistory()).entries).toEqual([]);
+
     const ids: string[] = [];
     let inventoryId: string | null = null;
     try {
@@ -107,6 +134,20 @@ test.describe('Connected shopping list API', () => {
         data: payload,
       });
       expect(replay.status()).toBe(409);
+      const afterSpend = await monthlySpend();
+      expect(afterSpend.total - beforeSpend.total).toBe(1);
+      expect(afterSpend.covered - beforeSpend.covered).toBe(1);
+      expect(afterSpend.arsCents - beforeSpend.arsCents).toBe(BigInt(650000));
+      const paidHistory = await readHistory();
+      expect(paidHistory.entries).toHaveLength(1);
+      expect(paidHistory.entries[0]).toMatchObject({
+        quantity: '30', unit: 'unidad',
+        paid: { amount: '6500.00', currency: 'ARS' },
+        rate: { amount: '216.67', currency: 'ARS', basis: 'unidad' },
+        comparison: null,
+      });
+
+
 
       // Disposable E2E database only: change current quantity and reference to
       // simulate a later stock correction. The receipt must remain immutable.
@@ -138,6 +179,13 @@ test.describe('Connected shopping list API', () => {
           )
         )
       );
+      // Removing the shopping list source rows must not remove historical spending.
+      await database.query(
+        'delete from public.shopping_list_items where tenant_id=$1 and user_id=$2 and id=any($3::uuid[])',
+        [tenantId, user.id, ids]
+      );
+      expect(await monthlySpend()).toEqual(afterSpend);
+      expect(await readHistory()).toEqual(paidHistory);
     } finally {
       if (ids.length > 0)
         await database.query(

@@ -261,3 +261,11 @@ describe('recommendLocalFirst', () => {
   });
 
 });
+
+it('finds plural pantry names for a singular recipe without matching other species', () => {
+  const result = recommendLocalFirst(baseInput({
+    candidates:[baseCandidate({ingredients:[{name:'Huevo',quantity:2,unit:'unidad'}]})],
+    inventory:[{ingredient_name:'Huevos',quantity:'3',unit:'unidad'},{ingredient_name:'Huevo de codorniz',quantity:'10',unit:'unidad'}],
+  }));
+  expect(result.recommendations[0]?.ingredientAvailability).toMatchObject([{present:true,availability:'sufficient',availableQuantity:3,remainingQuantity:1}]);
+});

@@ -37,10 +37,11 @@ const PRIVATE_PDF_MIGRATION = '025_private_tenant_pdf_creation.sql';
 const KITCHEN_EQUIPMENT_MIGRATION = '026_kitchen_equipment.sql';
 const MOBILE_PROFILE_MIGRATION = '027_mobile_culinary_profile.sql';
 const INVENTORY_ARCHIVE_MIGRATION = '028_inventory_archive.sql';
+const HOUSEHOLD_BUDGET_MIGRATION = '030_household_budget.sql';
 const METRICS_GUARD_MIGRATION = '029_owner_metrics_guard.bootstrap.sql';
 const METRICS_GUARD_MIGRATION_SHA256 = 'dee9e052c808058f54698f95f35f9272eadad8d5b7f3872077028a5afe10d4bf';
 function capabilityVersion(applied) {
-  return applied.has(METRICS_GUARD_MIGRATION) ? '029' : applied.has(INVENTORY_ARCHIVE_MIGRATION) ? '028' : applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
+  return applied.has(HOUSEHOLD_BUDGET_MIGRATION) ? '030' : applied.has(METRICS_GUARD_MIGRATION) ? '029' : applied.has(INVENTORY_ARCHIVE_MIGRATION) ? '028' : applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
 }
 const MIGRATION_NAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*(\.bootstrap)?\.sql$/;
 const LANES = new Set(['migration', 'bootstrap']);
@@ -1027,7 +1028,7 @@ async function assertAndAssumeMigrationIdentity(client, manifest, migrations, se
     assertGlobalOrder(migrations, applied);
   }
 
-  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
+  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
     throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog attestation.');
   }
 
@@ -1547,6 +1548,8 @@ async function runMigration(client, migration, ledgerMode, { post020Applied = fa
       } else if (migration.filename === METRICS_GUARD_MIGRATION && post020Applied) {
         await assertBootstrapIdentity(client);
         if (await attestActivatedCapabilities(client, '028') !== 'active') throw new Error('ACTIVATION_PENDING: 029 requires active 028 capabilities.');
+      } else if (migration.filename === HOUSEHOLD_BUDGET_MIGRATION && post020Applied) {
+        if (await attestActivatedCapabilities(client, '029') !== 'active') throw new Error('ACTIVATION_PENDING: 030 requires active 029 capabilities.');
       } else {
         throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog transition.');
       }
@@ -1783,8 +1786,11 @@ async function main() {
         console.log(`BOUNDARY ${migration.filename} requires --lane ${migration.lane}`);
         return;
       }
-      if (migration.filename === METRICS_GUARD_MIGRATION && (!expectedPending || expectedPending.size !== 1 || !expectedPending.has(METRICS_GUARD_MIGRATION))) {
-        throw new Error('029 requires explicit MIGRATION_EXPECTED_PENDING containing only the metrics repair.');
+      if (migration.filename === METRICS_GUARD_MIGRATION && (!expectedPending || !expectedPending.has(METRICS_GUARD_MIGRATION) || !(expectedPending.size === 1 || (expectedPending.size === 2 && expectedPending.has(HOUSEHOLD_BUDGET_MIGRATION))))) {
+        throw new Error('029 requires explicit MIGRATION_EXPECTED_PENDING containing the metrics repair and only its reviewed 030 successor, if pending.');
+      }
+      if (migration.filename === HOUSEHOLD_BUDGET_MIGRATION && (!expectedPending || expectedPending.size !== 1 || !expectedPending.has(HOUSEHOLD_BUDGET_MIGRATION))) {
+        throw new Error('030 requires explicit MIGRATION_EXPECTED_PENDING containing only the household budget migration.');
       }
       console.log(`APPLY ${migration.filename}`);
       const post020Applied = migrations.some((entry) => entry.prefix >= 20 && applied.has(entry.filename));

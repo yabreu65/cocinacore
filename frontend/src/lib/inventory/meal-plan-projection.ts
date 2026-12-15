@@ -1,7 +1,7 @@
 import {
   detectInventoryCategory,
   HOUSEHOLD_CATEGORIES, LEGACY_CATEGORIES,
-  normalizeInventoryName,
+  ingredientIdentity,
   type InventoryCategory,
 } from './normalize-inventory';
 import {
@@ -167,7 +167,7 @@ export function buildMealPlanInventoryProjection(
 ): MealPlanInventoryProjection {
   const compared = compareRecipeRequirementsToInventory(mealPlanRecipes, inventoryItems);
   const invMap = new Map(
-    inventoryItems.map((item) => [normalizeInventoryName(item.ingredient_name), item])
+    inventoryItems.map((item) => [ingredientIdentity(item.ingredient_name), item])
   );
   const items = compared
     .map((item) => toProjectionItem(item, invMap.get(item.normalizedName)))
@@ -307,7 +307,7 @@ export function buildQuantifiedShoppingList(
     ShoppingListGroupItem & { category: InventoryCategory; estimatedUnitPrice: number | null }
   >();
   const inventoryMap = new Map(
-    inventoryItems.map((item) => [normalizeInventoryName(item.ingredient_name), item])
+    inventoryItems.map((item) => [ingredientIdentity(item.ingredient_name), item])
   );
 
   for (const row of compared) {

@@ -10,7 +10,7 @@ import {
   parseExactQuantity,
   type ExactQuantityBasis,
 } from './exact-quantity';
-import { normalizeInventoryName } from './normalize-inventory';
+import { ingredientIdentity } from './normalize-inventory';
 import { readExactRecipeAmount } from '@/lib/recipes/recipe-amount';
 import {
   type NormalizedUnit,
@@ -162,7 +162,7 @@ export function normalizeRecipeIngredient(input: unknown): RecipeRequirement | n
     const explicit = parseExplicitRecipeLine(countAlias
       ? `${countAlias[1]} unidad ${countAlias[2]}`
       : clean);
-    const normalizedName = normalizeInventoryName(explicit.name);
+    const normalizedName = ingredientIdentity(explicit.name);
     if (!normalizedName) return null;
     const numeric = explicit.amount ? quantityNumber(explicit.amount) : null;
     const known = numeric !== null && Number.isFinite(numeric) && numeric > 0;
@@ -181,7 +181,7 @@ export function normalizeRecipeIngredient(input: unknown): RecipeRequirement | n
     if (!parsed.name) return null;
     return {
       ingredientName: parsed.name,
-      normalizedName: normalizeInventoryName(parsed.name),
+      normalizedName: ingredientIdentity(parsed.name),
       requiredQuantity: parsed.quantity,
       ...(parsed.exactQuantityBasis ? { exactQuantityBasis: parsed.exactQuantityBasis } : {}),
       requiredUnit: parsed.unit,
@@ -216,9 +216,10 @@ export function groupRequirementsByIngredient(
 ): RecipeRequirement[] {
   const groups = new Map<string, RecipeRequirement[]>();
   for (const item of requirements) {
-    const group = groups.get(item.normalizedName) ?? [];
+    const key = ingredientIdentity(item.normalizedName);
+    const group = groups.get(key) ?? [];
     group.push(item);
-    groups.set(item.normalizedName, group);
+    groups.set(key, group);
   }
 
   return Array.from(groups.entries())
@@ -299,7 +300,7 @@ export function compareRecipeRequirementsToInventory(
   const groupedRequirements = groupRequirementsByIngredient(requirements);
   const inventoryByName = new Map<string, InventoryComparableItem[]>();
   for (const item of inventoryItems) {
-    const key = normalizeInventoryName(item.ingredient_name);
+    const key = ingredientIdentity(item.ingredient_name);
     const current = inventoryByName.get(key) ?? [];
     current.push(item);
     inventoryByName.set(key, current);

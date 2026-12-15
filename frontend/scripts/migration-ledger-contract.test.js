@@ -170,7 +170,7 @@ test('requires active 023 capabilities before applying or verifying migration 02
   // eslint-disable-next-line @typescript-eslint/no-require-imports -- Inspect the CommonJS migration runner source as a static contract.
   const runner = require('node:fs').readFileSync(require.resolve('./run-migrations.js'), 'utf8');
   assert.ok(runner.includes("const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql'"));
-  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION].includes(migration.filename)'));
+  assert.ok(runner.includes('FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION].includes(migration.filename)'));
   assert.ok(runner.includes('migration.filename === FIRST_ADMIN_MIGRATION && post020Applied'));
   assert.ok(runner.includes("attestActivatedCapabilities(client, '023')"));
 });

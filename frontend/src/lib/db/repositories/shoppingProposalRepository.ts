@@ -18,6 +18,7 @@ type Source =
       status: 'loaded';
       plan: UserMealPlanRow;
       proposal: PredictiveShoppingProposal;
+      inventoryItems: RecipeInventoryItemRow[];
       legacyFingerprint: string | null;
     };
 
@@ -68,6 +69,7 @@ export async function withShoppingProposalSource<T>(
         status: 'loaded',
         plan,
         proposal: buildPredictiveShoppingProposal(input),
+        inventoryItems: inventory.rows,
         legacyFingerprint: createLegacyUtcShoppingFingerprint(input),
       });
     },

@@ -12,7 +12,7 @@ import {
   normalizeUnit,
   parseQuantity,
 } from '@/lib/inventory/quantity-normalization';
-import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
+import { ingredientIdentity } from '@/lib/inventory/normalize-inventory';
 import {
   mealConsumptionKey,
   parseMealConsumptionPayload,
@@ -190,7 +190,7 @@ function buildRequirements(
             : null;
         requirements.push({
           ingredientName: ingredient.name,
-          normalizedName: normalizeInventoryName(ingredient.name),
+          normalizedName: ingredientIdentity(ingredient.name),
           requiredQuantity: requiredUnit === 'unknown' ? null : quantity,
           requiredUnit,
           usedInRecipes: [`${meal.title} · ${scheduledDate}`],
@@ -248,7 +248,7 @@ function selectInventoryForForecast(
   const uncertainNames = new Set<string>();
 
   for (const item of inventoryItems) {
-    const normalizedName = normalizeInventoryName(item.ingredient_name);
+    const normalizedName = ingredientIdentity(item.ingredient_name);
     const expirationDate =
       typeof item.expiration_date === 'string'
         ? normalizeExpirationDate(item.expiration_date)
@@ -269,7 +269,7 @@ function markUnquantifiedInventoryUnknown(
 ): MealPlanProjectionItem[] {
   return items.map((item) => {
     const matchingRows = inventoryItems.filter(
-      (inventory) => normalizeInventoryName(inventory.ingredient_name) === item.normalizedName
+      (inventory) => ingredientIdentity(inventory.ingredient_name) === item.normalizedName
     );
     if (matchingRows.length === 0) return asUnknown(item);
 

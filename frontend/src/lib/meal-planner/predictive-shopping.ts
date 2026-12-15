@@ -2,7 +2,7 @@ import { postgresLegacyUtcTimestamp } from '@/lib/db/postgres-timestamp';
 import { createHash } from 'node:crypto';
 import type { RecipeInventoryItemRow, ShoppingListItemRow } from '@/lib/db/types';
 import { buildMealPlanCoverageForecast, type MealPlanCoverageForecast } from './coverage-forecast';
-import { normalizeInventoryName } from '@/lib/inventory/normalize-inventory';
+import { ingredientIdentity } from '@/lib/inventory/normalize-inventory';
 import { getLocalDateInTimeZone, type StructuredMealPlan } from './structured-plan';
 
 export type PredictiveShoppingStatus = 'ready' | 'unknown';
@@ -68,7 +68,7 @@ function stableValue(value: unknown): unknown {
 function currentShoppingIdentity(rows: ShoppingListItemRow[]): Map<string, ShoppingListItemRow[]> {
   const byName = new Map<string, ShoppingListItemRow[]>();
   for (const row of rows) {
-    const normalizedName = normalizeInventoryName(row.ingredient_name);
+    const normalizedName = ingredientIdentity(row.ingredient_name);
     if (!normalizedName) continue;
     const existing = byName.get(normalizedName) ?? [];
     existing.push(row);
@@ -111,9 +111,7 @@ function hasInventoryEvidence(
   inventoryItems: RecipeInventoryItemRow[],
   normalizedName: string
 ): boolean {
-  return inventoryItems.some(
-    (item) => normalizeInventoryName(item.ingredient_name) === normalizedName
-  );
+  return inventoryItems.some((item) => ingredientIdentity(item.ingredient_name) === normalizedName);
 }
 
 export function createPredictiveShoppingFingerprint(
@@ -123,6 +121,7 @@ export function createPredictiveShoppingFingerprint(
     ? getLocalDateInTimeZone(input.now, input.plan.schedule.timeZone)
     : null;
   const payload = {
+    ingredientIdentityVersion: 2,
     horizonDays: input.horizonDays,
     scheduleDate,
     plan: input.plan,
