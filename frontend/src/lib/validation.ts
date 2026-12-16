@@ -10,6 +10,8 @@ import { readExactRecipeAmount, recipeAmountForImport } from '@/lib/recipes/reci
 export const RecipeGenerateSchema = z.object({
   ingredients: z.array(z.string().min(1).max(200)).max(30).optional().default([]),
   strictIngredients: z.boolean().optional(),
+  leftoverId: z.string().uuid().optional(),
+  leftoverReviewed: z.literal(true).optional(),
   plannedIngredients: z.array(z.object({
     name: z.string().trim().min(1).max(200),
     quantity: z.number().finite().positive().nullable(),

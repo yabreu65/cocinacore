@@ -52,6 +52,11 @@ function structuredMealPlanText() {
 function structuredRecipeText(body) {
   const prompt = body.contents?.[0]?.parts?.[0]?.text ?? '';
   const servings = Number(/servings debe ser (\d+)/.exec(prompt)?.[1] ?? 4);
+  if (prompt.includes('APROVECHAMIENTO OBLIGATORIO:') && prompt.includes('"name":"Pollo al horno"')) return JSON.stringify({
+    outcome:'recipe',title:'Salteado de pollo aprovechado',servings,
+    ingredients:[{name:'Pollo al horno',quantity:'1',unit:'porciones',quantityNote:null},{name:'tomate',quantity:'1',unit:'unidad',quantityNote:null}],
+    steps:['Corta el tomate.','Calienta el pollo al horno con el tomate hasta alcanzar 74 °C en el centro.','Sirve caliente.'],
+  });
   return JSON.stringify({
     outcome: 'recipe', title: 'Pollo conectado determinista', servings,
     ingredients: [

@@ -2036,7 +2036,7 @@ admin_sql "$DB" "select c.relname,p.polname,p.polcmd,p.polpermissive,case when c
 # and 029 metrics). A 020 catalog is not a valid runtime for that code.
 STAGE=current-schema-application-regressions
 set_check current-schema-migrations
-MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql migrate --stop-after 023 >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture migrations 021-023 failed'; }
+MIGRATION_EXPECTED_PENDING=021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql migrate --stop-after 023 >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture migrations 021-023 failed'; }
 # Use the same first-admin role preparer as the standalone installer, with
 # disposable input and no account provisioning. No historical SQL is edited.
 FIRST_ADMIN_FIXTURE_PASSWORD=$(openssl rand -hex 32)
@@ -2044,18 +2044,18 @@ docker cp "$ROOT/scripts/provision-first-platform-admin-roles.sql" "$CONTAINER:/
 printf '%s\n%s\n%s\n' "$DB" "$FIRST_ADMIN_FIXTURE_PASSWORD" "$FIRST_ADMIN_FIXTURE_PASSWORD" |
   docker exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U cocinacore -d "$DB" -f /tmp/provision-first-platform-admin-roles.sql >"$LOG" 2>&1 || fail 'current fixture first-admin role preparation failed'
 unset FIRST_ADMIN_FIXTURE_PASSWORD
-MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql migrate --stop-after 024 >"$LOG" 2>&1 || fail 'current fixture migration 024 failed'
-MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql migrate --stop-after 025 >"$LOG" 2>&1 || fail 'current fixture migration 025 failed'
-MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql migrate --stop-after 026 >"$LOG" 2>&1 || fail 'current fixture migration 026 failed'
-MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql migrate --stop-after 028 >"$LOG" 2>&1 || fail 'current fixture migrations 027-028 failed'
+MIGRATION_EXPECTED_PENDING=024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql migrate --stop-after 024 >"$LOG" 2>&1 || fail 'current fixture migration 024 failed'
+MIGRATION_EXPECTED_PENDING=025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql migrate --stop-after 025 >"$LOG" 2>&1 || fail 'current fixture migration 025 failed'
+MIGRATION_EXPECTED_PENDING=026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql migrate --stop-after 026 >"$LOG" 2>&1 || fail 'current fixture migration 026 failed'
+MIGRATION_EXPECTED_PENDING=027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql migrate --stop-after 028 >"$LOG" 2>&1 || fail 'current fixture migrations 027-028 failed'
 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" \
-  MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql \
+  MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql \
   node "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap >"$LOG" 2>&1 || fail 'current fixture migration 029 failed'
-MIGRATION_EXPECTED_PENDING=030_household_budget.sql migrate >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture migration 030 failed'; }
+MIGRATION_EXPECTED_PENDING=030_household_budget.sql,031_household_leftovers.sql migrate >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture migrations 030–031 failed'; }
 migrate --verify-complete >"$LOG" 2>&1 || { report_verify_failure "$LOG" 1 >&2; fail 'current fixture verification failed'; }
 grep -q 'Migration ledger is complete' "$LOG" || fail 'current fixture did not attest complete'
 [ "$(admin_sql "$DB" 'select count(*) from public.schema_migrations')" = "$(manifest_migration_count "$ROOT/db/migrations/manifest.json")" ] || fail 'current fixture has an incomplete migration ledger'
-printf '%s\n' 'PASS: current application fixture migrated and attested through 030'
+printf '%s\n' 'PASS: current application fixture migrated and attested through 031'
 
 set_check current-schema-http-and-application-regressions
 admin_sql postgres "CREATE DATABASE signup_real_disposable TEMPLATE $DB"
@@ -2195,7 +2195,7 @@ admin_sql postgres "REVOKE CONNECT ON DATABASE signup_real_disposable FROM cocin
 admin_sql postgres "DROP DATABASE signup_real_disposable WITH (FORCE)" >/dev/null
 admin_sql postgres "DROP ROLE cocinacore_metrics_public_probe; DROP ROLE cocinacore_writer_public_probe; DROP ROLE cocinacore_global_public_probe; DROP ROLE postgres" >/dev/null
 [ "$(admin_sql postgres "select count(*) from pg_database where datname='signup_real_disposable'")" = 0 ] || fail 'application-regression disposable clone was not dropped'
-printf '%s\n' 'PASS: actual HTTP signup, login, sessions, password reset and directed RLS application regressions passed on current schema 030'
+printf '%s\n' 'PASS: actual HTTP signup, login, sessions, password reset and directed RLS application regressions passed on current schema 031'
 
 
 STAGE=final-cleanup

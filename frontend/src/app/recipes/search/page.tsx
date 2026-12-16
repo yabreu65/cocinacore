@@ -56,6 +56,8 @@ interface RecipeSearchResult {
 
 function RecipeSearchContent() {
   const searchParams = useSearchParams();
+  const leftoverId=searchParams.get('leftoverId');
+  const [leftoverReviewed,setLeftoverReviewed]=useState(false);
   const todayFields = buildTodayRecipeRequestFields(new URLSearchParams(searchParams.toString()));
   const [ingredients, setIngredients] = useState(todayFields?.ingredients.join('\n') ?? '');
   const [recipeName, setRecipeName] = useState(todayFields?.recipeName ?? '');
@@ -63,7 +65,7 @@ function RecipeSearchContent() {
   const [intent, setIntent] = useState<'named' | 'ingredients' | 'surprise'>(
     todayFields?.recipeName ? 'named' : 'ingredients'
   );
-  const [mode, setMode] = useState<'free' | 'rag'>('rag');
+  const [mode, setMode] = useState<'free' | 'rag'>(leftoverId?'free':'rag');
   const [libraryKind, setLibraryKind] = useState<'all'|'global'|'private'|'book'>('all');
   const [books, setBooks] = useState<SearchableBook[]>([]);
   const [bookKey, setBookKey] = useState('');
@@ -126,6 +128,7 @@ function RecipeSearchContent() {
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
+    if(leftoverId&&!leftoverReviewed){setError('Confirma la conservación y composición de la comida guardada antes de buscar.');return;}
     if (generationLock.current || importLock.current || reviewing) return;
     if (intent === 'named' && !recipeName.trim()) {
       setError('Escribí qué plato querés preparar.');
@@ -144,7 +147,7 @@ function RecipeSearchContent() {
       } else libraryScope = {kind:libraryKind};
     }
     const payload = {...buildRecipeGenerationRequestPayload({
-      strictIngredients: intent === 'ingredients',
+      strictIngredients: !leftoverId && intent === 'ingredients',
       mode,
       ingredients: intent === 'surprise' ? '' : ingredients,
       recipeName: intent === 'surprise' ? '' : recipeName,
@@ -157,7 +160,7 @@ function RecipeSearchContent() {
             availableTimeMinutes:
               time === 'none' ? null : Number(time === 'custom' ? customTime : time),
           }),
-    }), ...(libraryScope ? {libraryScope} : {})};
+    }), ...(libraryScope ? {libraryScope} : {}),...(leftoverId?{leftoverId,leftoverReviewed:true as const}:{})};
     if (!RecipeGenerateSchema.safeParse(payload).success) {
       setError(
         'Revisá los comensales (1 a 100), el nombre, los ingredientes y las restricciones: máximo 30 ingredientes de 200 caracteres y 10 restricciones de 100 caracteres; tiempo personalizado entre 5 y 240 minutos.'
@@ -282,6 +285,8 @@ function RecipeSearchContent() {
           ) : null}
 
           <form onSubmit={onSubmit} className="grid gap-3">
+            {leftoverId&&<div className="grid gap-2 rounded-xl border border-bistro-border bg-bistro-surface-warm p-3"><strong>Aprovechar comida guardada</strong><p className="text-sm text-bistro-text-secondary">CocinaCore usará las porciones registradas. Comprueba los ingredientes reales y la conservación. Si hay restricciones obligatorias, no sugeriremos reutilizar una comida de composición desconocida.</p><label className="flex items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1 size-5 shrink-0 accent-bistro-action-primary" checked={leftoverReviewed} onChange={e=>setLeftoverReviewed(e.target.checked)}/><span>He revisado la composición y las condiciones reales de conservación.</span></label><Link href="/recipes/inventory/leftovers" className="text-sm font-semibold text-bistro-action-primary underline">Volver a Lo que sobró</Link></div>}
+
             <fieldset className="grid gap-2">
               <legend className="mb-2 text-base font-semibold">¿Qué querés cocinar?</legend>
               {(

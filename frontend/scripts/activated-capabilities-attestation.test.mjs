@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '031'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '032'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -224,4 +224,14 @@ it('030 preserves the 029 guard and checks only the new budget schema and column
   assert.doesNotMatch(loadActivationAttestation('029'), /HOUSEHOLD_BUDGET_030_SCHEMA_MISMATCH/);
   assert.equal(await attestActivatedCapabilities(mockClient('active'), '030'), 'active');
   await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '030'), /ACTIVATION_PENDING/);
+});
+
+it('031 retains the prior contracts and exact leftovers policies', async () => {
+  const sql=loadActivationAttestation('031');
+  assert.match(sql,/HOUSEHOLD_LEFTOVERS_031_SCHEMA_MISMATCH/);
+  assert.match(sql,/HOUSEHOLD_BUDGET_030_SCHEMA_MISMATCH/);
+  assert.match(sql,/leftovers_runtime_insert/);
+  assert.doesNotMatch(loadActivationAttestation('030'),/leftovers_runtime_insert/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'),'031'),'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'),'031'),/ACTIVATION_PENDING/);
 });

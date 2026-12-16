@@ -1426,6 +1426,67 @@
           "identity": "tenants.tenants_budget_check"
         }
       ]
+    },
+    {
+      "id": "031",
+      "filename": "031_household_leftovers.sql",
+      "lane": "migration",
+      "sha256": "48ceaf8ad9eef3f0e1a81db5f8d7435cd251525505ee4d88bb6cd899840cf6d6",
+      "byteLength": 2491,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.household_leftovers"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "household_leftovers.household_leftovers_pkey"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "household_leftovers.household_leftovers_tenant_idx"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.household_leftovers_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.household_leftovers_tenant_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.household_leftovers_user_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.leftovers_name_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.leftovers_portions_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.leftovers_storage_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "household_leftovers.leftovers_revision_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

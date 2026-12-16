@@ -1,3 +1,6 @@
+import { getLeftover } from '@/lib/db/repositories/leftoversRepository';
+import { leftoverRecipeAllowed, usesConfirmedLeftover } from '@/lib/leftovers/recipe-context';
+import type { Leftover } from '@/lib/leftovers/leftover-draft';
 import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { todaySlotForMealType } from '@/lib/recipes/today-handoff';
 import { profileAllergyContext, readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
@@ -343,10 +346,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  const requestedRecipeName = body.recipeName?.trim() ?? '';
+  let leftover: Leftover | null = null;
+  if (body.leftoverId) {
+    if (!user?.tenant || internalWarmupAuthorized) return NextResponse.json({error:'Unauthorized'},{status:401});
+    if(body.plannedIngredients || body.strictIngredients) return NextResponse.json({error:'Usa el modo de aprovechamiento de comidas.'},{status:400});
+    try { leftover=await getLeftover({tenantId:user.tenant.tenantId,userId:user.id},body.leftoverId); }
+    catch { return NextResponse.json({error:'No se pudo verificar la comida guardada.'},{status:503}); }
+    if(!leftover)return NextResponse.json({error:'La comida ya no está disponible.'},{status:404});
+  }
+  const requestedRecipeName = leftover ? 'Nueva receta aprovechando '+leftover.name : body.recipeName?.trim() ?? '';
   const requestedMealType = body.mealType?.trim() ?? '';
   const requestedDay = body.day?.trim() ?? '';
-  const requestedIngredients = normalizeRequestValues(body.plannedIngredients?.map(item => item.name) ?? body.ingredients, 30);
+  const requestedIngredients = normalizeRequestValues(leftover ? [leftover.name,...(body.ingredients??[]).filter(name=>normalizeIngredientName(name)!==normalizeIngredientName(leftover!.name))] : body.plannedIngredients?.map(item => item.name) ?? body.ingredients, 30);
   const plannedIngredients = body.plannedIngredients;
   const strictIngredients = body.strictIngredients === true || plannedIngredients !== undefined;
   if (strictIngredients && (!requestedIngredients.length || requestedIngredients.some(name => !/\p{L}/u.test(name)))) {
@@ -374,6 +385,19 @@ export async function POST(request: NextRequest) {
       }
     : { ...requestProfile, avoid, allergies };
   const hardAllergies = [...new Set([...profileFields.allergies, ...profileFields.avoid])];
+  if(leftover&&!leftoverRecipeAllowed(leftover,Boolean(persistedContext?.profile),hardAllergies,body.leftoverReviewed===true)){
+    return NextResponse.json({error:'Revisa la conservación y configura el perfil culinario. Si hay alergias o restricciones obligatorias, no podemos verificar la composición de un plato ya preparado.',code:'LEFTOVER_REVIEW_REQUIRED'},{status:409});
+  }
+  async function checkLeftoverProposal(result:Pick<CanonicalRecipeResult,'structuredIngredients'>){
+    if(!leftover||!user?.tenant)return null;
+    if(!usesConfirmedLeftover(leftover,result.structuredIngredients))return NextResponse.json({error:'La propuesta no respetó las porciones de la comida guardada. Solicita otra receta.',code:'LEFTOVER_RECIPE_MISMATCH'},{status:422});
+    try{
+      const current=await getLeftover({tenantId:user.tenant.tenantId,userId:user.id},leftover.id);
+      if(!current||current.revision!==leftover.revision||!leftoverRecipeAllowed(current,true,hardAllergies,true))return NextResponse.json({error:'La comida cambió o requiere revisar su conservación. Vuelve a Lo que sobró.',code:'LEFTOVER_REVIEW_REQUIRED'},{status:409});
+    }catch{return NextResponse.json({error:'No se pudo verificar la comida guardada.'},{status:503});}
+    return null;
+  }
+
   let ragContext: { context: string; citations: Citation[]; ragContextUsed: boolean } = {
     context: '',
     citations: [],
@@ -504,7 +528,8 @@ El servidor presenta la propuesta como basada en las fuentes consultadas, no com
 No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consultados las adjunta el servidor.`;
   const freePrompt = 'Genera una receta propia sin mencionar PDFs ni biblioteca. Conserva el plato solicitado; si las restricciones duras lo exigen, adapta sus ingredientes antes de rechazarlo.';
   const plannedInstruction = plannedIngredients ? '\nINGREDIENTES Y CANTIDADES DEL MENÚ (OBLIGATORIO): ' + JSON.stringify(plannedIngredients) + '\nConserva cada fila, nombre, cantidad total y unidad. No agregues ni quites ingredientes. Si quantity es null conserva la cantidad desconocida; no la inventes. Si no puedes preparar el plato con estos datos, devuelve outcome: "unavailable".' : '';
-  const prompt = `${commonPromptHeader}\n${mode === 'rag' && (ragContext.ragContextUsed || !body.libraryScope) ? ragPrompt : freePrompt}\nGenera una sola receta para el plato objetivo.\n${buildGeneratedRecipeInstructions(peopleCount)}${strictIngredients ? '\n' + availabilityInstruction + '\nEn los pasos no menciones alimentos no declarados. Las cantidades absolutas deben coincidir con la lista de ingredientes.' : ''}${plannedInstruction}`;
+  const leftoverInstruction=leftover?'\nAPROVECHAMIENTO OBLIGATORIO: el plato guardado ya está cocinado. Datos: '+JSON.stringify({name:leftover.name,portions:leftover.portions})+'. Usa el nombre exacto en una sola fila de ingredientes, cantidad entera positiva hasta las porciones disponibles, unit: porciones, quantityNote: null. No conviertas porciones a peso ni descompongas el plato en ingredientes crudos. Propón una nueva preparación que realmente use esa fila, con complementos identificables; no afirmes que están disponibles. El plato se conserva refrigerado; no sugieras consumo en frío, recalienta a 74 °C en el centro. No certifiques inocuidad. Si no es viable, outcome unavailable.': '';
+  const prompt = `${commonPromptHeader}\n${mode === 'rag' && (ragContext.ragContextUsed || !body.libraryScope) ? ragPrompt : freePrompt}\nGenera una sola receta para el plato objetivo.\n${buildGeneratedRecipeInstructions(peopleCount)}${strictIngredients ? '\n' + availabilityInstruction + '\nEn los pasos no menciones alimentos no declarados. Las cantidades absolutas deben coincidir con la lista de ingredientes.' : ''}${plannedInstruction}${leftoverInstruction}`;
   const recipeCacheKeyInput: RecipeCacheKeyInput = {
     mode,
     scope: user?.tenant ? { userId: user.id, tenantId: user.tenant.tenantId } : null,
@@ -517,7 +542,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     ...(body.availableTimeMinutes !== undefined ? {availableTimeMinutes:body.availableTimeMinutes} : {}),
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
-    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : ''),
+    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : '') + (leftover ? '-leftover-v1-' + hashRecipeContext({id:leftover.id,revision:leftover.revision,portions:leftover.portions}) : ''),
     provider,
     model,
     chunks: mode === 'rag' && ragContext.context ? [ragContext.context] : [],
@@ -537,6 +562,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
         { status: 502 }
       );
     }
+    const leftoverRejection=await checkLeftoverProposal(cached);if(leftoverRejection)return leftoverRejection;
     const rejection = restrictionRejection(cached, hardAllergies, requestId);
     if (rejection) return rejection;
     if (strictIngredients) {
@@ -640,6 +666,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     const result: CanonicalRecipeResult = {
       recipe, preparation, title, provider, model, mode, structuredIngredients,
     };
+    const leftoverRejection=await checkLeftoverProposal(result);if(leftoverRejection)return leftoverRejection;
     const rejection = restrictionRejection(result, hardAllergies, requestId);
     if (rejection) return rejection;
     if (strictIngredients) {
