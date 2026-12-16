@@ -28,6 +28,7 @@ import ScheduleConfirmation, { localToday } from './ScheduleConfirmation';
 import QuantityReview, { isQuantityReviewCurrent } from './QuantityReview';
 import { WeeklyOverview } from './WeeklyOverview';
 import { MealExchange } from './MealExchange';
+import BatchCooking from './BatchCooking';
 import BudgetCheck from './BudgetCheck';
 import { swapPlannedMeals, plannedCalendarDate, weeklyGroups } from '@/lib/meal-planner/weekly-view';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
@@ -1073,6 +1074,10 @@ export default function MealPlannerPage() {
               disabled={swapBlocked || consumingMealKeys.size>0 || isGenerating || isConfirmingAdaptive}
               onSelectDay={setSelectedDay}
               onSelectWeek={week=>{setSelectedWeek(week);setSelectedDay(weeklyGroups(plan)[week]?.[0]?.dayIndex??1)}} />
+            {activePlanId && plan.schedule?.portionConfirmation && !isLoadingConsumptions && !consumptionError && !swapBlocked && !isGenerating && !isConfirmingAdaptive && (
+              <BatchCooking key={JSON.stringify([activePlanId, selectedWeek, plan.schedule, weeklyGroups(plan)[selectedWeek]])}
+                plan={plan} week={selectedWeek} consumptions={consumptions} />
+            )}
             <div className="mt-3 grid gap-3">
               {plan.days.map((day) => (
                 <section
