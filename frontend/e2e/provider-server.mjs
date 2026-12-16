@@ -161,7 +161,9 @@ const server = http.createServer(async (request, response) => {
       const responseSchema = body.generationConfig?.responseSchema;
       const responseJsonSchema = body.generationConfig?.responseJsonSchema;
       const prompt = body.contents?.[0]?.parts?.[0]?.text;
-      const text = typeof prompt === 'string' && prompt.startsWith('Estima cantidades de ingredientes para revisión humana')
+      const text = typeof prompt==='string' && prompt.startsWith('Eres un chef-editor. Propón UNA sustitución culinaria contextual')
+        ? JSON.stringify({title:'Pasta con salsa de yogur',name:'Yogur natural',quantity:'150',unit:'g',reason:'Aporta cremosidad con un toque ácido. Incorpóralo fuera del fuego para evitar que se corte.',instructions:'Cocina la pasta. Retira del fuego y mezcla con Yogur natural. Sirve inmediatamente.'})
+        : typeof prompt === 'string' && prompt.startsWith('Estima cantidades de ingredientes para revisión humana')
         ? structuredQuantityReviewText(prompt)
         : responseSchema?.properties?.options
         ? structuredTodayText()

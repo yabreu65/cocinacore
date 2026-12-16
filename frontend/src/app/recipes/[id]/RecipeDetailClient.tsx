@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, ChefHat, Clock3, Pencil, UsersRound } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, ChefHat, Clock3, Pencil, UsersRound } from 'lucide-react';
 import { safeFetch } from '@/lib/api';
+import { SubstitutionPanel } from './SubstitutionPanel';
 import { recipeCostSummary, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
@@ -28,6 +29,9 @@ export default function RecipeDetailClient({ id }: { id: string }) {
     lots: InventoryCostLot[];
     currency: InventoryCurrency | null;
   } | null>(null);
+  const [substitution, setSubstitution] = useState<{ versionId: string; index: number } | null>(
+    null
+  );
   useEffect(() => {
     let active = true;
     setCostSource(null);
@@ -228,7 +232,10 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 type="button"
                 disabled={saving}
                 onClick={() => {
-                  if (!mutationLock.current) setEdit((current) => !current);
+                  if (!mutationLock.current) {
+                    setSubstitution(null);
+                    setEdit((current) => !current);
+                  }
                 }}
                 className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-white/40 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-60 sm:flex-none"
               >
@@ -303,10 +310,31 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                   inputMode="numeric"
                   className="h-9 w-14 rounded-lg border border-bistro-border bg-white px-1 text-center text-base"
                   value={servings}
-                  onChange={(e) => setServings(e.target.value)}
+                  onChange={(e) => {
+                    setServings(e.target.value);
+                    setSubstitution(null);
+                  }}
                 />
               </label>
             </div>
+            {!recipe.archived_at &&
+              !edit &&
+              baseServings > 0 &&
+              targetServings !== baseServings && (
+                <p className="mt-3 rounded-xl bg-bistro-surface-warm p-3 text-sm">
+                  Para guardar una sustitución, usa las porciones originales.{' '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setServings(String(baseServings));
+                      setSubstitution(null);
+                    }}
+                    className="font-bold underline"
+                  >
+                    Volver a {baseServings} porciones
+                  </button>
+                </p>
+              )}
             {scaled.partial && (
               <p className="mt-3 rounded-xl bg-bistro-surface-warm p-3 text-sm leading-relaxed text-bistro-text-secondary">
                 Algunas cantidades conservan sus valores originales. Revisá las porciones y las
@@ -321,18 +349,53 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 {scaled.ingredients.map((item, i) => (
                   <li
                     key={[item.name, i].join('-')}
-                    className="flex min-w-0 items-start gap-3 py-3 text-sm leading-relaxed sm:text-base"
+                    className="grid min-w-0 gap-2 py-3 text-sm leading-relaxed sm:text-base"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-bistro-action-primary"
-                    />
-                    <span className="min-w-0 flex-1 break-words">{item.name}</span>
-                    {(item.quantity || item.unit) && (
-                      <span className="max-w-[45%] shrink-0 break-words text-right font-semibold text-bistro-action-secondary">
-                        {[item.quantity, item.unit].filter(Boolean).join(' ')}
-                      </span>
-                    )}
+                    <div className="flex min-w-0 items-start gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full bg-bistro-action-primary"
+                      />
+                      <span className="min-w-0 flex-1 break-words">{item.name}</span>
+                      {(item.quantity || item.unit) && (
+                        <span className="max-w-[45%] shrink-0 break-words text-right font-semibold text-bistro-action-secondary">
+                          {[item.quantity, item.unit].filter(Boolean).join(' ')}
+                        </span>
+                      )}
+                    </div>
+                    {!recipe.archived_at &&
+                      !edit &&
+                      baseServings > 0 &&
+                      targetServings === baseServings &&
+                      (substitution?.versionId === version.id && substitution.index === i ? (
+                        <SubstitutionPanel
+                          key={version.id + '-' + i}
+                          recipeId={id}
+                          version={version}
+                          index={i}
+                          disabled={saving}
+                          onClose={() => setSubstitution(null)}
+                          onApply={(body) =>
+                            mutate(
+                              '/api/recipes/' + encodeURIComponent(id) + '/substitution',
+                              'POST',
+                              body
+                            )
+                          }
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={
+                            saving || !!(substitution && substitution.versionId === version.id)
+                          }
+                          onClick={() => setSubstitution({ versionId: version.id, index: i })}
+                          className="ml-5 inline-flex min-h-11 items-center justify-self-start gap-1.5 rounded-lg px-2 text-sm font-semibold text-bistro-action-primary disabled:opacity-40"
+                          aria-label={'Sustituir ' + item.name}
+                        >
+                          <ArrowLeftRight size={15} aria-hidden="true" /> Sustituir
+                        </button>
+                      ))}
                   </li>
                 ))}
               </ul>

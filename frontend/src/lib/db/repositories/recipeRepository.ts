@@ -1,3 +1,5 @@
+import { applyProposal, restrictionSnapshot, type SubstitutionProposal, sensitivePreparation } from '@/lib/recipes/substitution';
+import { verifySubstitutionToken } from '@/lib/recipes/substitution-token';
 import { effectiveHardRestrictions } from '@/lib/profile/mobile/effective-profile';
 import {
   mapSingleRow,
@@ -540,6 +542,27 @@ export async function appendPersistentRecipeVersion(
       return appendVersionInTransaction(client, scope, recipeId, content);
     })
   );
+}
+
+/** Append only against the reviewed version and current locked culinary profile. */
+export async function appendRecipeSubstitution(recipeId:string,scope:PersistentRecipeScope,versionId:string,index:number,proposal:SubstitutionProposal,token:string):Promise<UserRecipeVersionRow|null>{
+  return safely(()=>transaction(async client=>{
+    await setRecipeRlsContext(client,scope);
+    await lockCulinaryProfileUpdateInTransaction(client,scope.userId,scope.tenantId);
+    const profile=await findCulinaryProfileByUserIdInTransaction(client,scope.userId,scope.tenantId);
+    const terms=await findCulinaryProfileTermsByUserIdInTransaction(client,scope.userId,scope.tenantId);
+    const hard=effectiveHardRestrictions(profile,terms);
+    if(!profile||profile.user_id!==scope.userId||profile.tenant_id!==scope.tenantId||!hard)throw new RecipeRepositoryError('conflict');
+    const restrictions=restrictionSnapshot([...hard.allergies,...hard.avoid]);
+    if(!verifySubstitutionToken(token,{...scope,recipeId,versionId,index},proposal,restrictions))throw new RecipeRepositoryError('conflict');
+    const parent=(await client.query<UserRecipeRow>('select * from public.user_recipes where id=$1 and tenant_id=$2 and user_id=$3 for update',[recipeId,scope.tenantId,scope.userId])).rows[0];
+    if(!parent)return null;
+    const latest=(await client.query<UserRecipeVersionRow>('select * from public.user_recipe_versions where recipe_id=$1 and tenant_id=$2 and user_id=$3 order by version_number desc limit 1',[recipeId,scope.tenantId,scope.userId])).rows[0];
+    if(parent.archived_at||!latest||latest.id!==versionId||!latest.servings||sensitivePreparation(latest.title+' '+latest.instructions))throw new RecipeRepositoryError('conflict');
+    const ingredients=applyProposal(latest.ingredients,index,proposal,restrictions,latest.title);
+    if(!ingredients)throw new RecipeRepositoryError('conflict');
+    return appendVersionInTransaction(client,scope,recipeId,{title:proposal.title,servings:latest.servings,instructions:proposal.instructions,ingredients});
+  }));
 }
 
 export async function listPersistentRecipeVersions(
