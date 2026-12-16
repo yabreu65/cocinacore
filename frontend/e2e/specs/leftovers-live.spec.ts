@@ -60,7 +60,8 @@ test('opt-in actual OpenAI recipe with persisted prepared food', async ({ page }
   );
   expect(response.status()).toBe(200);
   expect(result.provider).toBe('openai');
-  expect(result.cached).toBe(false);
+  // The new-generation response omits cached; cache hits explicitly set it to true.
+  expect(result.cached).not.toBe(true);
   expect(result.servings).toBe(2);
   expect(result.recipeHistoryId).toBeTruthy();
   expect(usesConfirmedLeftover(item, result.structuredIngredients ?? [])).toBe(true);
