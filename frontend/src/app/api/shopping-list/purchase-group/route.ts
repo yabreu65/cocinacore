@@ -1,40 +1,17 @@
 import { parsePurchasePrice } from '@/lib/inventory/purchase-price';
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
+import { shoppingPurchaseSchema } from '@/lib/inventory/shopping-purchase-schema';
 import { requireUser } from '@/lib/auth/server';
 import {
   confirmShoppingProductPurchase,
   ShoppingGroupPurchaseError,
 } from '@/lib/db/repositories/shoppingListRepository';
 
-const bodySchema = z
-  .object({
-    groupKey: z.string().min(1).max(240),
-    rows: z
-      .array(
-        z
-          .object({
-            id: z.string().uuid(),
-            ingredientName: z.string().min(1).max(200),
-            quantity: z.string().max(128).nullable(),
-          })
-          .strict()
-      )
-      .min(1)
-      .max(250),
-    actualQuantity: z.string().min(3).max(64),
-    purchasePrice: z
-      .object({ amount: z.string().max(16), currency: z.string().max(3) })
-      .strict()
-      .optional(),
-  })
-  .strict();
-
 export async function POST(request: NextRequest) {
   try {
     const user = await requireUser(request, 'Unauthorized');
     if (!user.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    const parsed = shoppingPurchaseSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       return NextResponse.json({ error: 'Datos de compra inválidos.' }, { status: 400 });
     }

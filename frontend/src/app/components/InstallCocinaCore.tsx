@@ -78,6 +78,6 @@ export default function InstallCocinaCore() {
       </div>
     </>}
     {message && <p role="status" className="mt-2 text-sm">{message}</p>}
-    <p className="mt-3 text-xs text-bistro-text-secondary">Necesita internet. Tus recetas, perfil e inventario no se guardan en la caché de la aplicación; no se registran compras sin conexión.</p>
+    <p className="mt-3 text-xs text-bistro-text-secondary">Tus recetas, perfil e inventario requieren Internet y no se guardan en la caché. En Compras puedes preparar una lista sin conexión en un dispositivo de confianza; las compras revisadas se sincronizan al recuperar Internet.</p>
   </section>;
 }

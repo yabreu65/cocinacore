@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmOfflineShoppingLogout } from '@/lib/inventory/offline-logout';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -165,6 +166,7 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
   if (!isHouseholdRoute(pathname)) return <>{children}</>;
 
   const logout = async () => {
+    if (!(await confirmOfflineShoppingLogout())) return;
     try {
       const response = await fetch('/api/auth/logout', {
         method: 'POST',
