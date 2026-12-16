@@ -6,7 +6,7 @@ import {
 } from './structured-plan';
 import { plannedCalendarDate, weeklyGroups } from './weekly-view';
 
-export type BatchDish = { key: string; date: string; meal: StructuredMeal };
+export type BatchDish = { key: string; date: string; forToday: boolean; meal: StructuredMeal };
 
 export function pendingDishes(
   plan: StructuredMealPlan,
@@ -22,7 +22,7 @@ export function pendingDishes(
     if (!date || date < today) return [];
     return day.meals.flatMap((meal) => {
       const key = mealConsumptionKey(day.dayIndex, meal.mealType);
-      return consumed[key] || meal.recipeRef ? [] : [{ key, date, meal }];
+      return consumed[key] || meal.recipeRef ? [] : [{ key, date, forToday: date === today, meal }];
     });
   });
 }

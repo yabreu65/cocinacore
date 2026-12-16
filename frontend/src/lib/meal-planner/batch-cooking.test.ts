@@ -89,3 +89,13 @@ describe('C03 weekly batches', () => {
     expect(batch.review).toHaveLength(3);
   });
 });
+
+it('distinguishes today from future portions across local midnight', () => {
+  const plan = fixture();
+  const before = pendingDishes(plan, 0, {}, now);
+  expect(before.filter((d) => d.forToday).map((d) => d.date)).toEqual(['2026-12-02']);
+  expect(before[1].forToday).toBe(false);
+  const after = pendingDishes(plan, 0, {}, new Date('2026-12-03T03:00:00Z'));
+  expect(after.filter((d) => d.forToday).map((d) => d.date)).toEqual(['2026-12-03']);
+  expect(pendingDishes(plan, 1, {}, now).some((d) => d.forToday)).toBe(false);
+});

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { CookingPot, ChevronDown } from 'lucide-react';
+import { CookingPot, ChevronDown, Refrigerator, Snowflake } from 'lucide-react';
 import type { StructuredMealPlan } from '@/lib/meal-planner/structured-plan';
 import type { MealConsumptionPayload } from '@/lib/meal-planner/consumption';
 import { pendingDishes, organizeBatch, type BatchDish } from '@/lib/meal-planner/batch-cooking';
@@ -70,13 +70,14 @@ export default function BatchCooking({
           ref={heading}
           className="scroll-mt-24 font-bistro-heading text-xl font-semibold"
         >
-          {started && count > 0 ? 'Mi tanda' : '¿Qué quieres adelantar?'}
+          {started && count > 0 ? 'Mi cocina' : '¿Qué quieres adelantar?'}
         </h3>
         {!started || !count ? (
           <>
             <p>
-              Elige los platos que vas a preparar juntos. Las recetas vinculadas se preparan por
-              separado.
+              Elige los platos que vas a preparar juntos.
+              {plan.days.some((day) => day.meals.some((meal) => meal.recipeRef)) &&
+                ' Las recetas vinculadas se preparan por separado.'}
             </p>
             {!dishes.length ? (
               <p>Sin platos pendientes para esta tanda.</p>
@@ -107,7 +108,7 @@ export default function BatchCooking({
                   className={button}
                   onClick={() => switchView(true)}
                 >
-                  Organizar tanda {count > 0 && '(' + count + ')'}
+                  Organizar mi cocina {count > 0 && '(' + count + ')'}
                 </button>
               </>
             )}
@@ -152,13 +153,40 @@ export default function BatchCooking({
               )}
             </div>
             <h4 className="font-semibold">2. Prepara y separa por día</h4>
-            <p>
-              Las marcas solo se mantienen en esta vista y no descuentan ingredientes de tu
-              despensa.
+            <div className="grid gap-2">
+              <div
+                role="status"
+                className="flex justify-between font-semibold text-bistro-action-primary"
+              >
+                <span>
+                  {ready === count ? '¡Tanda lista!' : ready + ' de ' + count + ' platos'}
+                </span>
+                <span>{Math.round((100 * ready) / count)}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Platos preparados"
+                aria-valuemin={0}
+                aria-valuemax={count}
+                aria-valuenow={ready}
+                className="h-2 overflow-hidden rounded-full bg-bistro-border"
+              >
+                <div
+                  className="h-full rounded-full bg-bistro-action-primary"
+                  style={{ width: (100 * ready) / count + '%' }}
+                />
+              </div>
+            </div>
+            <p className="text-xs text-bistro-text-secondary">
+              Las marcas duran solo en esta vista y no afectan tu despensa.
             </p>
-            <p role="status" className="font-semibold text-bistro-action-primary">
-              {ready === count ? '¡Tanda lista!' : ready + ' de ' + count + ' listos'}
-            </p>
+            <div className="rounded-xl bg-bistro-page p-3">
+              <h5 className="font-semibold">Si cocinas hoy</h5>
+              <p>
+                Divide la comida cocida en porciones pequeñas. Enfría y guarda en la primera hora,
+                especialmente si lleva arroz.
+              </p>
+            </div>
             {batch.order.map((d) => (
               <div key={d.key} className="rounded-xl border border-bistro-border p-3">
                 <label className="flex min-h-11 cursor-pointer items-center gap-3">
@@ -178,6 +206,26 @@ export default function BatchCooking({
                     </li>
                   ))}
                 </ul>
+                {d.forToday ? (
+                  <p className="mt-2 flex items-start gap-2 rounded-lg bg-emerald-50 p-2 text-emerald-900">
+                    <Refrigerator size={18} className="shrink-0" aria-hidden />
+                    <span>
+                      <strong>Heladera · 5 °C o menos</strong>
+                      <br />
+                      Si no lo sirves ahora, guárdalo para hoy.
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-2 flex items-start gap-2 rounded-lg bg-sky-50 p-2 text-sky-900">
+                    <Snowflake size={18} className="shrink-0" aria-hidden />
+                    <span>
+                      <strong>Freezer · −18 °C</strong>
+                      <br />
+                      Congela hoy si el plato lo permite. Si no, prepáralo el día que lo vas a
+                      comer.
+                    </span>
+                  </p>
+                )}
               </div>
             ))}
             <button
@@ -189,7 +237,7 @@ export default function BatchCooking({
                 switchView(false);
               }}
             >
-              Nueva tanda
+              Organizar otra tanda
             </button>
           </>
         )}
