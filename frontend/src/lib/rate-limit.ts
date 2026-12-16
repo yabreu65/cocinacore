@@ -39,6 +39,8 @@ const ROUTE_CONFIGS: Record<string, RateLimitConfig> = {
   'owner-openai-usage': { limit: 6, windowSeconds: 60 },
   today: { limit: 5, windowSeconds: 60 },
   'recipe-generate': { limit: 10, windowSeconds: 60 },
+  'event-menu-user': { limit: 5, windowSeconds: 3600 },
+  'event-menu-tenant': { limit: 15, windowSeconds: 3600 },
   'substitution-user': { limit: 8, windowSeconds: 3600 },
   'substitution-tenant': { limit: 24, windowSeconds: 3600 },
   'meal-plan': { limit: 5, windowSeconds: 60 },

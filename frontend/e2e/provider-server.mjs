@@ -52,6 +52,14 @@ function structuredMealPlanText() {
 function structuredRecipeText(body) {
   const prompt = body.contents?.[0]?.parts?.[0]?.text ?? '';
   const servings = Number(/servings debe ser (\d+)/.exec(prompt)?.[1] ?? 4);
+  if (prompt.startsWith('MENÚ DE EVENTO C05.')) {
+    const recipe = (title, ingredients, steps) => ({ outcome: 'recipe', title, servings, ingredients: ingredients.map(([name,quantity,unit]) => ({name,quantity,unit,quantityNote:null})), steps });
+    return JSON.stringify({ outcome: 'menu', dishes: [
+      recipe('Tostadas de tomate', [['tomate','200','g'],['pan','8','unidades']], ['Tuesta el pan.', 'Corta el tomate y colócalo sobre el pan.']),
+      recipe('Pollo con tomate al horno', [['pollo','1','kg'],['tomate','800','g']], ['Corta el tomate.', 'Hornea el pollo con el tomate hasta alcanzar 74 °C en el centro del pollo.']),
+      recipe('Compota de manzana', [['manzana','1','kg']], ['Corta la manzana y cocina a fuego suave hasta ablandar.'])
+    ]});
+  }
   if (prompt.includes('COMIDA RÁPIDA:')) return JSON.stringify({
     outcome:'recipe',title:'Tostadas con tomate y huevo',servings,estimatedTotalMinutes:12,
     ingredients:[{name:'pan',quantity:'4',unit:'unidades',quantityNote:null},{name:'tomate',quantity:'200',unit:'g',quantityNote:null},{name:'huevo',quantity:'2',unit:'unidades',quantityNote:null}],
@@ -166,7 +174,7 @@ const server = http.createServer(async (request, response) => {
       const responseSchema = body.generationConfig?.responseSchema;
       const responseJsonSchema = body.generationConfig?.responseJsonSchema;
       const prompt = body.contents?.[0]?.parts?.[0]?.text;
-      const text = typeof prompt==='string' && prompt.startsWith('Eres un chef-editor. Propón UNA sustitución culinaria contextual')
+      const text = typeof prompt === 'string' && prompt.startsWith('MENÚ DE EVENTO C05.') ? structuredRecipeText(body) : typeof prompt==='string' && prompt.startsWith('Eres un chef-editor. Propón UNA sustitución culinaria contextual')
         ? JSON.stringify({title:'Pasta con salsa de yogur',name:'Yogur natural',quantity:'150',unit:'g',reason:'Aporta cremosidad con un toque ácido. Incorpóralo fuera del fuego para evitar que se corte.',instructions:'Cocina la pasta. Retira del fuego y mezcla con Yogur natural. Sirve inmediatamente.'})
         : typeof prompt === 'string' && prompt.startsWith('Estima cantidades de ingredientes para revisión humana')
         ? structuredQuantityReviewText(prompt)
