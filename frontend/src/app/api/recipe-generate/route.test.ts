@@ -253,6 +253,56 @@ describe('POST /api/recipe-generate', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
+  it('generates a quick meal through the configured OpenAI provider; checks cache and pantry',async()=>{
+    vi.stubEnv('AI_PROVIDER','openai');
+    loadPersistedRecipeContextMock.mockResolvedValueOnce(persistedContext({quickLots:[{ingredient_name:'tomate',quantity:'500',unit:'g',expiration_date:null}]}));
+    openAIMock.mockResolvedValueOnce({text:JSON.stringify({outcome:'recipe',title:'Tomates a la plancha',servings:2,ingredients:[{name:'tomate',quantity:'200',unit:'g',quantityNote:null},{name:'aceite',quantity:'10',unit:'ml',quantityNote:null}],steps:['Cocina el tomate con el aceite.'],estimatedTotalMinutes:12})});
+    const payload={mode:'free',quickMinutes:15,peopleCount:2};
+    const response=await POST(request(payload) as unknown as NextRequest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({estimatedTotalMinutes:12,ingredientsToCheck:['aceite'],recipeHistoryId:'history-1',servings:2});
+    expect(loadPersistedRecipeContextMock).toHaveBeenCalledWith('user-1','tenant-1',true);
+    expect((openAIMock.mock.calls[0]?.[0] as {prompt:string}).prompt).toContain('COMIDA RÁPIDA');
+    expect((buildRecipeCacheKeyMock.mock.calls.at(-1)?.[0] as {contextVersion:string}).contextVersion).toContain('-quick-v1-15');
+    getCachedRecipeMock.mockResolvedValueOnce(setCachedRecipeMock.mock.calls[0]?.[1]);
+    const again=await POST(request(payload) as unknown as NextRequest);
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({estimatedTotalMinutes:12,cached:true,ingredientsToCheck:['tomate','aceite']});
+    expect(openAIMock).toHaveBeenCalledTimes(1);
+  });
+  it.each([undefined,31])('rejects a quick proposal without a usable time estimate (%s) before history',async(time)=>{
+    fetchMock.mockResolvedValueOnce(providerResponse({...fixtureCandidate('Tomates\nINGREDIENTES\n- 2 unidades tomate'),estimatedTotalMinutes:time}));
+    const response=await POST(request({mode:'free',quickMinutes:15}) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+    expect(setCachedRecipeMock).not.toHaveBeenCalled();
+  });
+  it('does not return stale cached time estimates and authenticates quick requests',async()=>{
+    getCachedRecipeMock.mockResolvedValueOnce({estimatedTotalMinutes:40});
+    fetchMock.mockResolvedValueOnce(providerResponse({...fixtureCandidate('Tomates\nINGREDIENTES\n- 2 unidades tomate'),estimatedTotalMinutes:8}));
+    const ok=await POST(request({mode:'free',quickMinutes:10}) as unknown as NextRequest);
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({estimatedTotalMinutes:8});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    requireUserMock.mockResolvedValueOnce({id:'no-tenant',tenant:null});
+    const denied=await POST(request({mode:'free',quickMinutes:10}) as unknown as NextRequest);
+    expect(denied.status).toBe(401);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('does not accept unsupported quick times or mixed intents',async()=>{
+    for(const payload of [{quickMinutes:5},{quickMinutes:15,mode:'rag'},{quickMinutes:15,ingredients:['tomate']}]){
+      const response=await POST(request(payload) as unknown as NextRequest);
+      expect(response.status).toBe(400);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('preserves profile restrictions in rapid recipes',async()=>{
+    fetchMock.mockResolvedValueOnce(providerResponse({...fixtureCandidate('Maní\nINGREDIENTES\n- 2 unidades maní'),estimatedTotalMinutes:8}));
+    const response=await POST(request({mode:'free',quickMinutes:10}) as unknown as NextRequest);
+    expect(response.status).toBe(422);
+    expect(createRecipeHistoryMock).not.toHaveBeenCalled();
+  });
+
   it.each(['free', 'rag'] as const)('accepts only confirmed ingredients in strict %s mode', async (mode) => {
     fetchMock.mockResolvedValueOnce(providerResponse({
       outcome: 'recipe', title: 'Arroz con tomate y huevo', servings: 4,

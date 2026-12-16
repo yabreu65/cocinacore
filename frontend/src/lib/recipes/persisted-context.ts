@@ -10,6 +10,8 @@ import {
   type PersistedMealPlanProfileContext,
 } from '@/lib/meal-planner/profile-context';
 
+import { pantryCandidates, type PantryLot } from './substitution';
+
 const RECIPE_INVENTORY_MAX_LINES = 30;
 const RECIPE_INVENTORY_MAX_CHARS = 6000;
 const RECIPE_INVENTORY_NAMES_MAX_ITEMS = 12;
@@ -22,6 +24,7 @@ export interface PersistedRecipeContext {
   inventoryNames: string[];
   profile: PersistedMealPlanProfileContext | null;
   profileContext: string;
+  quickLots?: PantryLot[];
 }
 
 function boundInventoryLines(lines: readonly string[]): string[] {
@@ -48,7 +51,8 @@ function inventoryNameFromLine(line: string): string | null {
 
 export async function loadPersistedRecipeContext(
   userId: string,
-  tenantId: string
+  tenantId: string,
+  quick = false
 ): Promise<PersistedRecipeContext> {
   const [items, profile, terms] = await Promise.all([
     listInventoryItemsByTenant(tenantId, undefined, undefined, {}, { tenantId, userId }),
@@ -56,13 +60,16 @@ export async function loadPersistedRecipeContext(
     findCulinaryProfileTermsByUserId(userId, tenantId),
   ]);
 
-  const inventoryLines = boundInventoryLines(buildMealPlanInventoryContext(items, tenantId));
+  const now = new Date();
+  const quickLots = quick ? items.filter(item => item.tenant_id === tenantId && pantryCandidates([item], now).length > 0) : undefined;
+  const inventoryLines = boundInventoryLines(buildMealPlanInventoryContext(quickLots ?? items, tenantId));
   const persistedProfile = buildPersistedMealPlanProfileContext(profile, terms, userId, tenantId);
 
   if ((profile || terms.length > 0) && !persistedProfile) throw new Error('Invalid persisted culinary profile');
 
   return {
     inventoryLines,
+    ...(quickLots ? {quickLots} : {}),
     inventoryContext: inventoryLines.join('\n') || EMPTY_PERSISTED_INVENTORY_MARKER,
     inventoryNames: inventoryLines
       .map(inventoryNameFromLine)

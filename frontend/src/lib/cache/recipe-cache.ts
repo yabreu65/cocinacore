@@ -9,6 +9,7 @@ import { recipeImportIngredients, renderRecipeDisplay } from '@/lib/recipes/reci
 export type CachedRecipe = {
   recipe: string;
   preparation?: string;
+  estimatedTotalMinutes?: number;
   title: string;
   provider: 'gemini' | 'openai';
   model?: string;
@@ -125,6 +126,7 @@ function getRedisClient(): Redis | null {
 const cachedRecipeSchema = z.object({
   recipe: z.string().min(1).max(20_000),
   preparation: z.string().min(1).max(20_000).optional(),
+  estimatedTotalMinutes: z.number().int().min(1).max(240).optional(),
   title: z.string().trim().min(1).max(200),
   provider: z.enum(['gemini', 'openai']),
   model: z.string().optional(),

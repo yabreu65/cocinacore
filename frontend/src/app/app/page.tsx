@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { Clock, ChevronRight } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { safeFetch } from '@/lib/api';
@@ -105,6 +106,11 @@ export default function DashboardPage() {
             <span aria-hidden="true">›</span>
           </Link>
         )}
+        {data && <Link href="/recipes/quick" className="mt-3 flex min-h-16 items-center gap-3 rounded-2xl bg-bistro-inverse px-4 py-3 text-white">
+          <Clock size={25} className="shrink-0" aria-hidden/>
+          <span className="min-w-0 flex-1"><strong className="block">¿Poco tiempo para cocinar?</strong><span className="text-sm text-bistro-cream">Encuentra una comida en 10, 15, 20 o 30 min</span></span>
+          <ChevronRight size={20} aria-hidden/>
+        </Link>}
         {data && (
           <TodayRecommendations
             initialSlot={suggestedTodaySlot(new Date().getHours())}

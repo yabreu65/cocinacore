@@ -52,6 +52,11 @@ function structuredMealPlanText() {
 function structuredRecipeText(body) {
   const prompt = body.contents?.[0]?.parts?.[0]?.text ?? '';
   const servings = Number(/servings debe ser (\d+)/.exec(prompt)?.[1] ?? 4);
+  if (prompt.includes('COMIDA RÁPIDA:')) return JSON.stringify({
+    outcome:'recipe',title:'Tostadas con tomate y huevo',servings,estimatedTotalMinutes:12,
+    ingredients:[{name:'pan',quantity:'4',unit:'unidades',quantityNote:null},{name:'tomate',quantity:'200',unit:'g',quantityNote:null},{name:'huevo',quantity:'2',unit:'unidades',quantityNote:null}],
+    steps:['Tuesta el pan.','Corta el tomate.','Cocina los huevos hasta que estén firmes y sirve con el pan y tomate.'],
+  });
   if (prompt.includes('APROVECHAMIENTO OBLIGATORIO:') && prompt.includes('"name":"Pollo al horno"')) return JSON.stringify({
     outcome:'recipe',title:'Salteado de pollo aprovechado',servings,
     ingredients:[{name:'Pollo al horno',quantity:'1',unit:'porciones',quantityNote:null},{name:'tomate',quantity:'1',unit:'unidad',quantityNote:null}],

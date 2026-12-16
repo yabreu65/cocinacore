@@ -30,6 +30,7 @@ const providerRecipeSchema = z.object({
   steps: z.array(singleLine(1000)).max(40),
   // Older responses may still include tips; never discard them to evade validation.
   tips: z.array(singleLine(500)).max(10).optional().default([]),
+  estimatedTotalMinutes: z.number().int().min(1).max(240).nullable().optional(),
 }).strict();
 
 type ProviderRecipe = z.infer<typeof providerRecipeSchema>;
@@ -66,6 +67,15 @@ export const generatedRecipeResponseJsonSchema = {
   },
 } as const;
 
+export const quickRecipeResponseJsonSchema = {
+  ...generatedRecipeResponseJsonSchema,
+  required: [...generatedRecipeResponseJsonSchema.required, 'estimatedTotalMinutes'],
+  properties: {
+    ...generatedRecipeResponseJsonSchema.properties,
+    estimatedTotalMinutes: { type: ['integer', 'null'] },
+  },
+} as const;
+
 export function buildGeneratedRecipeInstructions(servings: number): string {
   return [
     'Devuelve exclusivamente JSON conforme al esquema, sin Markdown, en español.',
@@ -80,6 +90,7 @@ export function buildGeneratedRecipeInstructions(servings: number): string {
 
 export type GeneratedRecipeResult = {
   title: string;
+  estimatedTotalMinutes?: number;
   servings: number;
   recipe: string;
   preparation: string;
@@ -159,7 +170,7 @@ function renderSteps(input: ProviderRecipe, ingredients: readonly StructuredReci
  * is allowed; any supplied positional reference must be valid. Neither prose
  * nor references certify complete ingredients or allergen safety.
  */
-export function parseGeneratedRecipeResponse(raw: string, expectedServings: number): ParseResult {
+export function parseGeneratedRecipeResponse(raw: string, expectedServings: number, quickMinutes?: number): ParseResult {
   if (raw.length > MAX_PROVIDER_TEXT) return { success: false, reason: 'response_too_large' };
   let value: unknown;
   try {
@@ -176,6 +187,9 @@ export function parseGeneratedRecipeResponse(raw: string, expectedServings: numb
       return { success: false, reason: 'invalid_recipe_shape' };
     }
     return { success: false, reason: 'no_compatible_recipe' };
+  }
+  if (quickMinutes !== undefined && (input.estimatedTotalMinutes == null || input.estimatedTotalMinutes > quickMinutes)) {
+    return { success: false, reason: 'quick_time_exceeded' };
   }
   if (!input.ingredients.length || !input.steps.length) {
     return { success: false, reason: 'invalid_recipe_shape' };
@@ -198,6 +212,6 @@ export function parseGeneratedRecipeResponse(raw: string, expectedServings: numb
   if (recipe.length > MAX_RECIPE_TEXT) return { success: false, reason: 'recipe_too_large' };
   return {
     success: true,
-    value: { title: input.title, servings: input.servings, recipe, preparation, structuredIngredients, ingredients: input.ingredients, recipeReviewRequired: true },
+    value: { title: input.title, ...(quickMinutes !== undefined && input.estimatedTotalMinutes != null ? {estimatedTotalMinutes: input.estimatedTotalMinutes} : {}), servings: input.servings, recipe, preparation, structuredIngredients, ingredients: input.ingredients, recipeReviewRequired: true },
   };
 }

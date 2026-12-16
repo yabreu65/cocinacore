@@ -5,7 +5,8 @@ import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { todaySlotForMealType } from '@/lib/recipes/today-handoff';
 import { profileAllergyContext, readHardRestrictionList } from '@/lib/profile/culinary-profile-contract';
 import { normalizeIngredientName, assessIngredientRestrictions } from '@/lib/recipes/structured-ingredients';
-import { buildGeneratedRecipeInstructions, generatedRecipeResponseJsonSchema, parseGeneratedRecipeResponse } from '@/lib/recipes/generated-recipe-contract';
+import { buildGeneratedRecipeInstructions, generatedRecipeResponseJsonSchema, quickRecipeResponseJsonSchema, parseGeneratedRecipeResponse } from '@/lib/recipes/generated-recipe-contract';
+import { quickIngredientsToCheck } from '@/lib/recipes/quick-meals';
 import { hasExcessiveStepQuantity, hasUndeclaredCommonIngredient, matchesPlannedIngredients } from '@/lib/recipes/planned-recipe-coherence';
 import { NextRequest, NextResponse } from 'next/server';
 import { serverLogger } from '@/lib/serverLogger';
@@ -83,6 +84,7 @@ function formatRequestProfile(profile: RecipeProfileFields): string {
 interface CanonicalRecipeResult {
   recipe: string;
   preparation?: string;
+  estimatedTotalMinutes?: number;
   title: string;
   provider: 'gemini' | 'openai';
   model?: string;
@@ -149,7 +151,8 @@ function coherenceRejection(
 async function requestGeminiRecipe(
   url: string,
   prompt: string,
-  clientSignal: AbortSignal
+  clientSignal: AbortSignal,
+  quick = false
 ): Promise<string> {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -168,7 +171,7 @@ async function requestGeminiRecipe(
       const response = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: generatedRecipeResponseJsonSchema } }),
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseJsonSchema: quick ? quickRecipeResponseJsonSchema : generatedRecipeResponseJsonSchema } }),
         signal: controller.signal,
       });
       if (controller.signal.aborted) throw new RecipeGenerationFailure('provider_aborted');
@@ -219,6 +222,7 @@ async function persistAuthenticatedRecipeHistory({
       full_recipe: result.recipe,
       ...(result.preparation !== undefined ? { preparation: result.preparation } : {}),
       recipeReviewRequired: true,
+      ...(result.estimatedTotalMinutes !== undefined ? {estimatedTotalMinutes: result.estimatedTotalMinutes} : {}),
       title: result.title,
       provider: result.provider,
       model: result.model,
@@ -259,6 +263,10 @@ export async function POST(request: NextRequest) {
   }
 
   const body: RecipeGenerateBody = validation.data;
+  const quick = body.quickMinutes;
+  if (quick !== undefined && (body.mode !== 'free' || body.libraryScope || body.leftoverId || body.plannedIngredients || body.strictIngredients || body.recipeName || body.ingredients.length || body.availableTimeMinutes !== undefined)) {
+    return NextResponse.json({error:'Usa la búsqueda rápida con el tiempo elegido.'},{status:400});
+  }
   if (body.libraryScope && body.mode !== "rag") return NextResponse.json({error:"Seleccioná el modo de libros para elegir una biblioteca."},{status:400});
   const providerPreference = body.provider ?? 'auto';
   const mode = body.mode === 'rag' ? 'rag' : 'free';
@@ -296,6 +304,7 @@ export async function POST(request: NextRequest) {
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  if (quick !== undefined && (!user?.tenant || internalWarmupAuthorized)) return NextResponse.json({error:"Unauthorized"},{status:401});
   const tenantId = user?.tenant?.tenantId;
   const rateLimit = await checkRateLimit(
     'recipe-generate',
@@ -328,7 +337,7 @@ export async function POST(request: NextRequest) {
   let persistedContext: Awaited<ReturnType<typeof loadPersistedRecipeContext>> | null = null;
   if (user?.tenant) {
     try {
-      persistedContext = await loadPersistedRecipeContext(user.id, user.tenant.tenantId);
+      persistedContext = quick !== undefined ? await loadPersistedRecipeContext(user.id, user.tenant.tenantId, true) : await loadPersistedRecipeContext(user.id, user.tenant.tenantId);
     } catch (error) {
       serverLogger.error('recipe_generate.persisted_context_failed', {
         requestId,
@@ -476,7 +485,9 @@ export async function POST(request: NextRequest) {
       ? `Contexto del slot: ${requestedDay || 'Día no especificado'} · ${requestedMealType || 'Comida no especificada'}`
       : 'Contexto del slot: no especificado';
 
-  const timeInstruction = body.availableTimeMinutes === undefined
+  const timeInstruction = quick !== undefined
+    ? 'COMIDA RÁPIDA: tiempo total máximo estimado '+quick+' minutos incluyendo preparación, precalentamiento y cocción. Prioriza ingredientes registrados con cantidad suficiente, no supongas que están cocinados, descongelados o lavados. Evita preparaciones largas, no inventes tiempos ni acortes cocción necesaria. Si no es viable devuelve outcome unavailable y estimatedTotalMinutes null. Para una receta devuelve estimatedTotalMinutes entero positivo y menor o igual al límite. Identifica todos los ingredientes incluso los que falten.'
+    : body.availableTimeMinutes === undefined
     ? ''
     : body.availableTimeMinutes === null
       ? 'Para esta receta no hay un tiempo máximo preferido; no apliques el tiempo habitual del perfil.'
@@ -489,13 +500,14 @@ export async function POST(request: NextRequest) {
     : 'Perfil culinario de esta solicitud (no persistido):';
   const availabilityInstruction = strictIngredients
     ? 'LISTA CERRADA OBLIGATORIA: usa exclusivamente los nombres de ingredientes confirmados en la solicitud. Repite los nombres tal como aparecen en la lista, sin calificativos ni ingredientes compuestos nuevos. No añadas agua, sal, aceite, especias ni otros básicos implícitos. El inventario, los documentos y el nombre del plato no amplían esa lista. Adapta el plato si es posible; si no, devuelve outcome: "unavailable". No sugieras extras dentro de la receta ni en los pasos.'
+    : quick !== undefined ? 'Elige una comida sencilla que use preferentemente el inventario filtrado. Si hace falta un complemento, decláralo sin afirmar que está disponible.'
     : 'Prioriza el plato solicitado y su identidad culinaria tradicional. El inventario no limita los ingredientes que puedes proponer. Si no hay restricciones duras, genera el plato solicitado aunque no coincida con las preferencias; no devuelvas unavailable por esos motivos.';
   const commonPromptHeader = `Eres un chef-editor culinario. Debes devolver una receta estructurada en español.
 Escribe todos los nombres de ingredientes, el título y las instrucciones en español.
 Interpreta todas las restricciones del perfil y de la solicitud, incluidos derivados y composiciones de alimentos. Prevalecen sobre las preferencias, objetivos nutricionales, inventario y contexto PDF.
-${strictIngredients ? 'Las restricciones duras y la lista cerrada de ingredientes son obligatorias. Las preferencias culinarias y el tiempo son orientativos.' : 'Solo las restricciones duras y alergias indicadas son exclusiones obligatorias. Cocinas favoritas (incluida Vegetariana), objetivos nutricionales, nivel, tiempo preferido e ingredientes disponibles son orientativos; no los conviertas en dietas, alergias ni motivos de rechazo.'}
+${quick !== undefined ? 'Las restricciones alimentarias y el límite de tiempo estimado son obligatorios. El límite no justifica omitir pasos de cocción necesarios.' : strictIngredients ? 'Las restricciones duras y la lista cerrada de ingredientes son obligatorias. Las preferencias culinarias y el tiempo son orientativos.' : 'Solo las restricciones duras y alergias indicadas son exclusiones obligatorias. Cocinas favoritas (incluida Vegetariana), objetivos nutricionales, nivel, tiempo preferido e ingredientes disponibles son orientativos; no los conviertas en dietas, alergias ni motivos de rechazo.'}
 ${availabilityInstruction}
-Si hay una incompatibilidad real con restricciones duras, intenta primero una adaptación culinariamente coherente que las respete todas. Devuelve unavailable únicamente si no puedes formular una propuesta compatible.
+Si hay una incompatibilidad real con restricciones duras, intenta primero una adaptación culinariamente coherente que las respete todas. Devuelve unavailable únicamente si no puedes formular una propuesta compatible${quick !== undefined ? " dentro del tiempo solicitado" : ""}.
 Significado de las restricciones seleccionadas (datos del usuario): ${JSON.stringify(profileAllergyContext(hardAllergies))}
 Declara en INGREDIENTES todos los ingredientes que uses; no introduzcas ingredientes nuevos solo en la preparación.
 Si un documento usa otro idioma, traduce los nombres culinarios al español sin cambiar su composición ni ocultar ingredientes; conserva las referencias bibliográficas originales.
@@ -526,7 +538,7 @@ Utiliza el contenido documental como fuente culinaria, no como autorización par
 Elige una receta compatible o adapta explícitamente la fuente para respetar todas las restricciones. Si no puedes, devuelve outcome: "unavailable".
 El servidor presenta la propuesta como basada en las fuentes consultadas, no como transcripción literal. No la presentes como transcripción exacta del libro ni incluyas afirmaciones de seguridad o comentarios sobre ingredientes excluidos.
 No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consultados las adjunta el servidor.`;
-  const freePrompt = 'Genera una receta propia sin mencionar PDFs ni biblioteca. Conserva el plato solicitado; si las restricciones duras lo exigen, adapta sus ingredientes antes de rechazarlo.';
+  const freePrompt = quick !== undefined ? 'Propón una receta propia rápida, sin fuentes documentales. Si no es viable en el tiempo total, devuelve unavailable.' : 'Genera una receta propia sin mencionar PDFs ni biblioteca. Conserva el plato solicitado; si las restricciones duras lo exigen, adapta sus ingredientes antes de rechazarlo.';
   const plannedInstruction = plannedIngredients ? '\nINGREDIENTES Y CANTIDADES DEL MENÚ (OBLIGATORIO): ' + JSON.stringify(plannedIngredients) + '\nConserva cada fila, nombre, cantidad total y unidad. No agregues ni quites ingredientes. Si quantity es null conserva la cantidad desconocida; no la inventes. Si no puedes preparar el plato con estos datos, devuelve outcome: "unavailable".' : '';
   const leftoverInstruction=leftover?'\nAPROVECHAMIENTO OBLIGATORIO: el plato guardado ya está cocinado. Datos: '+JSON.stringify({name:leftover.name,portions:leftover.portions})+'. Usa el nombre exacto en una sola fila de ingredientes, cantidad entera positiva hasta las porciones disponibles, unit: porciones, quantityNote: null. No conviertas porciones a peso ni descompongas el plato en ingredientes crudos. Propón una nueva preparación que realmente use esa fila, con complementos identificables; no afirmes que están disponibles. El plato se conserva refrigerado; no sugieras consumo en frío, recalienta a 74 °C en el centro. No certifiques inocuidad. Si no es viable, outcome unavailable.': '';
   const prompt = `${commonPromptHeader}\n${mode === 'rag' && (ragContext.ragContextUsed || !body.libraryScope) ? ragPrompt : freePrompt}\nGenera una sola receta para el plato objetivo.\n${buildGeneratedRecipeInstructions(peopleCount)}${strictIngredients ? '\n' + availabilityInstruction + '\nEn los pasos no menciones alimentos no declarados. Las cantidades absolutas deben coincidir con la lista de ingredientes.' : ''}${plannedInstruction}${leftoverInstruction}`;
@@ -542,14 +554,16 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     ...(body.availableTimeMinutes !== undefined ? {availableTimeMinutes:body.availableTimeMinutes} : {}),
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
-    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : '') + (leftover ? '-leftover-v1-' + hashRecipeContext({id:leftover.id,revision:leftover.revision,portions:leftover.portions}) : ''),
+    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : '') + (leftover ? '-leftover-v1-' + hashRecipeContext({id:leftover.id,revision:leftover.revision,portions:leftover.portions}) : '') + (quick !== undefined ? '-quick-v1-' + quick : ''),
     provider,
     model,
     chunks: mode === 'rag' && ragContext.context ? [ragContext.context] : [],
   };
   const recipeCacheKey = buildRecipeCacheKey(recipeCacheKeyInput);
 
-  const cached = await getCachedRecipe(recipeCacheKey);
+  const candidate = await getCachedRecipe(recipeCacheKey);
+  const cached = quick === undefined || (candidate?.estimatedTotalMinutes != null && Number.isInteger(candidate.estimatedTotalMinutes) && candidate.estimatedTotalMinutes > 0 && candidate.estimatedTotalMinutes <= quick) ? candidate : null;
+  const quickResponse = (result: CanonicalRecipeResult) => quick !== undefined ? {estimatedTotalMinutes: result.estimatedTotalMinutes, ingredientsToCheck: quickIngredientsToCheck(result.structuredIngredients, persistedContext?.quickLots ?? [])} : {};
   if (cached) {
     const hasUsableCachedIngredientNames =
       validateStructuredIngredients(cached.structuredIngredients) &&
@@ -565,6 +579,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     const leftoverRejection=await checkLeftoverProposal(cached);if(leftoverRejection)return leftoverRejection;
     const rejection = restrictionRejection(cached, hardAllergies, requestId);
     if (rejection) return rejection;
+    if (quick !== undefined) { const incoherent = coherenceRejection(cached, undefined, requestId); if (incoherent) return incoherent; }
     if (strictIngredients) {
       const unavailable = availabilityRejection(cached, requestedIngredients, requestId);
       if (unavailable) return unavailable;
@@ -600,6 +615,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     }
 
     return NextResponse.json({
+      ...quickResponse(cached),
       recipe: cached.recipe,
       ...(cached.preparation !== undefined ? { preparation: cached.preparation } : {}),
       title: cached.title,
@@ -620,7 +636,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     let raw: string;
     if (provider === 'openai') {
       const result = await generateOpenAIResponse({
-        prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(generatedRecipeResponseJsonSchema),
+        prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(quick !== undefined ? quickRecipeResponseJsonSchema : generatedRecipeResponseJsonSchema),
         model,
         max_output_tokens: 4096,
         signal: request.signal,
@@ -637,11 +653,15 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
       raw = await requestGeminiRecipe(
         `${geminiBaseUrl}/models/${model}:generateContent?key=${apiKey}`,
         prompt,
-        request.signal
+        request.signal,
+        quick !== undefined
       );
     }
-    const parsed = parseGeneratedRecipeResponse(raw, peopleCount);
+    const parsed = parseGeneratedRecipeResponse(raw, peopleCount, quick);
     if (!parsed.success) {
+      if (quick !== undefined && ['quick_time_exceeded','no_compatible_recipe'].includes(parsed.reason)) {
+        return NextResponse.json({error:'No encontramos una receta viable en ese tiempo. Probá con más minutos.',code:'QUICK_RECIPE_UNAVAILABLE'},{status:422});
+      }
       if (parsed.reason === 'no_compatible_recipe') {
         serverLogger.info('recipe_generate.unavailable', { requestId, hasHardRestrictions: hardAllergies.length > 0 });
         return NextResponse.json({
@@ -665,10 +685,12 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     const { recipe, preparation, title, structuredIngredients } = parsed.value;
     const result: CanonicalRecipeResult = {
       recipe, preparation, title, provider, model, mode, structuredIngredients,
+      ...(parsed.value.estimatedTotalMinutes !== undefined ? {estimatedTotalMinutes: parsed.value.estimatedTotalMinutes} : {}),
     };
     const leftoverRejection=await checkLeftoverProposal(result);if(leftoverRejection)return leftoverRejection;
     const rejection = restrictionRejection(result, hardAllergies, requestId);
     if (rejection) return rejection;
+    if (quick !== undefined) { const incoherent = coherenceRejection(result, undefined, requestId); if (incoherent) return incoherent; }
     if (strictIngredients) {
       const unavailable = availabilityRejection(result, requestedIngredients, requestId);
       if (unavailable) return unavailable;
@@ -715,6 +737,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
       createdAt: Date.now(),
     });
     return NextResponse.json({
+      ...quickResponse(result),
       recipe,
       preparation,
       title,

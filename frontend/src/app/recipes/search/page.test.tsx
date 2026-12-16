@@ -2,6 +2,8 @@ import { createElement, isValidElement, type FormEvent, type ReactElement, type 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import RecipeSearchPage from './page';
+import QuickMealPage from '../quick/page';
+import RecipeSearchContent from './RecipeSearchContent';
 import { RecipeEditor, type Draft } from '../RecipeLibraryClient';
 import { safeFetch } from '@/lib/api';
 import { buildTodayRecipeRequestFields } from '@/lib/recipes/today-handoff';
@@ -287,4 +289,28 @@ describe('RecipeSearchPage Today handoff', () => {
     }
   });
 
+});
+
+describe('quick meal entry',()=>{
+it('shows exactly the four quick choices and no advanced mode',()=>{
+const markup=renderToStaticMarkup(createElement(QuickMealPage));
+for(const min of [10,15,20,30])expect(markup).toContain(min+' min');
+expect(markup).toContain('Encontrar comida rápida');
+expect(markup).not.toContain('Fuente bibliográfica');
+expect(markup).not.toContain('Tengo un plato en mente');
+});
+it('submits the explicit duration and servings and shows the estimate',async()=>{
+hooks.active=true;
+try{
+const render=()=>{hooks.cursor=0;return RecipeSearchContent({quick:true})};
+const time=findNode(render(),item=>item.type==='button'&&item.props['aria-label']==='20 min');
+expect(time).toBeDefined();
+(time?.props.onClick as ()=>void)();
+vi.mocked(safeFetch).mockResolvedValueOnce({ok:true,data:{title:'Tomates',recipe:'Tomates',servings:4,estimatedTotalMinutes:18,ingredientsToCheck:['aceite']}});
+const form=findNode(render(),item=>item.type==='form');
+await (form?.props.onSubmit as (event:FormEvent)=>Promise<void>)({preventDefault:vi.fn()} as unknown as FormEvent);
+expect(JSON.parse(String(vi.mocked(safeFetch).mock.calls[0]?.[1]?.body))).toMatchObject({quickMinutes:20,peopleCount:4,mode:'free',ingredients:[]});
+expect(findNode(render(),item=>item.type==='h2'&&item.props.children==='Tomates')).toBeDefined();
+}finally{hooks.active=false;}
+});
 });

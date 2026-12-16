@@ -202,3 +202,21 @@ describe('loadPersistedRecipeContext', () => {
     await expect(loadPersistedRecipeContext('user-1', 'tenant-1')).rejects.toThrow('Invalid persisted culinary profile');
   });
 });
+
+describe('quick recipe inventory context',()=>{
+it('excludes expired, invalid, empty, unknown and foreign lots only in quick mode',async()=>{
+ listInventoryItemsByTenantMock.mockResolvedValue([
+ inventory(),
+ inventory({ingredient_name:'vencido',expiration_date:'2000-01-01'}),
+ inventory({ingredient_name:'inválido',expiration_date:'invalid'}),
+ inventory({ingredient_name:'agotado',quantity:'0'}),
+ inventory({ingredient_name:'incierto',quantity:null}),
+ inventory({ingredient_name:'ajeno',tenant_id:'other'}),
+ ]);
+ findCulinaryProfileByUserIdMock.mockResolvedValue(null);
+ findCulinaryProfileTermsByUserIdMock.mockResolvedValue([]);
+ const context=await loadPersistedRecipeContext('user-1','tenant-1',true);
+ expect(context.inventoryLines).toEqual(['- tomate: 2 kg']);
+ expect(context.quickLots).toHaveLength(1);
+});
+});
