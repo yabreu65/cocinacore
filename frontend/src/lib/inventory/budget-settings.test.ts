@@ -23,6 +23,14 @@ describe('persisted household budget settings', () => {
       monthly: null,
     });
   });
+  it('requires a valid paired amount and date for the fourteen-day budget', () => {
+    expect(parseBudgetSettings({ ...input, fortnight: '1000', fortnightStart: '2026-12-30' })).toMatchObject({ fortnight: '1000.00', fortnightStart: '2026-12-30' });
+    expect(parseBudgetSettings({ ...input, fortnight: null, fortnightStart: null })).not.toBeNull();
+    expect(parseBudgetSettings({ ...input, fortnight: '1000', fortnightStart: null })).toBeNull();
+    expect(parseBudgetSettings({ ...input, fortnight: null, fortnightStart: '2026-12-30' })).toBeNull();
+    expect(parseBudgetSettings({ ...input, fortnight: '1000', fortnightStart: '2026-02-30' })).toBeNull();
+    expect(parseBudgetSettings({ ...input, currency: 'CLP', fortnight: '1.50', fortnightStart: '2026-12-30' })).toBeNull();
+  });
   it.each([
     null,
     {},

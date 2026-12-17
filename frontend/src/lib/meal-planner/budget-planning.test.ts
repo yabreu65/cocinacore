@@ -81,6 +81,13 @@ describe('budget-guided menu', () => {
     expect(purchaseNowTarget({ ...settings, weekly: null, monthly: null }, spend)).toBeNull();
     expect(purchaseNowTarget({ ...settings, timeZone: 'America/Caracas' }, spend)).toBeNull();
   });
+  it('also respects the active fourteen-day budget when calculating the purchasing target', () => {
+    const configured = { ...settings, fortnight: '125.00', fortnightStart: '2026-12-01' };
+    const active = { ...spend, fortnight: { start: '2026-12-15', end: '2026-12-29' }, fortnightSpend: { total: 1, covered: 1, subtotals: [{ currency: 'ARS' as const, amount: '100.00' }] } };
+    expect(purchaseNowTarget(configured, active)?.amount).toBe('25.00');
+    expect(purchaseNowTarget({ ...configured, weekly: null, monthly: null }, active)?.amount).toBe('25.00');
+    expect(purchaseNowTarget({ ...configured, weekly: null, monthly: null }, { ...active, fortnight: null, fortnightSpend: null })).toBeNull();
+  });
   it('clamps overspending including negative cents to zero and flags incomplete spend', () => {
     expect(purchaseNowTarget({ ...settings, weekly: '79.75' }, spend)).toMatchObject({
       amount: '0.00',

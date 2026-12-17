@@ -5,6 +5,8 @@ import { parsePurchasePrice } from './purchase-price';
 export type BudgetSettings = {
   weekly: string | null;
   monthly: string | null;
+  fortnight?: string | null;
+  fortnightStart?: string | null;
   currency: InventoryCurrency;
   timeZone: string;
 };
@@ -13,7 +15,9 @@ export type HouseholdBudget = { settings: BudgetSettings | null; canManage: bool
 export function parseBudgetSettings(value: unknown): BudgetSettings | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const fields = value as Record<string, unknown>;
-  if (Object.keys(fields).sort().join(',') !== 'currency,monthly,timeZone,weekly') return null;
+  const keys = Object.keys(fields).sort().join(',');
+  if (keys !== 'currency,monthly,timeZone,weekly' &&
+      keys !== 'currency,fortnight,fortnightStart,monthly,timeZone,weekly') return null;
   const { currency, timeZone, weekly, monthly } = fields;
   if (
     !isInventoryCurrency(currency) ||
@@ -29,7 +33,15 @@ export function parseBudgetSettings(value: unknown): BudgetSettings | null {
   }
   const week = parseLimit(weekly);
   const month = parseLimit(monthly);
-  return week === undefined || month === undefined
-    ? null
-    : { weekly: week, monthly: month, currency, timeZone };
+  if (week === undefined || month === undefined) return null;
+  if (!('fortnight' in fields)) return { weekly: week, monthly: month, currency, timeZone };
+  const fortnight = parseLimit(fields.fortnight);
+  const fortnightStart = fields.fortnightStart;
+  if (fortnight === undefined || (fortnight === null) !== (fortnightStart === null)) return null;
+  if (fortnightStart !== null) {
+    if (typeof fortnightStart !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(fortnightStart)) return null;
+    const date = new Date(fortnightStart + 'T00:00:00.000Z');
+    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== fortnightStart) return null;
+  }
+  return { weekly: week, monthly: month, currency, timeZone, fortnight, fortnightStart: fortnightStart as string | null };
 }

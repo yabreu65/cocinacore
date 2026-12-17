@@ -1487,6 +1487,22 @@
           "identity": "household_leftovers.leftovers_revision_check"
         }
       ]
+    },
+    {
+      "id": "032",
+      "filename": "032_household_fortnight_budget.sql",
+      "lane": "migration",
+      "sha256": "276d92030a9b7b250563710f9410dac69680883d44f740fad69e0e349125b379",
+      "byteLength": 725,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "tenants.tenants_budget_fortnight_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

@@ -243,7 +243,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'El menú económico requiere 7 días y aprovechar la despensa.' }, { status: 400 });
     try {
       const context = await readMealPlanBudgetContext({ tenantId, userId: user.id });
-      if (!context) return NextResponse.json({ error: 'Guardá primero un presupuesto semanal o mensual en Compras.' }, { status: 409 });
+      if (!context) return NextResponse.json({ error: 'Guardá primero un presupuesto activo en Compras. Si es de 14 días, revisá la fecha de inicio.' }, { status: 409 });
       budgetInstructions = budgetGenerationInstructions(context.target, inventoryItems.filter(item => item.tenant_id === tenantId), context.history);
     } catch {
       return NextResponse.json({ error: 'No se pudo consultar el presupuesto familiar.' }, { status: 503 });

@@ -30,8 +30,10 @@ const HOUSEHOLD_BUDGET_030_ATTESTATION_SHA256 = 'a7a4a09e0e2b9c7402f85b36863a364
 
 const LEFTOVERS_031_ATTESTATION_SHA256 = 'b2180c57a1aebb9e333c869738da5a0ac56080e223e3675a08202236ed91bf92';
 
+const FORTNIGHT_032_ATTESTATION_SHA256 = '5df304704ecb5575dea4b4b8031ed71a85a332e0820deed0e6d77139ee0b1269';
+
 function loadActivationAttestation(version = '020') {
-  if (!['020','021','022','023','024','025','026','027','028','029','030','031'].includes(version)) {
+  if (!['020','021','022','023','024','025','026','027','028','029','030','031','032'].includes(version)) {
     throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: unsupported catalog version.');
   }
   const filename = version !== '020'
@@ -47,13 +49,15 @@ function loadActivationAttestation(version = '020') {
     if (crypto.createHash('sha256').update(extra).digest('hex') !== RETENTION_023_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 023 attestation SQL.');
     return extra.toString('utf8') + '\n' + loadActivationAttestation('022');
   }
-  if (version === '024' || version === '025' || version === '026' || version === '027' || version === '028' || version === '029' || version === '030' || version === '031') {
+  if (version === '024' || version === '025' || version === '026' || version === '027' || version === '028' || version === '029' || version === '030' || version === '031' || version === '032') {
     const extra = fs.readFileSync(path.join(__dirname, 'activated-capabilities-024-first-admin.sql'));
     if (crypto.createHash('sha256').update(extra).digest('hex') !== FIRST_ADMIN_024_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 024 attestation SQL.');
     const files = [
       ['activated-capabilities-023-retention.sql', RETENTION_023_ATTESTATION_SHA256],
       ['activated-capabilities-022-occurrences.sql', OCCURRENCE_022_ATTESTATION_SHA256],
-      version === '031'
+      version === '032'
+        ? ['activated-capabilities-032-inventory.sql', FORTNIGHT_032_ATTESTATION_SHA256]
+        : version === '031'
         ? ['activated-capabilities-031-inventory.sql', LEFTOVERS_031_ATTESTATION_SHA256]
         : version === '030'
         ? ['activated-capabilities-030-inventory.sql', HOUSEHOLD_BUDGET_030_ATTESTATION_SHA256]

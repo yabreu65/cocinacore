@@ -9,7 +9,7 @@ import type { SavingsIndicators } from '@/lib/inventory/savings-indicators';
 import type { ReplenishmentSuggestion } from '@/lib/inventory/replenishment';
 
 export const economyTools = [
-  { id: 'budget', title: 'Presupuesto familiar', description: 'Define tus límites semanales y mensuales.', icon: Wallet },
+  { id: 'budget', title: 'Presupuesto familiar', description: 'Define tus límites semanales, de 14 días y mensuales.', icon: Wallet },
   { id: 'spend', title: 'Gastos mensuales de la familia', description: 'Consulta lo que has pagado.', icon: ChartColumn },
   { id: 'prices', title: 'Historial de precios', description: 'Compara el precio de un producto.', icon: Tags },
   { id: 'savings', title: 'Indicadores de ahorro familiar', description: 'Compara los últimos dos meses completos.', icon: TrendingDown },
@@ -64,6 +64,7 @@ export function overviewText(data: Overview | null, id: EconomyTool): { value: s
     if (!data.budget) return { value: 'No disponible', note: 'Entra para volver a consultar' };
     const b = data.budget.settings;
     return b?.weekly != null ? { value: money(b.currency, b.weekly), note: 'Límite semanal' }
+      : b?.fortnight != null ? { value: money(b.currency, b.fortnight), note: 'Límite de 14 días' }
       : b?.monthly != null ? { value: money(b.currency, b.monthly), note: 'Límite mensual' }
       : { value: 'Sin definir', note: 'Configura tu presupuesto' };
   }

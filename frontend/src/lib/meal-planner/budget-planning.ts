@@ -51,6 +51,9 @@ export function purchaseNowTarget(
     settings.weekly === null
       ? null
       : compareBudget(settings.weekly, settings.currency, spend.weeklySpend),
+    settings.fortnight != null && spend.fortnight && spend.fortnightSpend
+      ? compareBudget(settings.fortnight, settings.currency, spend.fortnightSpend)
+      : null,
     settings.monthly === null
       ? null
       : compareBudget(settings.monthly, settings.currency, spend.monthlySpend),

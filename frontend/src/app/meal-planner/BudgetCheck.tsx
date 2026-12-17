@@ -43,7 +43,7 @@ export default function BudgetCheck({
     <div className="mt-3 grid gap-2 rounded-xl border border-bistro-border p-3">
       <h3 className="font-semibold">Presupuesto de las próximas compras</h3>
       <p className="text-sm text-bistro-text-secondary">
-        Compara los faltantes del horizonte elegido con el saldo de esta semana y este mes si
+        Compara los faltantes del horizonte elegido con el saldo de los períodos configurados si
         realizaras las compras ahora. No reserva dinero ni registra compras.
       </p>
       <button

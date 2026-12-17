@@ -13,6 +13,8 @@ const settings = {
 const row = {
   budget_weekly: settings.weekly,
   budget_monthly: settings.monthly,
+  budget_fortnight: null,
+  budget_fortnight_start: null,
   budget_currency: settings.currency,
   budget_timezone: settings.timeZone,
 };
@@ -29,7 +31,7 @@ describe('household budget repository', () => {
     ['member', false],
   ])('reads membership %s from storage', async (role, canManage) => {
     client.query.mockResolvedValue({ rows: [{ ...row, role }] });
-    expect(await readHouseholdBudget(scope)).toEqual({ settings, canManage });
+    expect(await readHouseholdBudget(scope)).toEqual({ settings: { ...settings, fortnight: null, fortnightStart: null }, canManage });
     expect(transaction).toHaveBeenCalledWith(scope, expect.any(Function));
   });
   it('distinguishes unset and invalid persisted settings', async () => {
@@ -38,6 +40,8 @@ describe('household budget repository', () => {
         {
           budget_weekly: null,
           budget_monthly: null,
+          budget_fortnight: null,
+          budget_fortnight_start: null,
           budget_currency: null,
           budget_timezone: null,
           role: 'owner',
@@ -50,9 +54,9 @@ describe('household budget repository', () => {
     });
     await expect(readHouseholdBudget(scope)).rejects.toThrow('Invalid persisted household budget');
   });
-  it('writes only the four authorized fields and checks membership in the write', async () => {
+  it('preserves the new fields for an older client and checks membership in the write', async () => {
     client.query.mockResolvedValue({ rows: [row] });
-    expect(await updateHouseholdBudget(scope, settings)).toEqual({ settings, canManage: true });
+    expect(await updateHouseholdBudget(scope, settings)).toEqual({ settings: { ...settings, fortnight: null, fortnightStart: null }, canManage: true });
     const [sql, values] = client.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain(
       'set budget_weekly=$3,budget_monthly=$4,budget_currency=$5,budget_timezone=$6'
@@ -66,7 +70,15 @@ describe('household budget repository', () => {
       settings.monthly,
       settings.currency,
       settings.timeZone,
+      false, null, null,
     ]);
+  });
+  it('persists the fortnight amount and anchor for an authorized member', async () => {
+    client.query.mockResolvedValue({ rows: [{ ...row, budget_fortnight: '1000.00', budget_fortnight_start: '2026-12-01' }] });
+    const input = { ...settings, fortnight: '1000', fortnightStart: '2026-12-01' };
+    expect((await updateHouseholdBudget(scope, input))?.settings).toMatchObject({ fortnight: '1000.00', fortnightStart: '2026-12-01' });
+    const values = client.query.mock.calls[0][1] as unknown[];
+    expect(values.slice(-3)).toEqual([true, '1000.00', '2026-12-01']);
   });
   it('returns denial for absent membership and invalid write', async () => {
     client.query.mockResolvedValue({ rows: [] });

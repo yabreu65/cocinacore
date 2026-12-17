@@ -194,20 +194,21 @@ function checkCandidate({ candidateRoot, releaseSha }) {
   );
   const entries = manifest.migrations;
   // Historical release authorization remains bound to exactly 001–020.
-  // CI may validate separately pinned successor artifacts through 031.
-  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31].includes(entries.length);
-  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31].includes(entries.length);
-  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31].includes(entries.length);
-  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31].includes(entries.length);
-  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31].includes(entries.length);
-  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31].includes(entries.length);
-  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31].includes(entries.length);
-  const archiveSuccessor = !releaseSha && [28, 29, 30, 31].includes(entries.length);
-  const metricsGuardSuccessor = !releaseSha && [29, 30, 31].includes(entries.length);
-  const budgetSuccessor = !releaseSha && [30,31].includes(entries.length);
-  const leftoversSuccessor = !releaseSha && entries.length === 31;
+  // CI may validate separately pinned successor artifacts through 032.
+  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31, 32].includes(entries.length);
+  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31, 32].includes(entries.length);
+  const archiveSuccessor = !releaseSha && [28, 29, 30, 31, 32].includes(entries.length);
+  const metricsGuardSuccessor = !releaseSha && [29, 30, 31, 32].includes(entries.length);
+  const budgetSuccessor = !releaseSha && [30,31,32].includes(entries.length);
+  const leftoversSuccessor = !releaseSha && [31,32].includes(entries.length);
+  const fortnightSuccessor = !releaseSha && entries.length === 32;
   if (
-    entries.length !== (leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
+    entries.length !== (fortnightSuccessor ? 32 : leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
     entries.slice(0, 20).some((entry, index) => entry.id !== expectedIds[index])
   )
     fail("manifest migration sequence must contain the exact 001 through 020 prefix");
@@ -367,6 +368,13 @@ function checkCandidate({ candidateRoot, releaseSha }) {
     const attestation = readCandidate("frontend/scripts/activated-capabilities-031-inventory.sql", candidateRoot, releaseSha);
     if (JSON.stringify(entries[30]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(attestation) !== 'b2180c57a1aebb9e333c869738da5a0ac56080e223e3675a08202236ed91bf92') fail("unreviewed migration 031 successor");
     console.log("PASS exact 031 successor in working-tree artifact check only");
+  }
+  if (fortnightSuccessor) {
+    const expected = {"id":"032","filename":"032_household_fortnight_budget.sql","lane":"migration","sha256":"276d92030a9b7b250563710f9410dac69680883d44f740fad69e0e349125b379","byteLength":725,"transactional":"required","legacyChecksumBackfillAllowed":false,"catalogAdditions":[{"kind":"constraint","schema":"public","identity":"tenants.tenants_budget_fortnight_check"}]};
+    const file = readCandidate("db/migrations/032_household_fortnight_budget.sql", candidateRoot, releaseSha);
+    const attestation = readCandidate("frontend/scripts/activated-capabilities-032-inventory.sql", candidateRoot, releaseSha);
+    if (JSON.stringify(entries[31]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(attestation) !== '5df304704ecb5575dea4b4b8031ed71a85a332e0820deed0e6d77139ee0b1269') fail("unreviewed migration 032 successor");
+    console.log("PASS exact 032 successor in working-tree artifact check only");
   }
   for (const id of expectedIds.slice(0, 19)) {
     const entry = entries.find((candidate) => candidate.id === id);
