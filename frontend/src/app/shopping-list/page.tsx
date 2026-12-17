@@ -11,6 +11,7 @@ import MonthlyPurchaseSpend from './MonthlyPurchaseSpend';
 import BudgetPreview from './BudgetPreview';
 import PurchasePriceHistory from './PurchasePriceHistory';
 import SavingsIndicators from './SavingsIndicators';
+import SeasonalGuide from './SeasonalGuide';
 import Replenishment from './Replenishment';
 import { buildSupermarketBatch, supermarketGroups, type BatchPurchase } from './supermarket';
 
@@ -75,6 +76,23 @@ export default function ShoppingListPage() {
     if (view !== next) setHasSelections(false);
     setView(next);
     setEconomyTool(tool ?? null);
+  }
+
+  function chooseSeasonal(name: string) {
+    if (navigationBusy) return;
+    if ((ingredientName.trim() || quantity.trim()) && !window.confirm('¿Reemplazar el producto que estabas escribiendo?')) return;
+    setIngredientName(name);
+    setQuantity('');
+    setAdding(true);
+    setQuery('');
+    setCategory('');
+    setListFilter('all');
+    openView('shopping');
+    requestAnimationFrame(() => {
+      const field = document.getElementById('shopping-quantity');
+      field?.focus({ preventScroll: true });
+      field?.scrollIntoView({ block: 'center' });
+    });
   }
 
   function openReceipt() {
@@ -681,6 +699,7 @@ export default function ShoppingListPage() {
               <button type="button" disabled={navigationBusy} onClick={()=>openView('economy')} className="flex min-h-11 items-center gap-2 text-left text-sm font-semibold text-bistro-action-primary disabled:opacity-50"><ArrowLeft size={18} aria-hidden="true"/> Volver a economía familiar</button>
               {economyTool==='budget' && <BudgetPreview onSaved={()=>setEconomyRevision(v=>v+1)} onBusyChange={setEconomyBusy}/>}
               {economyTool==='spend' && (overview ? <MonthlyPurchaseSpend timeZone={economyZone}/> : <p role="status">Consultando gastos…</p>)}
+              {economyTool==='seasonal' && <SeasonalGuide items={items} disabled={navigationBusy} onChoose={chooseSeasonal}/>}
               {economyTool==='prices' && <PurchasePriceHistory/>}
               {economyTool==='savings' && (overview ? <SavingsIndicators timeZone={economyZone}/> : <p role="status">Consultando gastos…</p>)}
               {economyTool==='restock' && (overview ? <Replenishment timeZone={economyZone} disabled={navigationBusy && !economyBusy} onBusyChange={setEconomyBusy} onAdded={item=>setItems(current=>current.some(row=>row.id===item.id)?current:[...current,item])}/> : <p role="status">Consultando despensa…</p>)}
@@ -766,6 +785,7 @@ export default function ShoppingListPage() {
           <label className="grid gap-1 text-sm font-semibold text-bistro-text-secondary">
             Cantidad (opcional)
             <input
+              id="shopping-quantity"
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               className="h-11 min-w-0 rounded-xl border border-bistro-border bg-white px-3 text-base text-bistro-text-primary outline-none focus:border-bistro-action-primary"

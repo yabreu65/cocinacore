@@ -16,7 +16,7 @@ test('mobile economy navigation loads real indicators without hiding shopping hi
   if(capture){await mkdir(capture,{recursive:true});await page.screenshot({path:join(capture,'comprar-ahora-mobile.png'),fullPage:true});}
   await page.getByRole('button',{name:'Economía familiar',exact:true}).click();
   const tools=page.getByRole('region',{name:'Herramientas de economía familiar'});
-  await expect(tools.getByRole('button')).toHaveCount(5);
+  await expect(tools.getByRole('button')).toHaveCount(6);
   await expect(tools.getByRole('button',{name:/^Presupuesto familiar/})).toContainText('ARS 50.000');
   await expect(tools.getByRole('button',{name:/^Indicadores de ahorro familiar/})).toContainText('Sin comparación concluyente');
   await expect(page.getByRole('region',{name:'Modo supermercado'})).toHaveCount(0);

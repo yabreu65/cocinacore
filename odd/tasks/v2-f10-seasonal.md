@@ -1,0 +1,13 @@
+# V2-F10 · A07 · Alimentos de temporada
+
+Base 30c46d6. En Compras, Economía familiar, incorporar una guía móvil de frutas y verduras de Argentina. Abrir con la estación del mes en Buenos Aires y permitir consultar las otras tres. Usar una selección del calendario oficial Cuatro Estaciones, con ideas sencillas de uso. Aplicar restricciones del perfil activo y distinguir coincidencias en la despensa y en la lista. Solo el usuario confirma una compra pendiente, con cantidad opcional, por el flujo manual existente.
+
+Alcance en frontend: economía y compras, GET autenticado de solo lectura, lógica de calendario y pruebas. Aceptación con datos aislados: cuatro estaciones, cambio de año, exclusiones, lista pendiente, despensa, errores, revisión y confirmación explícita, navegación sin desbordes en 320, 390 y 1440 px. Sin geolocalización, precios supuestos, cambios de inventario, migraciones, proveedores externos, integración en main ni despliegue durante esta revisión.
+
+## Validación local del 16 de diciembre de 2026
+
+Árbol de frontend probado f4181128cbd7bb0f1dc7069227126549ad734cb5. Versión candidata previa al registro de resultados 7445b29dc604049bdf6280f17d7e693da8533351. TypeScript y ESLint sin errores ni advertencias en los archivos modificados. Vitest pasó 2970 pruebas, con 135 omitidas. La compilación Next con webpack y las 27 pruebas seleccionadas en Chromium pasaron en un entorno aislado con PostgreSQL 031, Redis y proveedor simulado. Se cubrieron las 17 funciones de A, B y C con el guion local de regresión, incluida la prueba adicional de C03. Evidencia en ~/.local/share/cocinacore/v2-seasonal-20261216/combined.
+
+Prueba A07 en 320, 390 y 1440 px con cuenta ficticia. Se verificó reintento tras un error, estación actual y cambio manual, exclusión de uva por preferencia, tomates en despensa, conservación de un borrador al cancelar y alta explícita de dos unidades de choclo. La compra quedó pendiente al recargar, sin cambiar el inventario. La captura de la sección oculta únicamente las barras fijas. Se revisó el cambio de alcance, la sesión y el aislamiento familiar. La consulta no admite un identificador de familia externo ni devuelve el perfil. La guía avisa cuando no puede interpretar todas las restricciones. La coincidencia con la lista activa no implica un bloqueo de compras simultáneas desde otros dispositivos.
+
+Calendario argentino por meses en hora de Buenos Aires. Fuente https://www.argentina.gob.ar/produccion/cuatroestaciones/epoca-del-ano. A07 no consume IA. Sin teléfono físico ni cambios en main, GitHub, Docker de uso habitual, staging o producción. Pendiente de revisión visual del propietario.

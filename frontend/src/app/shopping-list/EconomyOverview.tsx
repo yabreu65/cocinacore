@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowRight, ChevronRight, ChartColumn, Package, Tags, TrendingDown, Wallet } from 'lucide-react';
+import { ArrowRight, ChevronRight, ChartColumn, Package, Sprout, Tags, TrendingDown, Wallet } from 'lucide-react';
 import { safeFetch } from '@/lib/api';
 import type { HouseholdBudget } from '@/lib/inventory/budget-settings';
 import type { BudgetSpend } from '@/lib/inventory/household-budget';
@@ -14,6 +14,7 @@ export const economyTools = [
   { id: 'prices', title: 'Historial de precios', description: 'Compara el precio de un producto.', icon: Tags },
   { id: 'savings', title: 'Indicadores de ahorro familiar', description: 'Compara los últimos dos meses completos.', icon: TrendingDown },
   { id: 'restock', title: 'Sugerencias de reposición', description: 'Descubre qué falta en tu despensa.', icon: Package },
+  { id: 'seasonal', title: 'Alimentos de temporada', description: 'Elegí frutas y verduras para tu lista.', icon: Sprout },
 ] as const;
 export type EconomyTool = (typeof economyTools)[number]['id'];
 
@@ -56,6 +57,7 @@ function money(currency: string, amount: string) {
   return currency + ' ' + Number(amount).toLocaleString('es-AR', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 }
 export function overviewText(data: Overview | null, id: EconomyTool): { value: string; note: string } {
+  if (id === 'seasonal') return { value: 'Ver sugerencias', note: 'Calendario de Argentina' };
   if (id === 'prices') return { value: 'Buscar producto', note: 'Precios realmente pagados' };
   if (!data) return { value: 'Consultando…', note: 'Datos de tu familia' };
   if (id === 'budget') {
