@@ -49,7 +49,7 @@ test('C03 two dishes from a confirmed plan, quantities, progress, edit, reset an
   );
   const state = async () =>
     (
-      await db.query(
+      await db.query<{ calendar_payload: unknown; stock: string; shopping: string; movements: string }>(
         `select calendar_payload,
     (select count(*) from public.recipe_inventory_items where tenant_id=$2) as stock,
     (select count(*) from public.shopping_list_items where tenant_id=$2) as shopping,
