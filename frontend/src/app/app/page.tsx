@@ -97,6 +97,9 @@ export default function DashboardPage() {
             Cocinar ahora
           </Link>
         </header>
+        <Link href="/app/guia" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-bistro-border bg-white px-3 text-sm font-semibold text-bistro-action-primary">
+          Guía para empezar <ChevronRight size={18} aria-hidden />
+        </Link>
         {data && !data.onboardingCompleted && (
           <Link
             href="/profile"
