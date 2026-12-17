@@ -3,7 +3,6 @@ import { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { NextRequest } from 'next/server';
-import { hashPassword } from '@/lib/auth/password';
 import { resolveSessionToken } from '@/lib/auth/session';
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: vi.fn().mockResolvedValue({ success: true, limit: 10, remaining: 9, resetAt: 1 }),
@@ -198,14 +197,10 @@ describe.skipIf(!enabled)('bootstrap signup HTTP with PostgreSQL', () => {
     async () => {
       const { POST: signupPost } = await import('./route');
       const { POST: loginPost } = await import('../login/route');
-      const email = 'backup-a@example.test';
-      const password = 'SecurePassword123!';
-      const passwordHash = await hashPassword(password);
-      const seededUser = await admin.query(
-        'update public.users set password_hash=$1 where email=$2',
-        [passwordHash, email]
-      );
-      expect(seededUser.rowCount).toBe(1);
+      const email = `maintenance-${randomUUID()}@example.test`;
+      const seededUser = await signupPost(req(email));
+      expect(seededUser.status).toBe(200);
+      expect(seededUser.headers.get('set-cookie')).toContain('cocinacore_session=');
 
       const server = createServer(async (incoming, outgoing) => {
         try {

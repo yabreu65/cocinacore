@@ -5,6 +5,7 @@ import { getPool, scopedTransaction } from '@/lib/db';
 import { transferPurchasedShoppingListItem } from './shoppingListRepository';
 
 const enabled = process.env.COCINACORE_SIGNUP_REAL_SCHEMA_TEST === '1';
+let observationCreated = false;
 let admin: Pool;
 const a = { tenantId: randomUUID(), userId: randomUUID() };
 const b = { tenantId: randomUUID(), userId: randomUUID() };
@@ -94,10 +95,21 @@ describe.skipIf(!enabled)('shopping transfer on private migrated PostgreSQL', ()
         return new;
       end $$;
       create trigger shopping_transfer_probe before insert on public.inventory_movements for each row execute function public.shopping_transfer_probe();`);
+    observationCreated = true;
   });
   afterAll(async () => {
-    await getPool().end();
-    await admin?.end();
+    try {
+      // Restore the exact schema for other release suites, including the metrics guard.
+      // Only remove objects created after the disposable database marker was verified.
+      if (observationCreated) {
+        await admin.query(`drop trigger shopping_transfer_probe on public.inventory_movements;
+          drop function public.shopping_transfer_probe();
+          drop table public.shopping_transfer_observation;`);
+      }
+    } finally {
+      await getPool().end();
+      await admin?.end();
+    }
   });
 
   it('A: creates one ingredient and movement, persists marker and verified context', async () => {

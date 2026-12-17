@@ -199,25 +199,29 @@ WORKSPACE_MARKER="$WORKSPACE/.cocinacore-migration-run-id"
 [[ ! -e "$WORKSPACE_MARKER" && ! -L "$WORKSPACE_MARKER" ]] || fail 'temporary workspace ownership marker already exists.'
 printf '%s\n' "$RUN_ID" > "$WORKSPACE_MARKER"
 MIGRATION_COPY="$WORKSPACE/migrations"
-mkdir -p "$MIGRATION_COPY"
-node - "$ROOT" "$MIGRATION_COPY" <<'NODE'
+HISTORICAL_COPY="$WORKSPACE/migrations-019"
+mkdir -p "$MIGRATION_COPY" "$HISTORICAL_COPY"
+node - "$ROOT" "$MIGRATION_COPY" "$HISTORICAL_COPY" <<'NODE'
 const fs = require('node:fs');
 const path = require('node:path');
-const [root, target] = process.argv.slice(2);
+const [root, legacyTarget, historicalTarget] = process.argv.slice(2);
 const sourceDir = path.join(root, 'db/migrations');
 const manifest = JSON.parse(fs.readFileSync(path.join(sourceDir, 'manifest.json'), 'utf8'));
-const historical = manifest.migrations.slice(0, 12);
-if (historical.length !== 12 || historical.some((entry, index) => entry.id !== String(index + 1).padStart(3, '0'))) {
-  throw new Error('Expected contiguous original migrations 001–012.');
-}
-for (const entry of historical) {
-  const bytes = fs.readFileSync(path.join(sourceDir, entry.filename));
-  if (bytes.length !== entry.byteLength || require('node:crypto').createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
-    throw new Error(`Source migration integrity mismatch: ${entry.filename}`);
+// This is the historical profile migration fixture, not current-release verification.
+for (const [count, target] of [[12, legacyTarget], [19, historicalTarget]]) {
+  const migrations = manifest.migrations.slice(0, count);
+  if (migrations.length !== count || migrations.some((entry, index) => entry.id !== String(index + 1).padStart(3, '0'))) {
+    throw new Error('Expected contiguous historical migration prefix.');
   }
-  fs.writeFileSync(path.join(target, entry.filename), bytes);
+  for (const entry of migrations) {
+    const bytes = fs.readFileSync(path.join(sourceDir, entry.filename));
+    if (bytes.length !== entry.byteLength || require('node:crypto').createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
+      throw new Error(`Source migration integrity mismatch: ${entry.filename}`);
+    }
+    fs.writeFileSync(path.join(target, entry.filename), bytes);
+  }
+  fs.writeFileSync(path.join(target, 'manifest.json'), `${JSON.stringify({ ...manifest, migrations }, null, 2)}\n`);
 }
-fs.writeFileSync(path.join(target, 'manifest.json'), `${JSON.stringify({ ...manifest, migrations: historical }, null, 2)}\n`);
 NODE
 
 DB_ADMIN='postgres'
@@ -303,6 +307,9 @@ run_migrations() {
   env DATABASE_URL="$url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 "$@"
 }
 
+# 018/019 grant to the inert historical role; this cluster is disposable.
+"${DOCKER[@]}" exec "$CONTAINER_ID" psql -X -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$LEGACY_DB" \
+  -c 'create role cocinacore_user nologin nosuperuser nobypassrls' >/dev/null
 printf 'Testing legacy 001–012 migration ledger...\n'
 MIGRATIONS_DIR="$MIGRATION_COPY" run_migrations "$legacy_url" node "$ROOT/frontend/scripts/run-migrations.js"
 legacy_count=$("${DOCKER[@]}" exec -e "PGPASSWORD=$DB_PASSWORD" "$CONTAINER_ID" psql -At -U "$DB_ADMIN" -d "$LEGACY_DB" \
@@ -323,7 +330,7 @@ SQL
 
 verify_output="$WORKSPACE/verify-pending.log"
 set +e
-env -u MIGRATIONS_DIR DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js" --verify-complete >"$verify_output" 2>&1
 verify_status=$?
 set -e
@@ -335,7 +342,7 @@ if [[ "$verify_status" != 1 ]] || [[ $(grep -Fxc 'Migration failed: Pending migr
 fi
 
 printf 'Applying migrations 013 and 014 to legacy ledger...\n'
-env -u MIGRATIONS_DIR DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js"
 legacy_level_after_migrations=$("${DOCKER[@]}" exec -i -e "PGPASSWORD=$DB_PASSWORD" "$CONTAINER_ID" psql -At -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$LEGACY_DB" \
   -v user_id="$legacy_profile_user_id" <<'SQL'
@@ -343,16 +350,16 @@ select level from public.user_culinary_profiles where user_id = :'user_id'::uuid
 SQL
 )
 [[ "$legacy_level_after_migrations" == "$legacy_profile_level" ]] || fail "013/014 changed or rejected legacy profile level '$legacy_profile_level' (observed '$legacy_level_after_migrations')."
-env -u MIGRATIONS_DIR DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js" --verify-complete
-env -u MIGRATIONS_DIR DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$legacy_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js"
 
-printf 'Testing fresh full-manifest migration path...\n'
+printf 'Testing fresh historical 001–019 migration path...\n'
 "${DOCKER[@]}" exec -e "PGPASSWORD=$DB_PASSWORD" "$CONTAINER_ID" createdb -U "$DB_ADMIN" "$FRESH_DB"
-env -u MIGRATIONS_DIR DATABASE_URL="$fresh_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$fresh_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js"
-env -u MIGRATIONS_DIR DATABASE_URL="$fresh_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$fresh_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js" --verify-complete
 
 printf 'Testing PostgreSQL statement timeout integration...\n'
@@ -425,7 +432,7 @@ SQL
 [[ "$preflight_seeded_terms" == 7 ]] || fail "could not seed all seven exact cuisine-term violations (observed $preflight_seeded_terms)."
 preflight_014_log="$WORKSPACE/preflight-014-field.log"
 set +e
-env -u MIGRATIONS_DIR DATABASE_URL="$preflight_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$preflight_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js" >"$preflight_014_log" 2>&1
 preflight_014_status=$?
 set -e
@@ -462,7 +469,7 @@ update public.user_culinary_profiles set allergies = '{}' where user_id = :'user
 SQL
 preflight_aggregate_log="$WORKSPACE/preflight-014-aggregate.log"
 set +e
-env -u MIGRATIONS_DIR DATABASE_URL="$preflight_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
+env MIGRATIONS_DIR="$HISTORICAL_COPY" DATABASE_URL="$preflight_url" COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1 \
   node "$ROOT/frontend/scripts/run-migrations.js" >"$preflight_aggregate_log" 2>&1
 preflight_aggregate_status=$?
 set -e

@@ -157,12 +157,16 @@ const runStart = harness.indexOf('if ! CONTAINER_ID=$(');
 const runEnd = harness.indexOf('\nfi', runStart);
 const runBlock = harness.slice(runStart, runEnd);
 if (!runBlock.includes('--pull=never')) fail('docker run must use --pull=never');
-if (!/if\s+\[\[\s+-n\s+"\$\{MIGRATION_NETWORK:-\}"\s+\]\]; then[\s\S]*?MIGRATION_NETWORK_ARGS=\(\s*--network\s+"\$MIGRATION_NETWORK"\s*\)[\s\S]*?else[\s\S]*?MIGRATION_NETWORK_ARGS=\(\s*\)[\s\S]*?fi/.test(harness) ||
-    !runBlock.includes('"${MIGRATION_NETWORK_ARGS[@]}"')) {
+// The macOS Bash 3.2-compatible array always contains the mandatory publish/tmpfs
+// flags; only the optional network flag is appended when configured.
+const mandatoryArgs = harness.match(/^MIGRATION_NETWORK_ARGS=\(([^\n]+)\)$/m)?.[1] || '';
+if (!/if\s+\[\[\s+-n\s+"\$\{MIGRATION_NETWORK:-\}"\s+\]\]; then\s*MIGRATION_NETWORK_ARGS\+=\(\s*--network\s+"\$MIGRATION_NETWORK"\s*\)\s*fi/.test(harness) ||
+    !runBlock.includes('"${MIGRATION_NETWORK_ARGS[@]}"') || /--network/.test(mandatoryArgs)) {
   fail('optional MIGRATION_NETWORK must be forwarded to docker run only when set; unset must add no --network option');
 }
-if (!runBlock.includes("--publish '127.0.0.1::5432'")) fail('docker run must publish a dynamic loopback-only port');
-if (!runBlock.includes("--tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1g'") ||
+if (!mandatoryArgs.includes("--publish '127.0.0.1::5432'")) fail('docker run must publish a dynamic loopback-only port');
+if (!mandatoryArgs.includes("--tmpfs '/var/lib/postgresql/data:rw,noexec,nosuid,size=1g'") ||
+    /--(?:mount|volume)\b|(?:^|\s)-v\s/.test(mandatoryArgs) ||
     /--(?:mount|volume)\b|(?:^|\s)-v\s/.test(runBlock) ||
     !/exec "\$CONTAINER_ID" sh -c/.test(harness) ||
     !/while read -r device destination filesystem options dump pass; do[\s\S]*?\[ "\$destination" = "\/var\/lib\/postgresql\/data" \][\s\S]*?printf "%s %s\\n" "\$filesystem" "\$destination"[\s\S]*?done < \/proc\/mounts/.test(harness) ||
@@ -216,8 +220,15 @@ const executableHarness = harness.split('\n')
   .map((line) => line.replace(/#.*/, '').replace(/'(?:[^']*)'|"(?:[^"]*)"/g, ''))
   .join('\n');
 const cleanup = harness.slice(harness.indexOf('cleanup() {'), harness.indexOf('\n}\ntrap cleanup'));
-if (!/if ! rm -rf -- "\$WORKSPACE"; then[\s\S]*?elif \[\[ -e "\$WORKSPACE" \|\| -L "\$WORKSPACE" \]\]; then[\s\S]*?else\s*printf 'removed and verified absent: temporary workspace\\n'/.test(cleanup)) {
-  fail('temporary workspace cleanup must report success only after exact removal and absence verification');
+if (!cleanup.includes('"$WORKSPACE" "$WORKSPACE_MARKER" "$RUN_ID"') ||
+    !cleanup.includes("marker != workspace / '.cocinacore-migration-run-id'") ||
+    !cleanup.includes('stat.S_ISLNK(workspace_stat.st_mode)') ||
+    !cleanup.includes('stat.S_ISLNK(marker_stat.st_mode)') ||
+    !cleanup.includes("workspace.name.startswith('cocinacore-culinary-migration.')") ||
+    !cleanup.includes("marker.read_bytes() != (run_id + '\\n').encode()") ||
+    !/shutil\.rmtree\(workspace\)\s*if os\.path\.lexists\(workspace\):\s*raise SystemExit/.test(cleanup) ||
+    !/then\s*printf 'cleanup failure: identity-verified temporary workspace removal failed[^']*'[\s\S]*?cleanup_failed=1\s*else\s*printf 'removed and verified absent: identity-verified temporary workspace\\n'/.test(cleanup)) {
+  fail('temporary workspace cleanup must verify ownership, reject symlinks, and report success only after exact removal and absence verification');
 }
 if (/(^|[=(\s])docker (?:info|image inspect|container inspect|container ls|run|exec|rm)\b/m.test(executableHarness) ||
     !harness.includes('container ls -a --no-trunc --format') ||

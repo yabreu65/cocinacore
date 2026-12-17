@@ -173,9 +173,10 @@ if (sql.indexOf('Existing culinary profile term group violates limit') > sql.ind
 const vm = require('node:vm');
 const provisionerPath = path.join(root, 'frontend/scripts/provision-database.js');
 const provisionerSource = fs.readFileSync(provisionerPath, 'utf8');
-const exportMarker = /\nmodule\.exports = \{ attestBaselineCatalog \};\s*$/;
+const exportMarker = /\nmodule\.exports = \{[\s\S]*?\};\s*$/;
 if (!exportMarker.test(provisionerSource)) fail('could not isolate provisioner manifest loader for no-Docker validation tests');
 const executable = provisionerSource.replace(exportMarker, '\nmodule.exports = { loadTrustedManifest };');
+const requireFromProvisioner = require('node:module').createRequire(provisionerPath);
 const manifestPath = path.join(root, 'db/migrations/manifest.json');
 const trustedManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 function loadWithManifest(mutator) {
@@ -193,7 +194,7 @@ function loadWithManifest(mutator) {
     if (name === 'fs') return fixtureFs;
     if (name === 'pg') return { Client: class Client {} };
     if (name === 'dotenv') return { config() {} };
-    return require(name);
+    return requireFromProvisioner(name);
   };
   vm.runInNewContext(executable, {
     require: localRequire,

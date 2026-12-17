@@ -95,8 +95,17 @@ done
 export SIGNUP_TEST_ADMIN_URL="postgresql://postgres:signup_disposable_only@127.0.0.1:$PORT/signup_real_disposable"
 export COCINACORE_SEPARATED_DB_LANES_ENABLED=false COCINACORE_SKIP_DOTENV=1
 unset MIGRATIONS_DIR
-DATABASE_URL="$SIGNUP_TEST_ADMIN_URL" node "$ROOT/frontend/scripts/run-migrations.js"
-DATABASE_URL="$SIGNUP_TEST_ADMIN_URL" node "$ROOT/frontend/scripts/run-migrations.js" --verify-complete
+# This harness exercises the historical 019 schema and optional 020 candidates.
+# It must not run canonical 020+ migrations with the legacy superuser lane.
+DATABASE_URL="$SIGNUP_TEST_ADMIN_URL" node "$ROOT/frontend/scripts/run-migrations.js" --stop-after 019
+expected_ledger=$(node -e 'const m=require(process.argv[1]); console.log(m.migrations.filter(x=>Number(x.id)<=19).map(x=>x.filename).join("\n"))' "$ROOT/db/migrations/manifest.json")
+actual_ledger=$("${DOCKER[@]}" exec "$CID" psql -X -U postgres -d signup_real_disposable -Atqc 'select filename from public.schema_migrations order by applied_at, filename')
+[[ "$actual_ledger" == "$expected_ledger" ]] || { echo 'FAIL: historical ledger differs from exact 001-019 prefix' >&2; exit 1; }
+if verification=$(DATABASE_URL="$SIGNUP_TEST_ADMIN_URL" node "$ROOT/frontend/scripts/run-migrations.js" --verify-complete 2>&1); then
+  echo 'FAIL: historical ledger unexpectedly accepted as complete' >&2; exit 1
+fi
+[[ "$verification" == *'Pending migration: 020_tenant_rls_hardening.sql (migration lane).'* ]] || { printf '%s\n' "$verification" >&2; exit 1; }
+echo 'PASS: exact historical 001-019 boundary; current release remains unverified by this fixture'
 "${DOCKER[@]}" exec -i "$CID" psql -U postgres -d signup_real_disposable -v ON_ERROR_STOP=1 <<'SQL'
 comment on database signup_real_disposable is 'cocinacore-signup-real-disposable';
 SQL
@@ -810,16 +819,6 @@ if [[ "${COCINACORE_DISPOSABLE_SUITE:-signup}" == signup-bootstrap ]]; then
   echo 'PASS: wrong auth SQL role fails closed without fallback'
 fi
 if [[ "${COCINACORE_DISPOSABLE_SUITE:-signup}" == plans-history-shopping-rls ]]; then
-  DATABASE_URL="postgresql://cocinacore_runtime_rls:signup_disposable_only@127.0.0.1:$PORT/signup_real_disposable" \
-    AUTH_DATABASE_URL="postgresql://cocinacore_auth:signup_auth_disposable_only@127.0.0.1:$PORT/signup_real_disposable" \
-    COCINACORE_SEPARATE_AUTH_DB=true \
-    COCINACORE_SIGNUP_BOOTSTRAP_ENABLED=true \
-    COCINACORE_SIGNUP_BOOTSTRAP_TEST=1 \
-    COCINACORE_INVENTORY_RLS_TEST=1 \
-    COCINACORE_SIGNUP_REAL_SCHEMA_TEST=1 \
-    COCINACORE_SKIP_DOTENV=1 \
-    node node_modules/vitest/vitest.mjs run src/app/api/auth/signup/signup-real-schema.integration.test.ts \
-      --testNamePattern='runs M5 creation/completion and concurrent idempotent reconciliation' \
-      --maxWorkers=1 --reporter=verbose
+  echo 'M5/M6 repository lifecycle cases require 028+ and run in test-first-platform-admin-bootstrap.sh --release-acceptance (canonical 031).'
 fi
 check_space

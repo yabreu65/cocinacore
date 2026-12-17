@@ -77,18 +77,26 @@ test('private PDF: real browser upload persists indexed text and remains isolate
     pdfId = payload.id;
     await expect(page.getByText('Libro PDF cargado e indexado correctamente.')).toBeVisible();
     await page.goto('/library');
-    await expect(page.getByText(title, { exact: true })).toBeVisible();
+    // Next.js can retain a hidden route during navigation; require exactly one visible book.
+    const visibleTitle = page.getByText(title, { exact: true }).filter({ visible: true });
+    await expect(visibleTitle).toHaveCount(1);
     await page.getByRole('button',{name:/^Catálogo CocinaCore/}).click();
-    await expect(page.getByText(title,{exact:true})).not.toBeVisible();
+    await expect(visibleTitle).toHaveCount(0);
     await page.getByRole('button',{name:/^Mis libros/}).click();
     await page.getByRole('searchbox',{name:'Buscar libro'}).fill(title.toLowerCase());
-    await expect(page.getByText(title,{exact:true})).toBeVisible();
+    await expect(visibleTitle).toHaveCount(1);
     await page.getByRole('button',{name:/^Por revisar/}).click();
-    await expect(page.getByText(title,{exact:true})).toHaveCount(0);
+    await expect(visibleTitle).toHaveCount(0);
     await page.getByRole('button',{name:'Limpiar filtros',exact:true}).click();
-    await expect(page.getByText(title,{exact:true})).toBeVisible();
+    await expect(visibleTitle).toHaveCount(1);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 
+
+    const documents = await db.query<{ id: string }>(
+      'select id from public.tenant_pdf_library where tenant_book_id = $1 and tenant_id = $2',
+      [payload.bookId, identity.tenantId]
+    );
+    expect(documents.rows).toEqual([{ id: pdfId }]);
 
     const stored = await db.query<{ text: string; source_type: string; tenant_id: string }>(
       `select c.content as text, c.source_type, c.tenant_id
@@ -120,11 +128,11 @@ test('private PDF: real browser upload persists indexed text and remains isolate
       (response) => response.url().endsWith('/api/library/pdfs/' + pdfId) && response.request().method() === 'DELETE'
     );
     page.once('dialog', (dialog) => dialog.accept());
-    await page.locator('summary').filter({ hasText: title }).click();
+    await page.locator('summary:visible').filter({ hasText: title }).click();
     await page.getByRole('button', { name: 'Eliminar libro: ' + title, exact: true }).click();
     const deleted = await deletionResponse;
     expect(deleted.status(), await deleted.text()).toBe(200);
-    await expect(page.getByText(title, { exact: true })).toHaveCount(0);
+    await expect(visibleTitle).toHaveCount(0);
     pdfId = undefined;
     const missing = await db.query<{ count: string }>(
       'select count(*)::text as count from public.book_chunks where tenant_book_id=$1 and tenant_id=$2',

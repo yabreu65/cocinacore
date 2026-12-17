@@ -39,6 +39,7 @@ vi.mock('@/lib/rate-limit', () => ({
 }));
 
 const enabled = process.env.COCINACORE_SIGNUP_REAL_SCHEMA_TEST === '1';
+const currentRelease = process.env.COCINACORE_CURRENT_RELEASE_SCHEMA_TEST === '1';
 let admin: Pool;
 const { POST } = await import('./route');
 const { POST: login } = await import('../login/route');
@@ -96,7 +97,7 @@ async function setContext(client: PoolClient, tenantId: string, userId: string) 
   );
 }
 
-describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runtime)', () => {
+describe.skipIf(!enabled)('signup and cooking on disposable PostgreSQL', () => {
   beforeAll(async () => {
     const url = new URL(process.env.DATABASE_URL ?? '');
     const adminUrl = new URL(process.env.SIGNUP_TEST_ADMIN_URL ?? '');
@@ -128,7 +129,8 @@ describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runti
     process.env.EMAIL_FROM = 'test@example.test';
     process.env.APP_PUBLIC_URL = 'https://app.example.test';
     emailMock.mockResolvedValue(undefined);
-    await admin.query(`
+    if (!currentRelease)
+      await admin.query(`
       create function signup_test_failure() returns trigger language plpgsql as $$
       declare email_value text;
       begin
@@ -154,7 +156,8 @@ describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runti
   afterEach(() => vi.restoreAllMocks());
   afterAll(async () => {
     await getPool().end();
-    await admin?.query(`
+    if (!currentRelease)
+      await admin?.query(`
       drop trigger if exists fail_tenant on public.tenants;
       drop trigger if exists fail_user on public.users;
       drop trigger if exists fail_membership on public.tenant_memberships;
@@ -506,16 +509,17 @@ describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runti
     const manifest = JSON.parse(readFileSync(new URL('manifest.json', directory), 'utf8')) as {
       migrations: { id: string; filename: string; sha256: string; byteLength: number }[];
     };
-    expect(manifest.migrations.map((entry) => entry.id)).toEqual(
+    const historical = manifest.migrations.filter((entry) => Number(entry.id) <= 19);
+    expect(historical.map((entry) => entry.id)).toEqual(
       Array.from({ length: 19 }, (_, i) => String(i + 1).padStart(3, '0'))
     );
     const ledger = await admin.query<{ filename: string }>(
       'select filename from schema_migrations order by applied_at, filename'
     );
     expect(ledger.rows.map((row) => row.filename)).toEqual(
-      manifest.migrations.map((entry) => entry.filename)
+      historical.map((entry) => entry.filename)
     );
-    for (const entry of manifest.migrations) {
+    for (const entry of historical) {
       const bytes = readFileSync(new URL(entry.filename, directory));
       expect(bytes.length).toBe(entry.byteLength);
       expect(createHash('sha256').update(bytes).digest('hex')).toBe(entry.sha256);
@@ -901,203 +905,259 @@ describe.skipIf(!enabled)('signup on real migrations 001–019 (restricted runti
     }
   });
 
-  it('loads M5 sessions and M6 teacher context with real recipe, inventory and culinary profile repositories', async () => {
-    const owners = (
-      await query<{ id: string; tenant_id: string }>(
-        "select id, tenant_id from users where email like 'isolation-%' order by email"
-      )
-    ).rows;
-    for (const [index, owner] of owners.entries()) {
-      const other = owners[1 - index];
-      const session = (
-        await admin.query<{ id: string }>('select id from cooking_sessions where tenant_id = $1', [
-          owner.tenant_id,
-        ])
-      ).rows[0];
-      await upsertCulinaryProfile({
-        userId: owner.id,
-        tenantId: owner.tenant_id,
-        level: 'beginner',
-      });
-      expect(await findCulinaryProfileByUserAndTenant(owner.id, other.tenant_id)).toBeNull();
-      expect((await findCulinaryProfileByUserAndTenant(owner.id, owner.tenant_id))?.level).toBe(
-        'beginner'
+  // These repository cases depend on archived_at (028+) and on the current RLS contract.
+  // The canonical release harness executes them explicitly, independently of legacy fixture order.
+  it.skipIf(!currentRelease)(
+    'loads M5 sessions and M6 teacher context with real recipe, inventory and culinary profile repositories',
+    async () => {
+      const emails = ['a', 'b'].map(
+        (suffix) => `current-context-${randomUUID()}-${suffix}@example.test`
       );
-      expect(
-        await listInventoryItemsByTenant(
-          owner.tenant_id,
-          undefined,
-          undefined,
-          {},
-          { tenantId: owner.tenant_id, userId: owner.id }
-        )
-      ).toHaveLength(1);
-      expect(await getCookingSession(session.id, other.tenant_id, other.id)).toBeNull();
-      expect((await getCookingSession(session.id, owner.tenant_id, owner.id))?.id).toBe(session.id);
-      const context = await loadCookingTeacherContext(session.id, owner.tenant_id, owner.id);
-      expect(context?.authorization).toEqual({
-        verified: true,
-        tenantScoped: true,
-        writes: 'none',
-      });
-      expect(context?.session.id).toBe(session.id);
-      expect(context?.recipe.title).toBe('Test recipe');
-      expect(await loadCookingTeacherContext(session.id, other.tenant_id, other.id)).toBeNull();
-    }
-  });
-
-  it('runs M5 creation/completion and concurrent idempotent reconciliation with the official restricted role', async () => {
-    const owner = (
-      await admin.query<{ id: string; tenant_id: string }>(
-        `select id, tenant_id from users
-         where email in ('isolation-a@example.test', '020d1-preflight@example.test')
-         order by (email = '020d1-preflight@example.test') limit 1`
-      )
-    ).rows[0];
-    const scope = { tenantId: owner.tenant_id, userId: owner.id };
-    const recipe = await createPersistentRecipe(scope, {
-      title: 'Lifecycle pasta',
-      instructions: 'Cook pasta.',
-      servings: 4,
-      ingredients: [{ name: 'Pasta', quantity: '1', unit: 'g' }],
-    });
-    const inventory = await createInventoryItem({
-      ...scope,
-      ingredientName: 'Rice',
-      quantity: '10',
-      unit: 'g',
-    });
-    const calendar = {
-      period: 'week',
-      dayCount: 7,
-      days: Array.from({ length: 7 }, (_, index) => ({
-        dayIndex: index + 1,
-        meals: ['breakfast', 'lunch', 'dinner'].map((mealType) => ({
-          mealType,
-          title: 'Lifecycle pasta',
-          description: null,
-          prepMinutes: 10,
-          ingredients: [{ name: 'Pasta', quantity: 1, unit: 'g' }],
-          recipeRef: { recipeId: recipe.id, versionId: recipe.current_version.id },
-        })),
-      })),
-      schedule: {
-        startDate: '2026-11-01',
-        timeZone: 'UTC',
-        confirmedAt: '2026-11-01T00:00:00.000Z',
-        portionConfirmation: { peopleCount: 4, confirmedAt: '2026-11-01T00:00:00.000Z' },
-      },
-    };
-    expect(parseStructuredMealPlanValue(calendar, 'week').success).toBe(true);
-    const plan = (
-      await scopedTransaction(scope, (client) =>
-        client.query<{ id: string; updated_at: string }>(
-          `insert into user_meal_plans (tenant_id, user_id, period, mode, calendar_payload)
-           values ($1, $2, 'week', 'balanced_ai', $3::jsonb) returning id, updated_at`,
-          [owner.tenant_id, owner.id, JSON.stringify(calendar)]
-        )
-      )
-    ).rows[0];
-    const startInput = {
-      ...scope,
-      mealPlanId: plan.id,
-      dayIndex: 1,
-      mealType: 'lunch' as const,
-      recipeId: recipe.id,
-      versionId: recipe.current_version.id,
-      expectedUpdatedAt: plan.updated_at,
-      expectedCalendarPayload: calendar,
-      idempotencyKey: 'lifecycle-start',
-    };
-    const started = await createCookingSession(startInput);
-    expect(started.status).toBe('applied');
-    if (started.status !== 'applied') throw new Error('M5 session was not created');
-    expect((await createCookingSession(startInput)).status).toBe('already_applied');
-    const completed = await transitionCookingSession({
-      ...scope,
-      sessionId: started.session.id,
-      action: 'complete',
-      expectedVersion: started.session.version,
-      idempotencyKey: 'lifecycle-complete',
-    });
-    expect(completed.status).toBe('applied');
-    if (completed.status !== 'applied') throw new Error('M5 session was not completed');
-    const input = {
-      ...scope,
-      sessionId: completed.session.id,
-      expectedVersion: completed.session.version,
-      idempotencyKey: 'lifecycle-reconcile',
-      confirmed: true as const,
-      items: [
-        {
-          originalIngredient: 'Pasta',
-          outcome: 'substituted' as const,
-          effectiveIngredient: 'Rice',
-          quantity: 1,
-          unit: 'g',
-          inventoryItemId: inventory.id,
-          substituteIngredient: 'Rice',
-          substituteInventoryItemId: inventory.id,
-        },
-      ],
-    };
-    const results = await Promise.all([
-      reconcileRealConsumption(input),
-      reconcileRealConsumption(input),
-    ]);
-    // A raced request may return conflict; a subsequent retry must recover the durable operation.
-    expect(results.filter((result) => result.status === 'applied')).toHaveLength(1);
-    for (const result of results)
-      expect(['applied', 'already_applied', 'conflict']).toContain(result.status);
-    const retry = await reconcileRealConsumption(input);
-    expect(retry.status).toBe('already_applied');
-    expect(
-      await reconcileRealConsumption({ ...input, items: [{ ...input.items[0], quantity: 2 }] })
-    ).toEqual({ status: 'conflict' });
-    expect(
-      await reconcileRealConsumption({ ...input, idempotencyKey: 'second-slot-attempt' })
-    ).toEqual({ status: 'conflict' });
-    const inventoryAfter = (
-      await scopedTransaction(scope, (client) =>
-        client.query<{ quantity: string }>(
-          'select quantity from recipe_inventory_items where id = $1',
-          [inventory.id]
-        )
-      )
-    ).rows[0];
-    expect(Number(inventoryAfter.quantity)).toBe(9);
-    await transaction(async (client) => {
-      await setContext(client, owner.tenant_id, owner.id);
-      const operation = (
-        await client.query<{ id: string }>(
-          'select id from real_consumption_operations where cooking_session_id = $1',
-          [started.session.id]
+      for (const email of emails) expect((await signup(email)).status).toBe(200);
+      const owners = (
+        await admin.query<{ id: string; tenant_id: string }>(
+          'select id, tenant_id from public.users where email = any($1::text[]) order by email',
+          [emails]
         )
       ).rows;
-      expect(operation).toHaveLength(1);
-      for (const table of [
-        'meal_consumption_claims',
-        'real_consumption_items',
-        'real_consumption_substitutions',
-        'real_consumption_movement_links',
-      ]) {
-        expect(
-          (await client.query(`select * from ${table} where operation_id = $1`, [operation[0].id]))
-            .rows
-        ).toHaveLength(1);
+      expect(owners).toHaveLength(2);
+      for (const owner of owners) {
+        const scope = { tenantId: owner.tenant_id, userId: owner.id };
+        const recipe = await createPersistentRecipe(scope, {
+          title: 'Test recipe',
+          instructions: 'Test step',
+          servings: 2,
+          ingredients: [{ name: 'Rice', quantity: '1', unit: 'g' }],
+        });
+        await createInventoryItem({
+          ...scope,
+          ingredientName: 'Rice',
+          quantity: '10',
+          unit: 'g',
+        });
+        await scopedTransaction(scope, async (client) => {
+          const plan = (
+            await client.query<{ id: string }>(
+              `insert into user_meal_plans (tenant_id, user_id, period, mode)
+           values ($1, $2, 'week', 'balanced_ai') returning id`,
+              [owner.tenant_id, owner.id]
+            )
+          ).rows[0];
+          await client.query(
+            `insert into cooking_sessions
+            (tenant_id, user_id, meal_plan_id, recipe_id, recipe_version_id, day_index, meal_type,
+             total_steps, instruction_snapshot, source_updated_at, source_calendar_payload_hash)
+           values ($1, $2, $3, $4, $5, 1, 'lunch', 1, '{"steps":[{"index":1,"title":"Prepare","instruction":"Test step"}]}', now(), repeat('a', 64))`,
+            [owner.tenant_id, owner.id, plan.id, recipe.id, recipe.current_version.id]
+          );
+        });
       }
+      for (const [index, owner] of owners.entries()) {
+        const other = owners[1 - index];
+        const session = (
+          await admin.query<{ id: string }>(
+            'select id from cooking_sessions where tenant_id = $1',
+            [owner.tenant_id]
+          )
+        ).rows[0];
+        await upsertCulinaryProfile({
+          userId: owner.id,
+          tenantId: owner.tenant_id,
+          level: 'beginner',
+        });
+        expect(await findCulinaryProfileByUserAndTenant(owner.id, other.tenant_id)).toBeNull();
+        expect((await findCulinaryProfileByUserAndTenant(owner.id, owner.tenant_id))?.level).toBe(
+          'beginner'
+        );
+        expect(
+          await listInventoryItemsByTenant(
+            owner.tenant_id,
+            undefined,
+            undefined,
+            {},
+            { tenantId: owner.tenant_id, userId: owner.id }
+          )
+        ).toHaveLength(1);
+        expect(await getCookingSession(session.id, other.tenant_id, other.id)).toBeNull();
+        expect((await getCookingSession(session.id, owner.tenant_id, owner.id))?.id).toBe(
+          session.id
+        );
+        const context = await loadCookingTeacherContext(session.id, owner.tenant_id, owner.id);
+        expect(context?.authorization).toEqual({
+          verified: true,
+          tenantScoped: true,
+          writes: 'none',
+        });
+        expect(context?.session.id).toBe(session.id);
+        expect(context?.recipe.title).toBe('Test recipe');
+        expect(await loadCookingTeacherContext(session.id, other.tenant_id, other.id)).toBeNull();
+      }
+    }
+  );
+
+  it.skipIf(!currentRelease)(
+    'runs M5 creation/completion and concurrent idempotent reconciliation with the official restricted role',
+    async () => {
+      const email = `current-lifecycle-${randomUUID()}@example.test`;
+      expect((await signup(email)).status).toBe(200);
+      const owner = (
+        await admin.query<{ id: string; tenant_id: string }>(
+          'select id, tenant_id from public.users where email = $1',
+          [email]
+        )
+      ).rows[0];
+      const scope = { tenantId: owner.tenant_id, userId: owner.id };
+      const recipe = await createPersistentRecipe(scope, {
+        title: 'Lifecycle pasta',
+        instructions: 'Cook pasta.',
+        servings: 4,
+        ingredients: [{ name: 'Pasta', quantity: '1', unit: 'g' }],
+      });
+      const inventory = await createInventoryItem({
+        ...scope,
+        ingredientName: 'Rice',
+        quantity: '10',
+        unit: 'g',
+      });
+      const calendar = {
+        period: 'week',
+        dayCount: 7,
+        days: Array.from({ length: 7 }, (_, index) => ({
+          dayIndex: index + 1,
+          meals: ['breakfast', 'lunch', 'dinner'].map((mealType) => ({
+            mealType,
+            title: 'Lifecycle pasta',
+            description: null,
+            prepMinutes: 10,
+            ingredients: [{ name: 'Pasta', quantity: 1, unit: 'g' }],
+            recipeRef: { recipeId: recipe.id, versionId: recipe.current_version.id },
+          })),
+        })),
+        schedule: {
+          startDate: '2026-11-01',
+          timeZone: 'UTC',
+          confirmedAt: '2026-11-01T00:00:00.000Z',
+          portionConfirmation: { peopleCount: 4, confirmedAt: '2026-11-01T00:00:00.000Z' },
+        },
+      };
+      expect(parseStructuredMealPlanValue(calendar, 'week').success).toBe(true);
+      const plan = (
+        await scopedTransaction(scope, (client) =>
+          client.query<{ id: string; updated_at: string }>(
+            `insert into user_meal_plans (tenant_id, user_id, period, mode, calendar_payload)
+           values ($1, $2, 'week', 'balanced_ai', $3::jsonb) returning id, updated_at`,
+            [owner.tenant_id, owner.id, JSON.stringify(calendar)]
+          )
+        )
+      ).rows[0];
+      const startInput = {
+        ...scope,
+        mealPlanId: plan.id,
+        dayIndex: 1,
+        mealType: 'lunch' as const,
+        recipeId: recipe.id,
+        versionId: recipe.current_version.id,
+        expectedUpdatedAt: plan.updated_at,
+        expectedCalendarPayload: calendar,
+        idempotencyKey: 'lifecycle-start',
+      };
+      const started = await createCookingSession(startInput);
+      expect(started.status).toBe('applied');
+      if (started.status !== 'applied') throw new Error('M5 session was not created');
+      expect((await createCookingSession(startInput)).status).toBe('already_applied');
+      const completed = await transitionCookingSession({
+        ...scope,
+        sessionId: started.session.id,
+        action: 'complete',
+        expectedVersion: started.session.version,
+        idempotencyKey: 'lifecycle-complete',
+      });
+      expect(completed.status).toBe('applied');
+      if (completed.status !== 'applied') throw new Error('M5 session was not completed');
+      const input = {
+        ...scope,
+        sessionId: completed.session.id,
+        expectedVersion: completed.session.version,
+        idempotencyKey: 'lifecycle-reconcile',
+        confirmed: true as const,
+        items: [
+          {
+            originalIngredient: 'Pasta',
+            outcome: 'substituted' as const,
+            effectiveIngredient: 'Rice',
+            quantity: 1,
+            unit: 'g',
+            inventoryItemId: inventory.id,
+            substituteIngredient: 'Rice',
+            substituteInventoryItemId: inventory.id,
+          },
+        ],
+      };
+      const results = await Promise.all([
+        reconcileRealConsumption(input),
+        reconcileRealConsumption(input),
+      ]);
+      // A raced request may return conflict; a subsequent retry must recover the durable operation.
+      expect(results.filter((result) => result.status === 'applied')).toHaveLength(1);
+      for (const result of results)
+        expect(['applied', 'already_applied', 'conflict']).toContain(result.status);
+      const retry = await reconcileRealConsumption(input);
+      expect(retry.status).toBe('already_applied');
       expect(
-        (
-          await client.query('select * from inventory_movements where inventory_item_id = $1', [
-            inventory.id,
-          ])
-        ).rows
-      ).toHaveLength(1);
-    });
-    const context = await loadCookingTeacherContext(started.session.id, owner.tenant_id, owner.id);
-    expect(context?.session.status).toBe('completed');
-    expect(context?.recipe.title).toBe('Lifecycle pasta');
-  });
+        await reconcileRealConsumption({ ...input, items: [{ ...input.items[0], quantity: 2 }] })
+      ).toEqual({ status: 'conflict' });
+      expect(
+        await reconcileRealConsumption({ ...input, idempotencyKey: 'second-slot-attempt' })
+      ).toEqual({ status: 'conflict' });
+      const inventoryAfter = (
+        await scopedTransaction(scope, (client) =>
+          client.query<{ quantity: string }>(
+            'select quantity from recipe_inventory_items where id = $1',
+            [inventory.id]
+          )
+        )
+      ).rows[0];
+      expect(Number(inventoryAfter.quantity)).toBe(9);
+      await transaction(async (client) => {
+        await setContext(client, owner.tenant_id, owner.id);
+        const operation = (
+          await client.query<{ id: string }>(
+            'select id from real_consumption_operations where cooking_session_id = $1',
+            [started.session.id]
+          )
+        ).rows;
+        expect(operation).toHaveLength(1);
+        for (const table of [
+          'meal_consumption_claims',
+          'real_consumption_items',
+          'real_consumption_substitutions',
+          'real_consumption_movement_links',
+        ]) {
+          expect(
+            (
+              await client.query(`select * from ${table} where operation_id = $1`, [
+                operation[0].id,
+              ])
+            ).rows
+          ).toHaveLength(1);
+        }
+        expect(
+          (
+            await client.query('select * from inventory_movements where inventory_item_id = $1', [
+              inventory.id,
+            ])
+          ).rows
+        ).toHaveLength(1);
+      });
+      const context = await loadCookingTeacherContext(
+        started.session.id,
+        owner.tenant_id,
+        owner.id
+      );
+      expect(context?.session.status).toBe('completed');
+      expect(context?.recipe.title).toBe('Lifecycle pasta');
+    }
+  );
 
   it('proves separate identities and effective credential and business-table denials', async () => {
     expect(

@@ -46,7 +46,23 @@ suite('cookingSessionRepository PostgreSQL integration', () => {
   let sessionId: string;
 
   beforeAll(async () => {
-    admin = new Pool({ connectionString: process.env.DATABASE_URL });
+    const runtime = new URL(process.env.DATABASE_URL ?? '');
+    const owner = new URL(process.env.SIGNUP_TEST_ADMIN_URL ?? '');
+    if (
+      runtime.hostname !== '127.0.0.1' ||
+      runtime.pathname !== '/signup_real_disposable' ||
+      runtime.username !== 'cocinacore_runtime_rls' ||
+      runtime.host !== owner.host ||
+      runtime.pathname !== owner.pathname ||
+      owner.username !== 'cocinacore'
+    ) {
+      throw new Error('Restricted disposable PostgreSQL runtime/admin pair required');
+    }
+    admin = new Pool({ connectionString: owner.toString() });
+    const marker = await admin.query<{ marker: string }>(
+      "select shobj_description(oid, 'pg_database') marker from pg_database where datname=current_database()"
+    );
+    expect(marker.rows[0].marker).toBe('cocinacore-signup-real-disposable');
     const tenantId = randomUUID();
     const userId = randomUUID();
     const recipeId = randomUUID();
@@ -117,7 +133,7 @@ suite('cookingSessionRepository PostgreSQL integration', () => {
       await admin.query('delete from public.users where id = $1', [fixture.userId]);
       await admin.query('delete from public.tenants where id = $1', [fixture.tenantId]);
     }
-    await admin.end();
+    await admin?.end();
     await getPool().end();
   });
 

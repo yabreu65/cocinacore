@@ -21,10 +21,17 @@ describe.skipIf(process.env.COCINACORE_MAILPIT_TEST !== '1')(
   'real SMTP capture on disposable Mailpit',
   () => {
     it('delivers the reset link and only persists its hash; unknown user sends nothing', async () => {
+      const smtpPort = process.env.COCINACORE_MAILPIT_TEST_SMTP_PORT ?? '1026';
+      const httpPort = process.env.COCINACORE_MAILPIT_TEST_HTTP_PORT ?? '8026';
+      for (const port of [smtpPort, httpPort]) {
+        if (!/^\d{4,5}$/.test(port) || Number(port) < 1024 || Number(port) > 65535)
+          throw new Error('A valid loopback test port is required');
+      }
+      const mailpitUrl = `http://127.0.0.1:${httpPort}`;
       const email = `reset-${randomUUID()}@example.test`;
       for (const [key, value] of Object.entries({
         SMTP_HOST: '127.0.0.1',
-        SMTP_PORT: '1026',
+        SMTP_PORT: smtpPort,
         SMTP_SECURITY: 'mailpit',
         SMTP_USER: '',
         SMTP_PASSWORD: '',
@@ -34,7 +41,7 @@ describe.skipIf(process.env.COCINACORE_MAILPIT_TEST !== '1')(
       }))
         vi.stubEnv(key, value);
       const list = async () => {
-        const response = await fetch('http://127.0.0.1:8026/api/v1/messages', {
+        const response = await fetch(`${mailpitUrl}/api/v1/messages`, {
           signal: AbortSignal.timeout(3000),
         });
         expect(response.ok).toBe(true);
@@ -59,7 +66,7 @@ describe.skipIf(process.env.COCINACORE_MAILPIT_TEST !== '1')(
       expect(captured).toHaveLength(1);
       expect(captured[0].To.map((x) => x.Address)).toEqual([email]);
       const response = await fetch(
-        `http://127.0.0.1:8026/api/v1/message/${encodeURIComponent(captured[0].ID)}`
+        `${mailpitUrl}/api/v1/message/${encodeURIComponent(captured[0].ID)}`
       );
       expect(response.ok).toBe(true);
       const message = (await response.json()) as { Subject: string; Text: string; HTML: string };
