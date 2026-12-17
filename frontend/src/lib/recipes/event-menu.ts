@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LibraryScopeSchema } from './library-scope';
 import { ingredientIdentity } from '@/lib/inventory/normalize-inventory';
 import {
   addQuantity,
@@ -53,6 +54,7 @@ export const eventMenuRequestSchema = z
   .object({
     occasion: z.enum(['meal', 'buffet', 'snack']),
     guests: z.number().int().min(2).max(50),
+    libraryScope: LibraryScopeSchema.optional(),
     restrictions: z
       .array(
         z
