@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import GenerationWaiting from '@/components/loading/GenerationWaiting';
 import {
   ArrowLeft,
   Check,
   ChevronDown,
   Clipboard,
-  LoaderCircle,
   Minus,
   Plus,
   Users,
@@ -38,11 +38,12 @@ export default function EventMenuPage() {
   const busy = useRef(false);
   const resultRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (menu) {
-      resultRef.current?.focus({ preventScroll: true });
-      resultRef.current?.scrollIntoView({ block: 'start' });
+    if (menu && !loading) {
+      const heading = resultRef.current?.querySelector('h2');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
-  }, [menu]);
+  }, [menu, loading]);
   function clearResult() {
     setMenu(null);
     setError('');
@@ -215,13 +216,12 @@ export default function EventMenuPage() {
             </p>
           </div>
           <button type="submit" className={primary} disabled={loading}>
-            {loading && <LoaderCircle size={20} className="animate-spin" aria-hidden />}{' '}
             {loading ? 'Preparando tu menú…' : 'Preparar mi menú'}
           </button>
           {loading && (
-            <p role="status" className="text-center text-sm text-bistro-text-secondary">
-              Estamos preparando los platos y calculando las cantidades.
-            </p>
+            <GenerationWaiting title="Preparando tu menú"
+              description="Estamos preparando los platos y calculando las cantidades."
+              labels={['Platos', 'Ingredientes', 'Preparación']} />
           )}
           {error && (
             <p
@@ -240,7 +240,7 @@ export default function EventMenuPage() {
             className="space-y-4 scroll-mt-20 outline-none"
           >
             <div className={panel}>
-              <h2 className="font-bistro-heading text-2xl font-semibold">
+              <h2 tabIndex={-1} className="font-bistro-heading text-2xl font-semibold">
                 Tu menú para {menu.guests} personas
               </h2>
               <p className="mb-4 mt-1 text-sm text-bistro-text-secondary">

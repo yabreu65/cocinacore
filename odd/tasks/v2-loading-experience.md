@@ -1,0 +1,9 @@
+# Indicadores de espera — primera unidad
+Base 948ea428c3bc5f4adf5ab66ccff8638e32c620bb. El propietario aprobó la vista móvil inspirada en el escaneo de LabControl y pidió centrar la animación desde el comienzo y el resultado al terminar. Alcance de esta unidad: generación de menú, recetas (incluida comida rápida) y menús para reuniones; no altera peticiones, datos ni proveedores. Estados de espera con movimiento reducido y estado accesible; enfocar el encabezado del resultado, no el centro de una receta extensa. Se preservan locks, errores y recuperación del plan. Próximas pantallas se revisan por separado. No aplicar a producción ni despliegues antes de pruebas y revisión del usuario.
+
+## Verificación local
+- El menú semanal, la búsqueda de recetas/comida rápida y el menú de reuniones usan un indicador compartido, sin porcentajes ni duración fingida. Los botones existentes mantienen sus bloqueos. Al terminar se desplaza al encabezado, sin centrar el cuerpo extenso ni ocultar contenido.
+- Vista independiente aprobada por el propietario, con animación inspirada en LabControl; implementado en copia aislada. Se conserva texto que aclara que generar menú no registra compras ni descuenta inventario.
+- Playwright aislado con PostgreSQL/Redis desechables: 12/12 (menú, receta, comida rápida, reuniones y regresión del planificador); casos verifican visibilidad central, prevención de doble envío, foco, movimiento reducido y separación de datos. Sin llamadas pagas. Compilación de la app de prueba PASS.
+- Unitarias enfocadas 24/24; regresión completa anterior al cambio puntual de la pantalla de reuniones: 2970 PASS y 135 omitidas; lint y TypeScript enfocados PASS. Ejecutar gate nativo fresco sobre el candidato completo antes de integrarlo.
+- Pendiente: revisar otros puntos de carga, evitar desplazar pantalla en operaciones breves, revisión en dispositivo real con la aplicación candidata, CI e integración. No deploy, no cambios de esquema ni migración.

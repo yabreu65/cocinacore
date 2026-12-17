@@ -8,6 +8,7 @@ test('C05 mobile event: real household inventory, consolidated purchases, no mut
   context,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await signupIsolatedE2EUser(page, 'event-menu');
   expect(
     (
@@ -58,10 +59,24 @@ test('C05 mobile event: real household inventory, consolidated purchases, no mut
     true
   );
   await shot('01-reunion');
+  let release: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/event-menu', async (route) => {
+    await gate;
+    await route.continue();
+  });
   const response = page.waitForResponse(
     (r) => r.url().endsWith('/api/event-menu') && r.request().method() === 'POST'
   );
   await page.getByRole('button', { name: 'Preparar mi menú' }).click();
+  const waiting = page.getByRole('status').filter({ hasText: 'Preparando tu menú' });
+  await expect(waiting).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Preparando tu menú…' })).toBeDisabled();
+  await expect.poll(async () => waiting.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return Math.abs(rect.top + rect.height / 2 - innerHeight / 2);
+  })).toBeLessThan(60);
+  release?.();
   const generated = await response;
   expect(generated.status()).toBe(200);
   expect(await generated.json()).toMatchObject({
@@ -74,6 +89,7 @@ test('C05 mobile event: real household inventory, consolidated purchases, no mut
     },
   });
   await expect(page.getByRole('heading', { name: 'Tu menú para 8 personas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu menú para 8 personas' })).toBeFocused();
   await expect(page.getByText('Tostadas de tomate', { exact: true })).toBeVisible();
   await expect(page.getByText('Pollo con tomate al horno', { exact: true })).toBeVisible();
   await expect(page.getByText('Compota de manzana', { exact: true })).toBeVisible();
