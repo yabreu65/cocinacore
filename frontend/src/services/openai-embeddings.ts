@@ -1,3 +1,4 @@
+import { recordUsageAttempt } from '@/lib/ai/usage-ledger';
 import { getOpenAIApiKey, getOpenAIEmbeddingModel } from '@/lib/ai/openai-config';
 import type { EmbeddingService } from './types';
 
@@ -45,6 +46,9 @@ export class OpenAIEmbeddingService implements EmbeddingService {
     const cancel = () => controller.abort();
     signal?.addEventListener('abort', cancel, { once: true });
     const timer = setTimeout(cancel, TIMEOUT_MS);
+    let payload: unknown;
+    let attempted = false;
+    let outcome: 'completed' | 'incomplete' | 'failed' | 'unknown' = 'unknown';
     let onAbort: (() => void) | undefined;
     try {
       const aborted = new Promise<never>((_, reject) => {
@@ -54,14 +58,16 @@ export class OpenAIEmbeddingService implements EmbeddingService {
       });
       const execute = async () => {
         if (controller.signal.aborted) throw new Error('Embedding request cancelled');
+        attempted = true;
         const response = await fetch('https://api.openai.com/v1/embeddings', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
           body: JSON.stringify({ model, input: texts, dimensions: DIMENSIONS, encoding_format: 'float' }),
           signal: controller.signal,
         });
-        if (!response.ok) throw new OpenAIEmbeddingHttpError(response.status, response.headers.get('Retry-After'));
-        const payload: unknown = await response.json();
+        if (!response.ok) { outcome = 'failed'; throw new OpenAIEmbeddingHttpError(response.status, response.headers.get('Retry-After')); }
+        payload = await response.json();
+        outcome = 'incomplete';
         if (!record(payload) || payload.model !== model || !Array.isArray(payload.data) || payload.data.length !== texts.length) {
           throw new Error('Invalid embedding response');
         }
@@ -74,6 +80,7 @@ export class OpenAIEmbeddingService implements EmbeddingService {
           vectors[item.index] = item.embedding;
         }
         if (!vectors.every((v): v is number[] => v !== undefined)) throw new Error('Invalid embedding response');
+        outcome = 'completed';
         return vectors;
       };
       return await Promise.race([execute(), aborted]);
@@ -82,6 +89,7 @@ export class OpenAIEmbeddingService implements EmbeddingService {
       throw new Error('Embedding request failed');
     } finally {
       clearTimeout(timer);
+      if (attempted) await recordUsageAttempt('embeddings', model, payload, outcome, 'embeddings');
       signal?.removeEventListener('abort', cancel);
       if (onAbort) controller.signal.removeEventListener('abort', onAbort);
     }

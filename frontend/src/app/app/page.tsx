@@ -5,6 +5,7 @@ import { Clock, ChevronRight, PartyPopper } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { safeFetch } from '@/lib/api';
+import { GuideWelcome } from './guia/welcome';
 import { serializeTodayHandoff } from '@/lib/recipes/today-handoff';
 import TodayRecommendations, {
   suggestedTodaySlot,
@@ -14,9 +15,7 @@ import MealPlanCoverageCard from './meal-plan-coverage-card';
 import WastePreventionCard from './waste-prevention-card';
 import { DashboardDailySnapshot } from './dashboard-daily-snapshot';
 import {
-  DashboardFirstRunActions,
   DashboardQuickActions,
-  DashboardSetupPanel,
 } from './dashboard-home-setup';
 
 type DashboardData = {
@@ -100,14 +99,8 @@ export default function DashboardPage() {
         <Link href="/app/guia" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-bistro-border bg-white px-3 text-sm font-semibold text-bistro-action-primary">
           Guía para empezar <ChevronRight size={18} aria-hidden />
         </Link>
-        {data && !data.onboardingCompleted && (
-          <Link
-            href="/profile"
-            className="mt-3 flex min-h-12 items-center justify-between gap-2 rounded-xl border border-bistro-border bg-white p-3 text-sm font-semibold text-bistro-action-primary"
-          >
-            Revisá tu perfil culinario
-            <span aria-hidden="true">›</span>
-          </Link>
+        {data && data.userId && data.tenantId && (
+          <GuideWelcome key={data.userId + ':' + data.tenantId} userId={data.userId} tenantId={data.tenantId} />
         )}
         {data && <Link href="/recipes/quick" className="mt-3 flex min-h-16 items-center gap-3 rounded-2xl bg-bistro-inverse px-4 py-3 text-white">
           <Clock size={25} className="shrink-0" aria-hidden/>
@@ -165,19 +158,6 @@ export default function DashboardPage() {
           <DashboardDailySnapshot />
         ) : null}
 
-        {data ? (
-          <>
-            {!data.onboardingCompleted && data.inventory.length === 0 && !data.hasSavedRecipes ? (
-              <DashboardFirstRunActions />
-            ) : null}
-            <DashboardSetupPanel
-              onboardingCompleted={data.onboardingCompleted}
-              hasIngredients={data.inventory.length > 0}
-              hasRecipes={data.hasSavedRecipes}
-              hasGeneratedIdeas={data.recentRecipes.length > 0}
-            />
-          </>
-        ) : null}
 
         {data?.onboardingCompleted && data.inventory.length > 0 ? (
           <div className="mt-8">

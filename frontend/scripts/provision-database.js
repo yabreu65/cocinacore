@@ -38,7 +38,20 @@ const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['030_household_budget.sql', '030'],
   ['031_household_leftovers.sql', '031'],
   ['032_household_fortnight_budget.sql', '032'],
+  ['033_household_market.sql', '033'],
+  ['034_openai_usage_ledger.sql', '034'],
 ];
+
+// Resolve the highest applied capability-attestation contract so that
+// reprovisioning a schema already at 034 validates the 034 inventory
+// (29 RLS tables) instead of the 033 inventory (28 RLS tables).
+function resolveCapabilityAttestationVersion(appliedMigrations) {
+  const capabilityAttestation = [...CAPABILITY_ATTESTATION_MIGRATIONS]
+    .reverse()
+    .find(([filename]) => appliedMigrations.has(filename));
+  return capabilityAttestation ? capabilityAttestation[1] : null;
+}
+
 const FIRST_ADMIN_FUNCTION_OWNER = 'cocinacore_first_admin_function_owner';
 const FIRST_ADMIN_PROVISIONER = 'cocinacore_first_admin_provisioner';
 const FIRST_ADMIN_FUNCTION_IDENTITY = 'public.provision_first_platform_administrator';
@@ -2094,12 +2107,10 @@ async function main() {
       appliedMigrations = ledger.appliedMigrations;
       legacyState = ledger.legacyState;
       ledgerMode = ledger.ledgerMode;
-      const capabilityAttestation = [...CAPABILITY_ATTESTATION_MIGRATIONS]
-        .reverse()
-        .find(([filename]) => appliedMigrations.has(filename));
-      if (capabilityAttestation) {
+      const capabilityVersion = resolveCapabilityAttestationVersion(appliedMigrations);
+      if (capabilityVersion) {
         const { attestActivatedCapabilities } = require('./activated-capabilities-attestation');
-        await attestActivatedCapabilities(client, capabilityAttestation[1]);
+        await attestActivatedCapabilities(client, capabilityVersion);
       }
       const legacyOwnerProfile =
         legacyState === 'production-017-unverifiable'
@@ -2220,6 +2231,7 @@ module.exports = {
   backfillTrustedLegacyChecksums,
   expectedCatalog,
   resolveLegacy017OwnerProfile,
+  resolveCapabilityAttestationVersion,
   RUNTIME_ROLE,
   RUNTIME_TABLE_PRIVILEGES,
   RUNTIME_LEDGER_POLICY,

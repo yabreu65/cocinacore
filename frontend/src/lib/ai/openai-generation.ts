@@ -1,3 +1,4 @@
+import { recordUsageAttempt } from './usage-ledger';
 import { getOpenAIApiKey, getOpenAIModel } from './openai-config';
 
 export type OpenAIJsonFormat =
@@ -6,6 +7,7 @@ export type OpenAIJsonFormat =
 
 export interface OpenAIGenerationRequest {
   prompt: string;
+  feature?: string;
   imageDataUrl?: string;
   model?: string;
   instructions?: string;
@@ -82,21 +84,23 @@ export async function generateOpenAIResponse(request: OpenAIGenerationRequest): 
   request.signal?.addEventListener('abort', cancel, { once: true });
   const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
 
+  let body: unknown;
+  let outcome: 'completed' | 'incomplete' | 'failed' | 'unknown' = 'unknown';
+  const model = request.model ?? getOpenAIModel();
   try {
     let response: Response;
-    let body: unknown;
     try {
       response = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
         body: JSON.stringify({
-          model: request.model ?? getOpenAIModel(), input: request.imageDataUrl ? [{ role: "user", content: [{ type: "input_text", text: request.prompt }, { type: "input_image", image_url: request.imageDataUrl, detail: "high" }] }] : request.prompt, instructions: request.instructions,
+          model, input: request.imageDataUrl ? [{ role: "user", content: [{ type: "input_text", text: request.prompt }, { type: "input_image", image_url: request.imageDataUrl, detail: "high" }] }] : request.prompt, instructions: request.instructions,
           max_output_tokens: request.max_output_tokens, store: false,
           ...(request.format ? { text: { format: request.format } } : {}),
         }),
         signal: controller.signal,
       });
-      if (!response.ok) throw new OpenAIHttpError(response.status);
+      if (!response.ok) { outcome = 'failed'; throw new OpenAIHttpError(response.status); }
       body = await response.json();
     } catch (error) {
       if (timedOut) throw new Error('OpenAI request timed out');
@@ -106,9 +110,13 @@ export async function generateOpenAIResponse(request: OpenAIGenerationRequest): 
     }
     if (timedOut) throw new Error('OpenAI request timed out');
     if (controller.signal.aborted) throw new Error('OpenAI request cancelled');
-    return parseResponse(body);
+    outcome = 'incomplete';
+    const result = parseResponse(body);
+    outcome = 'completed';
+    return result;
   } finally {
     clearTimeout(timeout);
     request.signal?.removeEventListener('abort', cancel);
+    await recordUsageAttempt('responses', model, body, outcome, request.feature ?? 'generation');
   }
 }

@@ -1503,6 +1503,88 @@
           "identity": "tenants.tenants_budget_fortnight_check"
         }
       ]
+    },
+    {
+      "id": "033",
+      "filename": "033_household_market.sql",
+      "lane": "migration",
+      "sha256": "b1a90106786a49fd89a18a4076648e1539fc3675d5e22eb320d040eff18b4814",
+      "byteLength": 886,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "recipe_inventory_items.inventory_item_kind_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "shopping_list_items.shopping_item_kind_check"
+        }
+      ]
+    },
+    {
+      "id": "034",
+      "filename": "034_openai_usage_ledger.sql",
+      "lane": "migration",
+      "sha256": "1dbab0240bc95747ef0c7c8ef5adfed704db54903f9b3232b25055b2aeef7539",
+      "byteLength": 2237,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.openai_usage_ledger"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_ledger_pkey"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_ledger_occurred_idx"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_ledger_family_idx"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_ledger_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_identity_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_endpoint_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_outcome_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_tokens_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "openai_usage_ledger.openai_usage_cost_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

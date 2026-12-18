@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
     ].join('\n');
     let raw: string;
     if (provider === 'openai') {
-      const result = await generateOpenAIResponse({
+      const result = await generateOpenAIResponse({ feature: 'event-menu',
         model: getOpenAIModel(),
         prompt,
         max_output_tokens: 8192,

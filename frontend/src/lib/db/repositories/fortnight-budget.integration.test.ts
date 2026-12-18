@@ -27,6 +27,9 @@ describe.skipIf(!enabled)('fourteen-day spending on disposable PostgreSQL', () =
       await admin.query("insert into tenant_memberships(tenant_id,user_id,role) values($1,$2,'owner')", [scope.tenantId, scope.userId]);
       const item = randomUUID();
       await admin.query("insert into recipe_inventory_items(id,tenant_id,user_id,ingredient_name) values($1,$2,$3,'fixture')", [item, scope.tenantId, scope.userId]);
+      const householdItem = randomUUID();
+      await admin.query("insert into recipe_inventory_items(id,tenant_id,user_id,ingredient_name,item_kind) values($1,$2,$3,'Household fixture','household')", [householdItem, scope.tenantId, scope.userId]);
+      await admin.query("insert into inventory_movements(tenant_id,user_id,inventory_item_id,movement_type,quantity,unit,normalized_name,source,notes,created_at) values($1,$2,$3,'purchase',1,'unit','household fixture','shopping_list',$4,'2027-01-02T12:00:00Z')", [scope.tenantId, scope.userId, householdItem, encodePurchasePrice({amount:'500', currency:'ARS'})]);
       for (const [when, amount] of [['2026-12-31T12:00:00Z','100'], ['2027-01-02T12:00:00Z','200'], ['2026-12-25T12:00:00Z','400']] as const) {
         await admin.query("insert into inventory_movements(tenant_id,user_id,inventory_item_id,movement_type,quantity,unit,normalized_name,source,notes,created_at) values($1,$2,$3,'purchase',1,'unit','fixture','shopping_list',$4,$5)", [scope.tenantId, scope.userId, item, encodePurchasePrice({ amount: scope === a ? amount : '999', currency: 'ARS' }), when]);
       }

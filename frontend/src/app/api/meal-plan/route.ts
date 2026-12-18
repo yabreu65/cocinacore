@@ -379,7 +379,7 @@ ${mode === 'menu_to_shopping' ? '- Propón las comidas según el perfil sin prio
       const providerRequest = async (): Promise<string | null> => {
         if (controller.signal.aborted) throw new Error('provider_request_aborted');
         if (provider === 'openai') {
-          const result = await generateOpenAIResponse({
+          const result = await generateOpenAIResponse({ feature: 'weekly-menu',
             prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(structuredMealPlanResponseJsonSchema), model, max_output_tokens: OPENAI_OUTPUT_TOKENS[period],
             signal: controller.signal, timeoutMs: AI_REQUEST_TIMEOUT_MS[period],
             format: { type: 'json_object' },

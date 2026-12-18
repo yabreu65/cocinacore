@@ -19,11 +19,13 @@ import { shoppingSections, filterShoppingProducts, confirmedPurchaseSpend } from
 import { ArrowLeft, Camera, ChevronRight, Search, ShoppingBasket, ShoppingCart, Wallet, WifiOff } from 'lucide-react';
 import { EconomyOverview, economyTools, useEconomyOverview, type EconomyTool } from './EconomyOverview';
 import ReceiptScanner from './ReceiptScanner';
+import HouseholdMarket from './HouseholdMarket';
 import { PurchasePriceFields, EMPTY_PURCHASE_PRICE } from './PurchasePriceFields';
 import { purchasePriceDraft, type PurchasePrice, type PurchasePriceDraft } from '@/lib/inventory/purchase-price';
 
 function provenanceLabel(source: string): string {
   if (source === 'receipt') return 'Desde factura escaneada';
+  if (source === 'household-market') return 'Artículos del hogar';
   if (source === 'manual') return 'Agregado manualmente';
   if (source === 'replenishment') return 'Reposición de despensa';
   if (source.startsWith('meal-plan:')) return 'Desde el planificador';
@@ -713,6 +715,7 @@ export default function ShoppingListPage() {
         {view==='shopping' && !receiptOpen && <>
         {!isLoading && !loadError && <button type="button" disabled={navigationBusy} onClick={openReceipt} className="mb-4 flex w-full items-center gap-3 rounded-2xl bg-bistro-inverse p-4 text-left text-white shadow-sm disabled:opacity-60"><span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-bistro-champagne"><Camera size={26} aria-hidden="true"/></span><span className="min-w-0 flex-1"><strong className="block text-lg">Escanear factura</strong><span className="block text-sm text-bistro-cream">Fotografía tu ticket y registra tu compra.</span></span><ChevronRight size={22} aria-hidden="true" className="shrink-0 text-bistro-champagne"/></button>}
         {!isLoading && !loadError && <a href="/offline-shopping.html" aria-disabled={navigationBusy || hasSelections} onClick={event=>{if(navigationBusy || hasSelections)event.preventDefault();}} className="mb-4 flex w-full items-center gap-3 rounded-2xl border border-bistro-border bg-white p-4 text-left text-bistro-action-primary shadow-sm aria-disabled:opacity-60"><WifiOff size={25} aria-hidden="true" className="shrink-0"/><span className="min-w-0 flex-1"><strong className="block">Compras sin conexión</strong><span className="block text-sm text-bistro-text-secondary">Prepara tu lista antes de salir al supermercado.</span></span><ChevronRight size={20} aria-hidden="true"/></a>}
+        {!isLoading && !loadError && <HouseholdMarket items={items} disabled={navigationBusy || hasSelections} onAdded={refreshImportedReceipt} onBusyChange={setEconomyBusy}/>}
         {!isLoading && !loadError && <EconomyOverview compact data={overview} disabled={navigationBusy} onOpen={()=>openView('economy')}/>}
         {!isLoading && !loadError && items.length === 0 ? (
           <section

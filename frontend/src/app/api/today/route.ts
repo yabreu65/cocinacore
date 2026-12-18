@@ -351,7 +351,7 @@ async function loadProviderOptions(
   if (provider === 'openai') {
     try {
       const result = await withProviderTimeout((signal) =>
-        generateOpenAIResponse({
+        generateOpenAIResponse({ feature: 'today',
           prompt: `${promptFor(context, ragText)}\nJSON schema: ${JSON.stringify(RESPONSE_SCHEMA)}`,
           model: configuredModel,
           max_output_tokens: 2048,

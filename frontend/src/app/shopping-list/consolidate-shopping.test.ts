@@ -22,6 +22,14 @@ function row(
 }
 
 describe('safe grocery consolidation with practical purchases', () => {
+  it('never merges food with household products even when their names are identical', () => {
+    const products = consolidateShoppingItems([row('food', 'Sal', '1 unidad'), { ...row('home', 'Sal', '2 unidad'), item_kind: 'household' }]);
+    expect(products).toHaveLength(2);
+    expect(products.map((product) => product.itemKind)).toEqual(['food', 'household']);
+    expect(products[0].key).not.toBe(products[1].key);
+    expect(products.map((product) => product.required)).toEqual(['1 unidad', '2 unidades']);
+  });
+
   it.each([
     [11, 5, '16 unidades'],
     [11, 15, '26 unidades'],

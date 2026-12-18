@@ -39,11 +39,13 @@ const MOBILE_PROFILE_MIGRATION = '027_mobile_culinary_profile.sql';
 const INVENTORY_ARCHIVE_MIGRATION = '028_inventory_archive.sql';
 const LEFTOVERS_MIGRATION = '031_household_leftovers.sql';
 const FORTNIGHT_MIGRATION = '032_household_fortnight_budget.sql';
+const HOUSEHOLD_MARKET_MIGRATION = '033_household_market.sql';
+const OPENAI_USAGE_MIGRATION = '034_openai_usage_ledger.sql';
 const HOUSEHOLD_BUDGET_MIGRATION = '030_household_budget.sql';
 const METRICS_GUARD_MIGRATION = '029_owner_metrics_guard.bootstrap.sql';
 const METRICS_GUARD_MIGRATION_SHA256 = 'dee9e052c808058f54698f95f35f9272eadad8d5b7f3872077028a5afe10d4bf';
 function capabilityVersion(applied) {
-  return applied.has(FORTNIGHT_MIGRATION) ? '032' : applied.has(LEFTOVERS_MIGRATION) ? '031' : applied.has(HOUSEHOLD_BUDGET_MIGRATION) ? '030' : applied.has(METRICS_GUARD_MIGRATION) ? '029' : applied.has(INVENTORY_ARCHIVE_MIGRATION) ? '028' : applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
+  return applied.has(OPENAI_USAGE_MIGRATION) ? '034' : applied.has(HOUSEHOLD_MARKET_MIGRATION) ? '033' : applied.has(FORTNIGHT_MIGRATION) ? '032' : applied.has(LEFTOVERS_MIGRATION) ? '031' : applied.has(HOUSEHOLD_BUDGET_MIGRATION) ? '030' : applied.has(METRICS_GUARD_MIGRATION) ? '029' : applied.has(INVENTORY_ARCHIVE_MIGRATION) ? '028' : applied.has(MOBILE_PROFILE_MIGRATION) ? '027' : applied.has(KITCHEN_EQUIPMENT_MIGRATION) ? '026' : applied.has(PRIVATE_PDF_MIGRATION) ? '025' : applied.has(FIRST_ADMIN_MIGRATION) ? '024' : applied.has(RETENTION_MIGRATION) ? '023' : applied.has(OCCURRENCE_MIGRATION) ? '022' : applied.has(INVENTORY_MIGRATION) ? '021' : '020';
 }
 const MIGRATION_NAME = /^(\d{3})_[a-z0-9]+(?:_[a-z0-9]+)*(\.bootstrap)?\.sql$/;
 const LANES = new Set(['migration', 'bootstrap']);
@@ -76,8 +78,8 @@ function getOptions() {
   if (!LANES.has(lane)) throw new Error('--lane must be exactly migration or bootstrap.');
   const stopAfter = values.get('--stop-after');
   const verifyBoundary = values.get('--verify-boundary');
-  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026', '027', '028'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
-    throw new Error('Supported stop boundaries are 019–028; verification boundary is 019.');
+  if ((stopAfter && !['019', '020', '021', '022', '023', '024', '025', '026', '027', '028', '030', '031', '032', '033', '034'].includes(stopAfter)) || (verifyBoundary && verifyBoundary !== '019'))
+    throw new Error('Supported stop boundaries are 019–028 and 030–034; verification boundary is 019.');
   if ((stopAfter || verifyBoundary) && (lane !== 'migration' || flags.has('--verify-complete') || (verifyBoundary && (flags.size || stopAfter))))
     throw new Error('Boundary options cannot be combined with another mode or bootstrap lane.');
   return { lane, dryRun: flags.has('--dry-run'), verifyComplete: flags.has('--verify-complete'), stopAfter, verifyBoundary };
@@ -1030,7 +1032,7 @@ async function assertAndAssumeMigrationIdentity(client, manifest, migrations, se
     assertGlobalOrder(migrations, applied);
   }
 
-  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
+  if (applied && migrations.some((migration) => migration.prefix > 20 && ![INVENTORY_MIGRATION, OCCURRENCE_MIGRATION, RETENTION_MIGRATION, FIRST_ADMIN_MIGRATION, PRIVATE_PDF_MIGRATION, KITCHEN_EQUIPMENT_MIGRATION, MOBILE_PROFILE_MIGRATION, INVENTORY_ARCHIVE_MIGRATION, METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION, HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION].includes(migration.filename) && applied.has(migration.filename))) {
     throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog attestation.');
   }
 
@@ -1556,6 +1558,10 @@ async function runMigration(client, migration, ledgerMode, { post020Applied = fa
         if (await attestActivatedCapabilities(client, '030') !== 'active') throw new Error('ACTIVATION_PENDING: 031 requires active 030 capabilities.');
       } else if (migration.filename === FORTNIGHT_MIGRATION && post020Applied) {
         if (await attestActivatedCapabilities(client, '031') !== 'active') throw new Error('ACTIVATION_PENDING: 032 requires active 031 capabilities.');
+      } else if (migration.filename === HOUSEHOLD_MARKET_MIGRATION && post020Applied) {
+        if (await attestActivatedCapabilities(client, '032') !== 'active') throw new Error('ACTIVATION_PENDING: 033 requires active 032 capabilities.');
+      } else if (migration.filename === OPENAI_USAGE_MIGRATION && post020Applied) {
+        if (await attestActivatedCapabilities(client, '033') !== 'active') throw new Error('ACTIVATION_PENDING: 034 requires active 033 capabilities.');
       } else {
         throw new Error('UNSUPPORTED_CAPABILITY_MIGRATION: no reviewed catalog transition.');
       }
@@ -1793,10 +1799,12 @@ async function main() {
         return;
       }
       const reviewedSuccessors = {
-        [METRICS_GUARD_MIGRATION]: [METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION],
-        [HOUSEHOLD_BUDGET_MIGRATION]: [HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION],
-        [LEFTOVERS_MIGRATION]: [LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION],
-        [FORTNIGHT_MIGRATION]: [FORTNIGHT_MIGRATION],
+        [METRICS_GUARD_MIGRATION]: [METRICS_GUARD_MIGRATION, HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION, HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION],
+        [HOUSEHOLD_BUDGET_MIGRATION]: [HOUSEHOLD_BUDGET_MIGRATION, LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION, HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION],
+        [LEFTOVERS_MIGRATION]: [LEFTOVERS_MIGRATION, FORTNIGHT_MIGRATION, HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION],
+        [FORTNIGHT_MIGRATION]: [FORTNIGHT_MIGRATION, HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION],
+        [HOUSEHOLD_MARKET_MIGRATION]: [HOUSEHOLD_MARKET_MIGRATION, OPENAI_USAGE_MIGRATION],
+        [OPENAI_USAGE_MIGRATION]: [OPENAI_USAGE_MIGRATION],
       }[migration.filename];
       if (reviewedSuccessors && (!expectedPending || !expectedPending.has(migration.filename) || [...expectedPending].some(name => !applied.has(name) && !reviewedSuccessors.includes(name)))) {
         throw new Error('Migration requires explicit MIGRATION_EXPECTED_PENDING for its reviewed successors.');

@@ -7,6 +7,7 @@ export type BaseUnit = 'g' | 'ml' | 'unidad' | 'paquete' | 'cucharada' | 'cuchar
 export type ConsolidatedShoppingProduct = {
   key: string;
   name: string;
+  itemKind: 'food' | 'household';
   status: ShoppingItem['status'];
   rows: ShoppingItem[];
   required: string;
@@ -190,6 +191,7 @@ function consolidateOne(
   return {
     key: `${status}:${key}`,
     name,
+    itemKind: rows[0]?.item_kind === 'household' ? 'household' : 'food',
     status,
     rows,
     required:
@@ -221,12 +223,14 @@ export function consolidateShoppingItems(
   >();
   for (const item of items) {
     const canonical = identity(item.ingredient_name);
-    const groupKey = `${item.status}:${canonical.key}`;
+    const itemKind = item.item_kind === 'household' ? 'household' : 'food';
+    const stableKey = itemKind === 'household' ? `\u0000household:${canonical.key}` : canonical.key;
+    const groupKey = JSON.stringify([item.status, itemKind, canonical.key]);
     const group = groups.get(groupKey);
     if (group) group.rows.push(item);
     else
       groups.set(groupKey, {
-        key: canonical.key,
+        key: stableKey,
         name: canonical.name,
         status: item.status,
         rows: [item],

@@ -78,7 +78,7 @@ async function lockInventory(
 ): Promise<RecipeInventoryItemRow[]> {
   const result = await client.query<RecipeInventoryItemRow>(
     `select * from public.recipe_inventory_items
-      where tenant_id=$1 and user_id=$2 and archived_at is null
+      where tenant_id=$1 and user_id=$2 and archived_at is null and item_kind = 'food'
       order by expiration_date asc nulls last, created_at asc, id asc
       for update`,
     [tenantId, userId]

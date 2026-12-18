@@ -11,6 +11,7 @@ import type {
   ShoppingItemStatus,
   ShoppingListItemRow,
   RecipeInventoryItemRow,
+  MarketItemKind,
 } from '@/lib/db/types';
 import { createInventoryItemInTransaction } from '@/lib/db/repositories/inventoryRepository';
 import {
@@ -28,6 +29,7 @@ export interface CreateShoppingListItemInput {
   tenantId: string;
   userId: string;
   ingredientName: string;
+  itemKind?: MarketItemKind;
   quantity?: string | null;
   source: string;
 }
@@ -143,8 +145,8 @@ export async function createShoppingListItem(
       await lockInventorySourceTenant(client, input.tenantId);
       return client.query<ShoppingListItemRow>(
         `insert into public.shopping_list_items
-     (tenant_id, user_id, source, ingredient_name, quantity)
-     values ($1, $2, $3, $4, $5)
+     (tenant_id, user_id, source, ingredient_name, quantity${input.itemKind === 'household' ? ', item_kind' : ''})
+     values ($1, $2, $3, $4, $5${input.itemKind === 'household' ? ", 'household'" : ''})
      returning *`,
         [input.tenantId, input.userId, input.source, input.ingredientName, input.quantity ?? null]
       );
@@ -180,7 +182,7 @@ export async function addMealPlanShoppingItemsInTransaction(
       : 'tenant_id = $1 and user_id = $2 and source = $3';
   const existingResult = await client.query<ShoppingListItemRow>(
     `select * from public.shopping_list_items
-       where ${existingScope}`,
+       where ${existingScope} and item_kind = 'food'`,
     dedupeScope === 'user'
       ? [input.tenantId, input.userId]
       : [input.tenantId, input.userId, input.source]
@@ -295,9 +297,10 @@ export async function confirmShoppingProductPurchase(
         tenantId: input.tenantId,
         userId: input.userId,
         ingredientName: product.name,
+        ...(product.itemKind === 'household' ? { itemKind: 'household' as const } : {}),
         quantity: String(actual.amount),
         unit: actual.unit,
-        category: detectInventoryCategory(product.name),
+        category: product.itemKind === 'household' ? 'Hogar e higiene' : detectInventoryCategory(product.name),
         normalizedName: normalizeInventoryName(product.name),
         ...(reference?.ok ? { priceReference: reference.price } : {}),
       });
@@ -372,9 +375,10 @@ export async function transferPurchasedShoppingListItem(
       tenantId,
       userId,
       ingredientName: item.ingredient_name,
+      ...(item.item_kind === 'household' ? { itemKind: 'household' as const } : {}),
       quantity,
       unit,
-      category: detectInventoryCategory(item.ingredient_name),
+      category: item.item_kind === 'household' ? 'Hogar e higiene' : detectInventoryCategory(item.ingredient_name),
       normalizedName,
     });
 

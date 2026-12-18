@@ -48,12 +48,12 @@ export async function withShoppingProposalSource<T>(
       // Preserve the current tenant-shared inventory and user-specific shopping
       // contracts; ownership changes are a separate work unit.
       const inventory = await client.query<RecipeInventoryItemRow>(
-        `select * from public.recipe_inventory_items where tenant_id = $1 and archived_at is null order by created_at desc, id desc limit $2`,
+        `select * from public.recipe_inventory_items where tenant_id = $1 and archived_at is null and item_kind = 'food' order by created_at desc, id desc limit $2`,
         [scope.tenantId, MAX_SOURCE_ROWS + 1]
       );
       if (inventory.rows.length > MAX_SOURCE_ROWS) return callback(client, { status: 'truncated' });
       const shopping = await client.query<ShoppingListItemRow>(
-        `select * from public.shopping_list_items where tenant_id = $1 and user_id = $2 order by created_at desc, id desc limit $3`,
+        `select * from public.shopping_list_items where tenant_id = $1 and user_id = $2 and item_kind = 'food' order by created_at desc, id desc limit $3`,
         [scope.tenantId, scope.userId, MAX_SOURCE_ROWS + 1]
       );
       if (shopping.rows.length > MAX_SOURCE_ROWS) return callback(client, { status: 'truncated' });

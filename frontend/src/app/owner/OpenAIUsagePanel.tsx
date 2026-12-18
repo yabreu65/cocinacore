@@ -1,4 +1,5 @@
 'use client';
+import OpenAIInternalUsage from './OpenAIInternalUsage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ModelUsage, OpenAIUsageSummary } from '@/lib/owner/openai-usage-types';
 
@@ -56,6 +57,7 @@ export default function OpenAIUsagePanel() {
     {loading && <p role="status" className="text-sm">Consultando costos y uso del proyecto…</p>}
     {error && <p role="alert" className="text-sm text-bistro-danger">{error}</p>}
     {data && <UsageSummary data={data}/>}
+    <OpenAIInternalUsage/>
     <p className="text-xs text-bistro-text-secondary">El presupuesto restante no es el saldo prepago de la cuenta. El crédito real, las recargas y vencimientos se consultan en OpenAI.</p>
     <div className="flex flex-wrap gap-4 text-sm font-semibold text-bistro-action-primary"><a href="https://platform.openai.com/settings/organization/billing/overview" target="_blank" rel="noopener noreferrer" className="min-h-11 py-2 underline">Ver saldo real en OpenAI</a><a href="https://platform.openai.com/usage" target="_blank" rel="noopener noreferrer" className="min-h-11 py-2 underline">Ver uso oficial</a></div>
   </section>;

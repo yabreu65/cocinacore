@@ -197,6 +197,7 @@ export const ShoppingListCreateSchema = z.object({
   ingredientName: z.string().trim().min(1).max(200),
   quantity: z.string().trim().max(100).nullable().optional(),
   source: z.string().trim().max(50).optional().default('manual'),
+  itemKind: z.enum(['food', 'household']).optional().default('food'),
 });
 
 export type ShoppingListCreateBody = z.infer<typeof ShoppingListCreateSchema>;

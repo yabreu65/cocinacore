@@ -195,7 +195,7 @@ Reglas:
     const provider = async () => {
       if (controller.signal.aborted) throw new Error('Provider request aborted');
       if (selectedProvider === 'openai') {
-        const result = await generateOpenAIResponse({
+        const result = await generateOpenAIResponse({ feature: 'inventory-suggestion',
           prompt, model, max_output_tokens: 8192,
           signal: controller.signal, timeoutMs: TIMEOUT_MS,
           format: { type: 'json_object' },

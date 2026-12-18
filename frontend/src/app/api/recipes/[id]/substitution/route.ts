@@ -130,7 +130,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ].join('\n');
     let raw: string;
     if (provider === 'openai') {
-      const result = await generateOpenAIResponse({
+      const result = await generateOpenAIResponse({ feature: 'substitution',
         model: getOpenAIModel(),
         prompt,
         max_output_tokens: 4096,

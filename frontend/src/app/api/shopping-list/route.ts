@@ -11,6 +11,7 @@ import { ShoppingListCreateSchema, validateRequest } from '@/lib/validation';
 type PublicShoppingListItem = Pick<
   ShoppingListItemRow,
   | 'id'
+  | 'item_kind'
   | 'source'
   | 'ingredient_name'
   | 'quantity'
@@ -29,6 +30,7 @@ function toPublicShoppingListItem(row: ShoppingListItemRow): PublicShoppingListI
   const price = decodePurchasePrice(row.purchase_notes);
   return {
     id: row.id,
+    ...(row.item_kind === 'household' ? { item_kind: 'household' as const } : {}),
     source: row.source,
     ingredient_name: row.ingredient_name,
     quantity: row.quantity,
@@ -94,6 +96,7 @@ export async function POST(request: NextRequest) {
       ingredientName: validation.data.ingredientName,
       quantity: validation.data.quantity,
       source: validation.data.source,
+      ...(validation.data.itemKind === 'household' ? { itemKind: 'household' as const } : {}),
     });
 
     return NextResponse.json({ item: toPublicShoppingListItem(item) }, { status: 201 });

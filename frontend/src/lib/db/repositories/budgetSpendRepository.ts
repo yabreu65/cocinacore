@@ -28,6 +28,8 @@ export async function readBudgetSpend(
     }>(
       `select m.notes, p.in_week, p.in_month, p.in_fortnight
        from public.inventory_movements m
+       join public.recipe_inventory_items i
+         on i.id = m.inventory_item_id and i.tenant_id = m.tenant_id and i.item_kind = 'food'
        cross join lateral (
          select (m.created_at >= ($2::date::timestamp at time zone $6)
              and m.created_at < ($3::date::timestamp at time zone $6)) as in_week,

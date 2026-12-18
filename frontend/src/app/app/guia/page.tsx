@@ -1,4 +1,8 @@
+'use client';
+
 import Link from 'next/link';
+import { useEffect, useState } from 'react';
+import { loadGuideProgress, type GuideProgress } from './progress';
 import { ArrowLeft, ArrowRight, BookOpen } from 'lucide-react';
 
 const steps = [
@@ -35,6 +39,18 @@ const steps = [
 ] as const;
 
 export default function GettingStartedPage() {
+  const [progress, setProgress] = useState<GuideProgress | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadGuideProgress(controller.signal).then(value => {
+      if (!controller.signal.aborted) setProgress(value);
+    });
+    return () => controller.abort();
+  }, [attempt]);
+  const completed = progress?.steps.filter(value => value === true).length ?? 0;
+  const next = progress?.steps.findIndex(value => value === false) ?? -1;
+  const uncertain = progress?.steps.some(value => value === null);
   return <main className="min-w-0 flex-1 bg-bistro-page px-4 py-4 text-bistro-text-primary md:px-6">
     <div className="mx-auto max-w-3xl space-y-4">
       <Link href="/app" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-bistro-action-primary"><ArrowLeft size={18} aria-hidden /> Inicio</Link>
@@ -43,12 +59,25 @@ export default function GettingStartedPage() {
         <h1 className="mt-3 font-bistro-heading text-3xl font-semibold">Empezá con CocinaCore</h1>
         <p className="mt-2 text-sm leading-relaxed text-bistro-cream">Una guía para preparar tu cocina y obtener mejores resultados. Podés hacer los pasos a tu ritmo y volver cuando lo necesites.</p>
       </header>
+      <section className="rounded-2xl border border-bistro-border bg-white p-4" aria-label="Tu progreso">
+        <h2 className="font-bistro-heading text-xl font-semibold">Tu progreso</h2>
+        {!progress ? <p role="status" className="mt-2 text-sm">Consultando tu cocina…</p> : <>
+          <p className="mt-2 text-sm font-semibold">{completed} de {steps.length} pasos confirmados</p>
+          <progress className="mt-2 h-3 w-full accent-bistro-action-primary" max={steps.length} value={completed} aria-label="Pasos confirmados" />
+          {uncertain && <p role="status" className="mt-2 text-sm">Algunos datos no se pudieron comprobar. <button type="button" className="min-h-11 underline" onClick={() => { setProgress(null); setAttempt(value => value + 1); }}>Volver a consultar</button></p>}
+          {next >= 0 && <Link href={steps[next].href} className="mt-3 flex min-h-12 items-center justify-center rounded-xl bg-bistro-action-primary px-3 text-center font-bold text-white">Continuar: {steps[next].action}</Link>}
+          {completed === steps.length && <p className="mt-2 text-sm">¡Tu cocina está preparada! Podés volver a esta guía cuando quieras.</p>}
+        </>}
+        <Link href="/app" className="mt-2 inline-flex min-h-11 items-center text-sm underline">Explorar CocinaCore por mi cuenta</Link>
+      </section>
       <ol className="grid gap-3">
         {steps.map((step, index) => <li key={step.title} className="rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-start gap-3">
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-bistro-surface-warm font-bold text-bistro-action-primary">{index + 1}</span>
+            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-bistro-surface-warm font-bold text-bistro-action-primary">{progress?.steps[index] === true ? "✓" : index + 1}</span>
             <div className="min-w-0"><h2 className="font-bistro-heading text-xl font-semibold">{step.title}</h2>
+              <p className="mt-1 text-xs font-semibold text-bistro-action-primary">{!progress ? 'Consultando' : progress.steps[index] === true ? 'Confirmado' : progress.steps[index] === false ? 'Por hacer · a tu ritmo' : 'Sin comprobar'}</p>
               <p className="mt-2 text-sm leading-relaxed text-bistro-text-secondary">{step.description}</p>
+              {index === 2 && progress?.prices && <p className="mt-2 text-sm">{progress.prices.known} de {progress.prices.total} ingredientes con referencia de precio válida.</p>}
               <Link href={step.href} className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-bistro-action-primary underline">{step.action}<ArrowRight size={16} aria-hidden /></Link>
             </div>
           </div>

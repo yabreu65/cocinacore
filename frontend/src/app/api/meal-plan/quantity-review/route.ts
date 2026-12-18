@@ -159,7 +159,7 @@ export async function POST(request: NextRequest) {
         const provider = async () => {
           let text: string;
           if (selectedProvider === 'openai') {
-            const result = await generateOpenAIResponse({
+            const result = await generateOpenAIResponse({ feature: 'quantity-review',
               prompt, model: getOpenAIModel(), max_output_tokens: 8192,
               signal: controller.signal, timeoutMs: 45_000,
               format: { type: 'json_object' },

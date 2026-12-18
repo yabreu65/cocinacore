@@ -21,7 +21,7 @@ export async function confirmFoodPhoto(scope: AuthenticatedDbScope, draft: Confi
       );
       if (prior.rows.length) throw new FoodPhotoConflict('duplicate_photo');
       const existing = await client.query<{ ingredient_name: string }>(
-        'select ingredient_name from public.recipe_inventory_items where tenant_id=$1 and archived_at is null',
+        "select ingredient_name from public.recipe_inventory_items where tenant_id=$1 and archived_at is null and item_kind = 'food'",
         [scope.tenantId]
       );
       const identities = new Set(
