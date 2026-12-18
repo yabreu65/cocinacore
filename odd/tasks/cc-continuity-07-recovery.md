@@ -10,6 +10,10 @@ Auditoría, recuperación y finalización del punto 07 (mercado familiar, compra
 - S4 — Recorrido integral del mercado familiar (selección → lista → offline → reconexión → sincronización → clasificación → despensa alimenticia/hogar → gastos y presupuesto). Productos del hogar nunca como ingredientes en recetas/recomendaciones/planificación/aprovechamiento.
 - S5 — Inventario de desarrollos pendientes (loading UX, guía primeros pasos, presupuesto quincenal, mercado familiar, despensa del hogar, ledger OpenAI, superadmin, alertas OpenAI, migración 034, seguridad, aceptación) y funcionalidades V2 (A01–A07, B01–B07, C01–C05), sin re-desarrollar lo terminado.
 - S6 — Regresión integral y validación estable: unit, integración, PostgreSQL aislado, migraciones desde base vacía, upgrade, reprovisionamiento idempotente, RLS, contratos API, ESLint, TypeScript, build producción, Playwright, móvil, OpenAI controlado, Docker local, CI.
+- S7 — Gasto del hogar explícito (S5): métrica/endpoint de gasto en productos del hogar separada de alimenticio y general; UI de economía con alimenticio, hogar, total supermercado, disponible alimenticio e historial de ambos. Histórico clasificado aunque el producto se archive/elimine (no depender de existencia actual).
+- S8 — Facturas mixtas (S6): el escaneo reconoce alimentos y productos del hogar, propone food/household, revisión antes de confirmar, corrección de clasificación, actualiza la despensa correspondiente y gastos/presupuesto, evita duplicados; nunca alimenta el asistente culinario; ambiguo pide confirmación; conserva animación de escaneo móvil.
+- S9 — Build y entorno (S7): resolver symlink node_modules (npm ci con lockfile, preservando dependencias compartidas) y build de producción exitoso.
+- S10 — Aceptación integral (S9) + integración (S10): vitest/tsc/eslint/build/playwright/pg aislado/migraciones/reprovisionamiento/RLS/aislamiento/offline/facturas mixtas/presupuestos/despensas/ledger OpenAI/regresión V2; prueba OpenAI controlada; preparar app local para revisión visual; commit + push + PR + CI en verde (sin merge ni staging/producción).
 
 ## Tasks
 
