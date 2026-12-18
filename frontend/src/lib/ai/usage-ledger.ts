@@ -1,5 +1,9 @@
 import { configuredTariffs, estimateUsage } from './usage-pricing';
+import type { UsageAlertNotice } from './usage-alerts';
 import { randomUUID } from 'node:crypto';
+export interface UsageLedgerRow { tenant_id: string; user_id: string; feature: string; requests: number; input: string | null; output: string | null; usd: string | null; priced: number }
+export interface UsageLedgerMonthlyRow { tenant_id: string; usd: string | null; priced: number; requests: number }
+export interface UsageLedgerResponse { enabled: boolean; rows: UsageLedgerRow[]; alerts?: UsageAlertNotice[] }
 type Endpoint = 'responses' | 'embeddings';
 type Outcome = 'completed' | 'incomplete' | 'failed' | 'unknown';
 const object = (v: unknown): Record<string, unknown> => v && typeof v === 'object' ? v as Record<string, unknown> : {};

@@ -9,6 +9,7 @@ export function estimateUsage(model:string|null, endpoint:'responses'|'embedding
   const cost=((input-c)*t.input+c*t.cached+(endpoint==='responses'?(output??0)*t.output:0))/1e6;
   return Number.isFinite(cost)?{usd:cost.toFixed(10),version:t.version}:null;
 }
+const isTariffMap = (value: unknown): value is Record<string, Tariff> => value !== null && typeof value === 'object' && !Array.isArray(value);
 export function configuredTariffs():Record<string,Tariff>{
-  try {const v=JSON.parse(process.env.OPENAI_USAGE_TARIFFS_JSON??'{}');return v&&typeof v==='object'&&!Array.isArray(v)?v:{};}catch{return {};}
+  try {const v: unknown=JSON.parse(process.env.OPENAI_USAGE_TARIFFS_JSON??'{}');return isTariffMap(v)?v:{};}catch{return {};}
 }

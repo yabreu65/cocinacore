@@ -55,6 +55,14 @@ describe('budget spend repository', () => {
       '2026-12-29',
     ]);
   });
+  it('counts only food purchases in the food budget spend', async () => {
+    client.query.mockResolvedValueOnce({ rows: [{ anchor: '2026-12-01' }] }).mockResolvedValueOnce({
+      rows: [],
+    });
+    await readBudgetSpend(scope, 'UTC', now);
+    const [sql] = client.query.mock.calls[1] as [string, unknown[]];
+    expect(sql).toMatch(/join public\.recipe_inventory_items i[\s\S]*?i\.item_kind = 'food'/);
+  });
   it('does not truncate financial summaries', async () => {
     client.query.mockResolvedValueOnce({ rows: [{ anchor: null }] }).mockResolvedValueOnce({
       rows: Array.from({ length: 10001 }, () => ({ notes: null })),
