@@ -19,9 +19,11 @@ import { INVENTORY_CURRENCIES, isInventoryCurrency } from '@/lib/inventory/inven
 import {
   RECEIPT_MAX_LINES,
   RECEIPT_UNITS,
+  isReceiptItemKind,
   receiptDraftSchema,
   validateReceipt,
   type ReceiptDraft,
+  type ReceiptItemKind,
 } from '@/lib/inventory/receipt-import';
 import { parsePurchasePrice } from '@/lib/inventory/purchase-price';
 import { receiptLineIssues, receiptReviewIssues } from '@/lib/inventory/receipt-review';
@@ -39,8 +41,16 @@ const blankLine = (): ReceiptDraft['lines'][number] => ({
   quantity: null,
   unit: null,
   amount: null,
-  food: true,
+  itemKind: null,
 });
+
+function classificationLabel(itemKind: ReceiptItemKind | null) {
+  return itemKind === 'food'
+    ? 'Alimento'
+    : itemKind === 'household'
+      ? 'Producto del hogar'
+      : 'Pendiente de clasificar';
+}
 
 function needsReview(line: ReceiptDraft['lines'][number]) {
   return Object.values(receiptLineIssues(line)).some(Boolean);
@@ -219,16 +229,21 @@ export default function ReceiptScanner({
     ? { ...draft, imageHash, timeZone: zone, reviewed: true as const }
     : null;
   const validation = confirmInput ? validateReceipt(confirmInput) : null;
-  const foodCount = draft?.lines.filter((line) => line.food).length ?? 0;
-  let foodTotal: string | null = null;
+  const foodCount = draft?.lines.filter((line) => line.itemKind === 'food').length ?? 0;
+  const householdCount = draft?.lines.filter((line) => line.itemKind === 'household').length ?? 0;
+  const pendingCount = draft?.lines.filter((line) => line.itemKind === null).length ?? 0;
+  const registeredCount = foodCount + householdCount;
+  let registeredTotal: string | null = null;
   if (
     draft?.currency &&
     draft.lines.every(
-      (line) => !line.food || parsePurchasePrice({ amount: line.amount, currency: draft.currency })
+      (line) =>
+        line.itemKind === null ||
+        parsePurchasePrice({ amount: line.amount, currency: draft.currency })
     )
   ) {
     const cents = draft.lines
-      .filter((line) => line.food)
+      .filter((line) => line.itemKind !== null)
       .reduce(
         (sum, line) =>
           sum +
@@ -241,7 +256,7 @@ export default function ReceiptScanner({
         BigInt(0)
       );
     const text = cents.toString().padStart(3, '0');
-    foodTotal = text.slice(0, -2) + '.' + text.slice(-2);
+    registeredTotal = text.slice(0, -2) + '.' + text.slice(-2);
   }
   async function confirm() {
     if (!confirmInput || !reviewed || !validation?.ok || !begin('confirm')) return;
@@ -286,7 +301,7 @@ export default function ReceiptScanner({
           <div>
             <h2 className="font-bistro-heading text-2xl font-semibold">Escanear factura</h2>
             <p className="mt-1 text-sm text-bistro-text-secondary">
-              Una foto, una revisión y los alimentos llegan a tu despensa.
+              Una foto, una revisión y los alimentos y productos del hogar llegan a su despensa.
             </p>
           </div>
         </div>
@@ -314,7 +329,7 @@ export default function ReceiptScanner({
         <div className="grid gap-4 rounded-2xl border border-bistro-border bg-white p-5 text-center">
           <CheckCircle2 className="mx-auto text-bistro-success" size={42} aria-hidden="true" />
           <h3 className="font-bistro-heading text-2xl font-semibold">Factura registrada</h3>
-          <p role="status">{success} productos ingresados en tu despensa y gastos.</p>
+          <p role="status">{success} productos ingresados en tus despensas y gastos.</p>
           {refreshWarning && (
             <p role="alert">
               La compra se guardó, pero no se actualizó la lista en pantalla. Recarga para ver los
@@ -492,8 +507,9 @@ export default function ReceiptScanner({
                   Revisa los datos detectados
                 </h3>
                 <p className="mt-1 text-sm text-bistro-text-secondary">
-                  Corrige nombres, cantidades y precios. Deja fuera productos no alimenticios. Los
-                  campos ilegibles no se completan automáticamente.
+                  Revisa y corrige la clasificación de cada producto: alimento para la despensa
+                  culinaria o producto del hogar para la despensa del hogar. Corrige nombres,
+                  cantidades y precios. Los campos ilegibles no se completan automáticamente.
                 </p>
               </div>
               {issues && (
@@ -596,11 +612,13 @@ export default function ReceiptScanner({
                           {line.name.trim() || 'Producto sin identificar'}
                         </p>
                         <p className="text-sm text-bistro-text-secondary">
-                          {line.food
-                            ? line.quantity && line.unit
-                              ? line.quantity + ' ' + line.unit
-                              : 'Cantidad por revisar'
-                            : 'No alimenticio o excluido'}
+                          {line.itemKind === null
+                            ? 'Clasificación pendiente de revisar'
+                            : (line.quantity && line.unit
+                                ? line.quantity + ' ' + line.unit
+                                : 'Cantidad por revisar') +
+                              ' · ' +
+                              classificationLabel(line.itemKind)}
                         </p>
                       </div>
                       <strong className="shrink-0 text-right text-sm">
@@ -609,19 +627,25 @@ export default function ReceiptScanner({
                           : 'Importe pendiente'}
                       </strong>
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className="flex min-h-11 items-center gap-2 text-sm font-semibold">
-                        <input
-                          type="checkbox"
-                          checked={line.food}
+                    <div className="flex flex-wrap items-end justify-between gap-2">
+                      <label className="grid min-w-0 flex-1 gap-1 text-sm font-semibold">
+                        Clasificación de {line.name.trim() || 'producto ' + (i + 1)}
+                        <select
+                          {...reviewField(line.itemKind === null)}
+                          value={line.itemKind ?? ''}
                           onChange={(e) => {
-                            editLine(i, { food: e.target.checked });
-                            if (e.target.checked && needsReview({ ...line, food: true }))
+                            const itemKind = isReceiptItemKind(e.target.value)
+                              ? e.target.value
+                              : null;
+                            editLine(i, { itemKind });
+                            if (itemKind && needsReview({ ...line, itemKind }))
                               setEditing((old) => (old.includes(i) ? old : [...old, i]));
                           }}
-                          className="size-5 accent-bistro-action-primary"
-                        />{' '}
-                        Ingresar a despensa
+                        >
+                          <option value="">Pendiente de revisar</option>
+                          <option value="food">Alimento (despensa culinaria)</option>
+                          <option value="household">Producto del hogar (despensa del hogar)</option>
+                        </select>
                       </label>
                       <button
                         type="button"
@@ -641,7 +665,13 @@ export default function ReceiptScanner({
                         {editing.includes(i) ? 'Cerrar' : 'Editar'}
                       </button>
                     </div>
-                    {needsReview(line) && (
+                    {line.itemKind === null && (
+                      <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
+                        <AlertCircle size={16} aria-hidden="true" /> Elige si es alimento o producto
+                        del hogar.
+                      </p>
+                    )}
+                    {needsReview(line) && line.itemKind !== null && (
                       <p className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                         <AlertCircle size={16} aria-hidden="true" /> Revisar datos pendientes
                       </p>
@@ -657,7 +687,7 @@ export default function ReceiptScanner({
                             onChange={(e) => editLine(i, { name: e.target.value })}
                           />
                         </label>
-                        {line.food && (
+                        {line.itemKind !== null && (
                           <div className="grid grid-cols-2 gap-2">
                             <label className="grid gap-1 text-sm font-semibold">
                               Cantidad
@@ -711,9 +741,10 @@ export default function ReceiptScanner({
                         </button>
                       </>
                     )}
-                    {!line.food && (
+                    {line.itemKind === 'household' && (
                       <p className="text-xs text-bistro-text-secondary">
-                        Excluido de despensa y gastos de alimentación.
+                        Se guardará en la despensa del hogar; no se usa en recetas, planificación ni
+                        asistente culinario.
                       </p>
                     )}
                   </fieldset>
@@ -730,11 +761,17 @@ export default function ReceiptScanner({
                   <Plus size={18} aria-hidden="true" /> Añadir producto faltante
                 </button>
                 <div className="rounded-xl bg-bistro-surface-warm p-3">
-                  <p className="text-sm font-semibold">{foodCount} productos para ingresar</p>
+                  <p className="text-sm font-semibold">
+                    {registeredCount} productos para ingresar
+                  </p>
+                  <p className="mt-1 text-xs text-bistro-text-secondary">
+                    {foodCount} alimentos · {householdCount} productos del hogar
+                    {pendingCount ? ' · ' + pendingCount + ' pendientes de clasificar' : ''}
+                  </p>
                   <p className="mt-1 text-lg font-semibold">
-                    {foodTotal === null
-                      ? 'Importe de alimentos pendiente'
-                      : draft.currency + ' ' + foodTotal}
+                    {registeredTotal === null
+                      ? 'Importe de productos pendiente'
+                      : draft.currency + ' ' + registeredTotal}
                   </p>
                   <p className="mt-1 text-xs text-bistro-text-secondary">
                     Los descuentos deben estar repartidos en los importes finales; no se registran
@@ -757,7 +794,7 @@ export default function ReceiptScanner({
                     onChange={(e) => setReviewed(e.target.checked)}
                   />
                   <span>
-                    He revisado el ticket. Estos alimentos están en casa, no los he registrado antes
+                    He revisado el ticket. Estos productos están en casa, no los he registrado antes
                     y los importes son correctos. Entiendo que no se marcarán automáticamente
                     productos pendientes de la lista.
                   </span>
@@ -774,7 +811,7 @@ export default function ReceiptScanner({
                     <Loader2 className="animate-spin" aria-hidden="true" /> Registrando…
                   </>
                 ) : (
-                  <>Confirmar e ingresar a despensa</>
+                  <>Confirmar e ingresar a tus despensas</>
                 )}
               </button>
             </div>

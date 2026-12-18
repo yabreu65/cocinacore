@@ -44,7 +44,8 @@ export async function confirmReceipt(scope: AuthenticatedDbScope, receipt: Confi
       );
       if (existing.rows.length) throw new DuplicateReceiptError('Duplicate receipt');
       const source = 'receipt_v1:' + identity + ':' + receipt.imageHash;
-      for (const line of receipt.foodLines) {
+      const lines = [...receipt.foodLines, ...receipt.householdLines];
+      for (const line of lines) {
         const reference = validatePriceReference({
           amount: line.price.amount,
           currency: line.price.currency,
@@ -56,7 +57,11 @@ export async function confirmReceipt(scope: AuthenticatedDbScope, receipt: Confi
           ...scope,
           ingredientName: line.name,
           normalizedName: line.normalizedName,
-          category: detectInventoryCategory(line.name),
+          itemKind: line.itemKind,
+          category:
+            line.itemKind === 'household'
+              ? 'Hogar e higiene'
+              : detectInventoryCategory(line.name),
           quantity: line.quantity,
           unit: line.unit,
           purchaseLocation: receipt.merchant,
@@ -78,11 +83,18 @@ export async function confirmReceipt(scope: AuthenticatedDbScope, receipt: Confi
           ]
         );
         await client.query(
-          "insert into public.shopping_list_items (tenant_id,user_id,source,ingredient_name,quantity,status,transfer_inventory_item_id,transferred_at) values ($1,$2,'receipt',$3,$4,'purchased',$5,now())",
-          [scope.tenantId, scope.userId, line.name, line.quantity + ' ' + line.unit, item.id]
+          "insert into public.shopping_list_items (tenant_id,user_id,source,ingredient_name,quantity,status,transfer_inventory_item_id,transferred_at,item_kind) values ($1,$2,'receipt',$3,$4,'purchased',$5,now(),$6)",
+          [
+            scope.tenantId,
+            scope.userId,
+            line.name,
+            line.quantity + ' ' + line.unit,
+            item.id,
+            line.itemKind,
+          ]
         );
       }
-      return { count: receipt.foodLines.length };
+      return { count: lines.length };
     },
     { isolationLevel: 'read committed' }
   );

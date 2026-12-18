@@ -12,13 +12,13 @@ const base = {
   timeZone: 'America/Argentina/Buenos_Aires',
   reviewed: true,
   lines: [
-    { name: 'Arroz', quantity: '1', unit: 'kg', amount: '2000.00', food: true },
-    { name: 'Tomates', quantity: '0,75', unit: 'kg', amount: '1000', food: true },
-    { name: 'Jabón', quantity: null, unit: null, amount: '500', food: false },
+    { name: 'Arroz', quantity: '1', unit: 'kg', amount: '2000.00', itemKind: 'food' },
+    { name: 'Tomates', quantity: '0,75', unit: 'kg', amount: '1000', itemKind: 'food' },
+    { name: 'Jabón', quantity: '1', unit: 'unidad', amount: '500', itemKind: 'household' },
   ],
 };
 describe('receipt confirmation', () => {
-  it('reconciles the entire receipt but registers only verified food lines', () => {
+  it('reconciles the entire mixed receipt and routes each line to its pantry', () => {
     const r = validateReceipt(base, now);
     expect(r.ok).toBe(true);
     if (r.ok) {
@@ -26,6 +26,7 @@ describe('receipt confirmation', () => {
         {
           name: 'Arroz',
           normalizedName: 'arroz',
+          itemKind: 'food',
           quantity: '1',
           unit: 'kg',
           price: { amount: '2000.00', currency: 'ARS' },
@@ -33,11 +34,57 @@ describe('receipt confirmation', () => {
         {
           name: 'Tomates',
           normalizedName: 'tomates',
+          itemKind: 'food',
           quantity: '0.75',
           unit: 'kg',
           price: { amount: '1000.00', currency: 'ARS' },
         },
       ]);
+      expect(r.receipt.householdLines).toEqual([
+        {
+          name: 'Jabón',
+          normalizedName: 'jabon',
+          itemKind: 'household',
+          quantity: '1',
+          unit: 'unidad',
+          price: { amount: '500.00', currency: 'ARS' },
+        },
+      ]);
+    }
+  });
+  it('requires the user to classify ambiguous lines instead of inventing a category', () => {
+    const result = validateReceipt(
+      {
+        ...base,
+        total: '3500',
+        lines: [
+          {
+            name: 'Producto dudoso',
+            quantity: '1',
+            unit: 'unidad',
+            amount: '3500',
+            itemKind: null,
+          },
+        ],
+      },
+      now
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toMatch(/clasificación/i);
+  });
+  it('accepts a receipt made only of household products', () => {
+    const result = validateReceipt(
+      {
+        ...base,
+        total: '500',
+        lines: [{ ...base.lines[2] }],
+      },
+      now
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.receipt.foodLines).toEqual([]);
+      expect(result.receipt.householdLines).toHaveLength(1);
     }
   });
   it.each([
@@ -53,7 +100,10 @@ describe('receipt confirmation', () => {
     { lines: [{ ...base.lines[0], quantity: null }] },
     { lines: [{ ...base.lines[0], quantity: '0.5', unit: 'unidad', amount: '3500' }] },
     { lines: [{ ...base.lines[0], quantity: '0', amount: '3500' }] },
-    { lines: [{ ...base.lines[0], amount: '3500', food: false }] },
+    { lines: [{ ...base.lines[2], quantity: null }] },
+    { lines: [{ ...base.lines[2], unit: null }] },
+    { lines: [{ ...base.lines[0], itemKind: 'other' }] },
+    { lines: [{ name: 'Arroz', quantity: '1', unit: 'kg', amount: '3500' }] },
   ])('rejects unsafe or incomplete input: %j', (change) =>
     expect(validateReceipt({ ...base, ...change }, now).ok).toBe(false)
   );
