@@ -46,9 +46,27 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
     currency: 'ARS',
     total: '3500.00',
     lines: [
-      { name: 'Arroz de prueba', quantity: '1', unit: 'kg', amount: '2000', food: true },
-      { name: 'Tomates de prueba', quantity: '0.75', unit: 'kg', amount: '1000', food: true },
-      { name: 'Jabón de prueba', quantity: null, unit: null, amount: '500', food: false },
+      {
+        name: 'Arroz de prueba',
+        quantity: '1',
+        unit: 'kg',
+        amount: '2000',
+        itemKind: 'food',
+      },
+      {
+        name: 'Tomates de prueba',
+        quantity: '0.75',
+        unit: 'kg',
+        amount: '1000',
+        itemKind: 'food',
+      },
+      {
+        name: 'Jabón de prueba',
+        quantity: '1',
+        unit: 'unidad',
+        amount: '500',
+        itemKind: 'household',
+      },
     ],
   };
   const imageHash = 'c'.repeat(64);
@@ -185,10 +203,11 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
   await expect(scanner.getByText(/Datos completos/)).toBeVisible();
   await scanner.getByRole('button', { name: 'Cerrar edición de Arroz de prueba' }).click();
   expect(await counts()).toEqual(before);
-  const confirm = scanner.getByRole('button', { name: 'Confirmar e ingresar a despensa' });
+  const confirm = scanner.getByRole('button', { name: 'Confirmar e ingresar a tus despensas' });
   await expect(confirm).toBeDisabled();
-  await expect(scanner.getByText('2 productos para ingresar')).toBeVisible();
-  await expect(scanner.getByText('ARS 3000.00', { exact: true })).toBeVisible();
+  await expect(scanner.getByText('3 productos para ingresar')).toBeVisible();
+  await expect(scanner.getByText('2 alimentos · 1 productos del hogar')).toBeVisible();
+  await expect(scanner.getByText('ARS 3500.00', { exact: true })).toBeVisible();
   await expect(scanner.getByRole('textbox', { name: 'Nombre del producto' })).toHaveCount(0);
   await scanner.getByRole('button', { name: 'Editar Arroz de prueba' }).click();
   await expect(scanner.getByRole('textbox', { name: 'Nombre del producto' })).toHaveValue(
@@ -209,12 +228,14 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
   await scanner.getByRole('checkbox', { name: /He revisado el ticket/ }).check();
   await confirm.click();
   await expect(scanner.getByRole('heading', { name: 'Factura registrada' })).toBeVisible();
-  await expect(scanner.getByText('2 productos ingresados en tu despensa y gastos.')).toBeVisible();
+  await expect(
+    scanner.getByText('3 productos ingresados en tus despensas y gastos.')
+  ).toBeVisible();
   if (capture)
     await page.screenshot({ path: join(capture, 'confirmada-mobile.png'), fullPage: true });
-  expect(await counts()).toEqual({ stock: before.stock + 2, movements: before.movements + 2 });
+  expect(await counts()).toEqual({ stock: before.stock + 3, movements: before.movements + 3 });
   const rows = await database.query(
-    'select ingredient_name,quantity,unit,purchase_location from public.recipe_inventory_items where tenant_id=$1 and ingredient_name like $2 order by ingredient_name',
+    'select ingredient_name,quantity,unit,purchase_location,item_kind from public.recipe_inventory_items where tenant_id=$1 and ingredient_name like $2 order by ingredient_name',
     [identity.tenantId, '% de prueba']
   );
   expect(rows.rows).toEqual([
@@ -223,26 +244,56 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
       quantity: '1',
       unit: 'kg',
       purchase_location: draft.merchant,
+      item_kind: 'food',
+    },
+    {
+      ingredient_name: 'Jabón de prueba',
+      quantity: '1',
+      unit: 'unidad',
+      purchase_location: draft.merchant,
+      item_kind: 'household',
     },
     {
       ingredient_name: 'Tomates de prueba',
       quantity: '0.75',
       unit: 'kg',
       purchase_location: draft.merchant,
+      item_kind: 'food',
     },
   ]);
+  const foodInventory = await page.request.get('/api/inventory');
+  expect(foodInventory.ok()).toBe(true);
+  const foodPantry = (await foodInventory.json()) as { items: { ingredient_name: string }[] };
+  expect(foodPantry.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ ingredient_name: 'Arroz de prueba' }),
+      expect.objectContaining({ ingredient_name: 'Tomates de prueba' }),
+    ])
+  );
+  expect(foodPantry.items).not.toContainEqual(
+    expect.objectContaining({ ingredient_name: 'Jabón de prueba' })
+  );
   const spend = await page.request.get(
     '/api/shopping-list/monthly-spend?month=' + date.slice(0, 7) + '&timeZone=UTC'
   );
   expect(spend.ok()).toBe(true);
   expect(await spend.json()).toMatchObject({
-    covered: 2,
-    total: 2,
-    subtotals: [{ currency: 'ARS', amount: '3000.00' }],
+    covered: 3,
+    total: 3,
+    subtotals: [{ currency: 'ARS', amount: '3500.00' }],
   });
   const budget = await page.request.get('/api/shopping-list/budget-spend?timeZone=UTC');
   expect(await budget.json()).toMatchObject({
     monthlySpend: { covered: 2, total: 2, subtotals: [{ currency: 'ARS', amount: '3000.00' }] },
+  });
+  const householdSpend = await page.request.get(
+    '/api/shopping-list/household-spend?month=' + date.slice(0, 7) + '&timeZone=UTC'
+  );
+  expect(householdSpend.ok()).toBe(true);
+  expect(await householdSpend.json()).toMatchObject({
+    covered: 1,
+    total: 1,
+    subtotals: [{ currency: 'ARS', amount: '500.00' }],
   });
   const price = await page.request.get(
     '/api/shopping-list/price-history?ingredient=' + encodeURIComponent('Arroz de prueba')
@@ -288,21 +339,21 @@ test('mobile receipt review commits food, purchases and costs atomically, with d
     page.request.post('/api/shopping-list/receipt/confirm', { data: second }),
   ]);
   expect(concurrent.map((r) => r.status()).sort()).toEqual([201, 409]);
-  expect(await counts()).toEqual({ stock: before.stock + 4, movements: before.movements + 4 });
+  expect(await counts()).toEqual({ stock: before.stock + 6, movements: before.movements + 6 });
   expect(
     await (
       await page.request.get(
         '/api/shopping-list/monthly-spend?month=' + previousMonthDate.slice(0, 7) + '&timeZone=UTC'
       )
     ).json()
-  ).toMatchObject({ total: 2, subtotals: [{ currency: 'ARS', amount: '3000.00' }] });
+  ).toMatchObject({ total: 3, subtotals: [{ currency: 'ARS', amount: '3500.00' }] });
   expect(
     await (
       await page.request.get(
         '/api/shopping-list/monthly-spend?month=' + date.slice(0, 7) + '&timeZone=UTC'
       )
     ).json()
-  ).toMatchObject({ total: 2, subtotals: [{ currency: 'ARS', amount: '3000.00' }] });
+  ).toMatchObject({ total: 3, subtotals: [{ currency: 'ARS', amount: '3500.00' }] });
 
   const other = await browser.newContext({ baseURL: new URL(page.url()).origin });
   try {
