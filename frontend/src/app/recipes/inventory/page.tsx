@@ -29,6 +29,7 @@ import {
 import Link from 'next/link';
 import { InventorySummary } from './InventorySummary';
 import FoodPhotoScanner from './FoodPhotoScanner';
+import HouseholdPantry from './HouseholdPantry';
 import {
   detectInventoryCategory,
   normalizeInventoryName,
@@ -921,6 +922,7 @@ export default function RecipeInventoryPage() {
         <Link href="/recipes/inventory/leftovers" aria-disabled={working||formOpen||!!editingId||!!inventoryEditor} onClick={e=>{if(working||formOpen||editingId||inventoryEditor)e.preventDefault();}} className="flex min-h-16 items-center gap-3 rounded-2xl border border-bistro-border bg-white p-4 text-bistro-action-primary shadow-sm aria-disabled:opacity-50">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-bistro-surface-warm"><CookingPot size={26} aria-hidden="true"/></span><span className="min-w-0 flex-1"><strong className="block text-lg">Lo que sobró</strong><span className="block text-sm text-bistro-text-secondary">Guarda y aprovecha tus comidas preparadas.</span></span><ChevronRight size={22} aria-hidden="true"/>
         </Link>
+        <HouseholdPantry disabled={working || formOpen || !!editingId || !!inventoryEditor} />
         <InventorySummary summary={summary} ingredientCount={allIngredientCount} loading={loading} dataReady={dataReady} />
         {dataReady && summary.expiring > 0 && (
           <div className="flex flex-wrap gap-2 rounded-xl border border-bistro-warning/30 bg-bistro-surface p-3">

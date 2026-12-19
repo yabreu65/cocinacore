@@ -635,7 +635,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
   try {
     let raw: string;
     if (provider === 'openai') {
-      const result = await generateOpenAIResponse({
+      const result = await generateOpenAIResponse({ feature: 'recipe',
         prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(quick !== undefined ? quickRecipeResponseJsonSchema : generatedRecipeResponseJsonSchema),
         model,
         max_output_tokens: 4096,

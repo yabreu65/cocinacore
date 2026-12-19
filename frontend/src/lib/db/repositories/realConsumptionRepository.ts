@@ -245,7 +245,7 @@ async function validateInventory(
     ? { rows: [priorLot.row] }
     : await client.query<RecipeInventoryItemRow>(
         `select * from public.recipe_inventory_items
-      where id = $1 and tenant_id = $2 and user_id = $3 and archived_at is null
+      where id = $1 and tenant_id = $2 and user_id = $3 and archived_at is null and item_kind = 'food'
       for update`,
         [item.inventoryItemId, input.tenantId, input.userId]
       );
@@ -670,7 +670,7 @@ export async function listReconciliationInventory(
     const result = await client.query<ReconciliationInventoryOption>(
       `select id, ingredient_name, normalized_name, quantity, unit, expiration_date
          from public.recipe_inventory_items
-        where tenant_id = $1 and user_id = $2 and archived_at is null
+        where tenant_id = $1 and user_id = $2 and archived_at is null and item_kind = 'food'
         order by expiration_date asc nulls last, created_at asc, id asc`,
       [tenantId, userId]
     );

@@ -16,11 +16,11 @@ beforeEach(() => {
 describe('budget spend repository', () => {
   it('reads both overlapping periods in a single authenticated snapshot', async () => {
     const notes = encodePurchasePrice({ amount: '100', currency: 'ARS' });
-    client.query.mockResolvedValue({
+    client.query.mockResolvedValueOnce({ rows: [{ anchor: '2026-12-01' }] }).mockResolvedValueOnce({
       rows: [
-        { notes, in_week: true, in_month: true },
-        { notes, in_week: false, in_month: true },
-        { notes: null, in_week: true, in_month: true },
+        { notes, in_week: true, in_month: true, in_fortnight: true },
+        { notes, in_week: false, in_month: true, in_fortnight: false },
+        { notes: null, in_week: true, in_month: true, in_fortnight: true },
       ],
     });
     const result = await readBudgetSpend(scope, 'UTC', now);
@@ -35,8 +35,10 @@ describe('budget spend repository', () => {
       subtotals: [{ currency: 'ARS', amount: '200.00' }],
     });
     expect(transaction).toHaveBeenCalledWith(scope, expect.any(Function));
-    expect(client.query).toHaveBeenCalledTimes(1);
-    const [sql, values] = client.query.mock.calls[0] as [string, unknown[]];
+    expect(result.fortnight).toEqual({ start: '2026-12-15', end: '2026-12-29' });
+    expect(result.fortnightSpend).toEqual({ total: 2, covered: 1, subtotals: [{ currency: 'ARS', amount: '100.00' }] });
+    expect(client.query).toHaveBeenCalledTimes(2);
+    const [sql, values] = client.query.mock.calls[1] as [string, unknown[]];
     expect(sql).toContain('m.tenant_id = $1');
     expect(sql).toContain("m.movement_type = 'purchase' and (m.source = 'shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')");
     expect(sql).toContain('at time zone $6');
@@ -49,10 +51,20 @@ describe('budget spend repository', () => {
       '2027-01-01',
       'UTC',
       10001,
+      '2026-12-15',
+      '2026-12-29',
     ]);
   });
+  it('counts only food purchases in the food budget spend', async () => {
+    client.query.mockResolvedValueOnce({ rows: [{ anchor: '2026-12-01' }] }).mockResolvedValueOnce({
+      rows: [],
+    });
+    await readBudgetSpend(scope, 'UTC', now);
+    const [sql] = client.query.mock.calls[1] as [string, unknown[]];
+    expect(sql).toMatch(/join public\.recipe_inventory_items i[\s\S]*?i\.item_kind = 'food'/);
+  });
   it('does not truncate financial summaries', async () => {
-    client.query.mockResolvedValue({
+    client.query.mockResolvedValueOnce({ rows: [{ anchor: null }] }).mockResolvedValueOnce({
       rows: Array.from({ length: 10001 }, () => ({ notes: null })),
     });
     await expect(readBudgetSpend(scope, 'UTC', now)).rejects.toThrow('Budget spend limit exceeded');

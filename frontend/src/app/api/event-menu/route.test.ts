@@ -7,7 +7,11 @@ const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   key: vi.fn(),
   model: vi.fn(),
+  embeddingKey: vi.fn(),
+  rag: vi.fn(),
 }));
+vi.mock('@/lib/ai/embedding-config', () => ({ getEmbeddingApiKey: mocks.embeddingKey }));
+vi.mock('@/lib/recipes/server-rag-context', () => ({ retrieveServerRagContext: mocks.rag }));
 vi.mock('@/lib/auth/server', () => ({ requireUser: mocks.user }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.limit }));
 vi.mock('@/lib/recipes/persisted-context', () => ({ loadPersistedRecipeContext: mocks.context }));
@@ -45,6 +49,7 @@ beforeEach(() => {
   mocks.generate.mockResolvedValue({ text: result });
   mocks.key.mockReturnValue('fixture');
   mocks.model.mockReturnValue('fixture');
+  mocks.embeddingKey.mockReturnValue('fixture-embedding');
 });
 afterEach(() => vi.unstubAllEnvs());
 describe('C05 event menu boundary', () => {
@@ -91,6 +96,38 @@ describe('C05 event menu boundary', () => {
       undefined,
       expect.objectContaining({ requireSharedStore: true })
     );
+  });
+  it('uses only the selected source and labels the retrieved fragments as consulted', async () => {
+    const libraryScope = { kind: 'book', library: 'private', bookId: '00000000-0000-4000-8000-000000000001' };
+    mocks.rag.mockResolvedValue({ ragContextUsed: true, context: 'Información del libro', citations: [
+      { sourceType: 'tenant_pdf', tenantBookId: libraryScope.bookId, tenantId: 'tenant-1', title: 'Mi libro', pageNumber: 7 },
+    ] });
+    const response = await POST(req({ ...payload, libraryScope }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ sources: [{ title: 'Mi libro', pageNumber: 7 }] });
+    expect(mocks.rag).toHaveBeenCalledWith(expect.objectContaining({ tenantId: 'tenant-1', userId: 'user-1', libraryScope }));
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({ prompt: expect.stringContaining('Información del libro') as unknown }));
+  });
+  it('does not generate or switch source when no matching document is found', async () => {
+    mocks.rag.mockResolvedValue({ ragContextUsed: false, context: '', citations: [] });
+    const response = await POST(req({ ...payload, libraryScope: { kind: 'private' } }));
+    expect(response.status).toBe(422);
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('does not fall back to a generic menu if document search is unavailable', async () => {
+    mocks.embeddingKey.mockReturnValueOnce(null);
+    expect((await POST(req({ ...payload, libraryScope: { kind: 'all' } }))).status).toBe(503);
+    expect(mocks.rag).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    mocks.rag.mockRejectedValueOnce(new Error('offline'));
+    expect((await POST(req({ ...payload, libraryScope: { kind: 'all' } }))).status).toBe(503);
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('rejects a forged source shape before generation', async () => {
+    const response = await POST(req({ ...payload, libraryScope: { kind: 'private', tenantId: 'other' } }));
+    expect(response.status).toBe(400);
+    expect(mocks.rag).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
   });
   it('rejects a conflicting newly persisted restriction and malformed model response', async () => {
     mocks.context

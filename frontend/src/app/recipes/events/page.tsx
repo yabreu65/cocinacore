@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import GenerationWaiting from '@/components/loading/GenerationWaiting';
+import { safeFetch } from '@/lib/api';
+import type { LibraryScope, SearchableBook } from '@/lib/recipes/library-scope';
 import {
   ArrowLeft,
   Check,
   ChevronDown,
   Clipboard,
-  LoaderCircle,
   Minus,
   Plus,
   Users,
@@ -31,6 +33,23 @@ export default function EventMenuPage() {
   const [occasion, setOccasion] = useState<EventMenuRequest['occasion']>('meal');
   const [guests, setGuests] = useState(8);
   const [restrictions, setRestrictions] = useState('');
+  const [source, setSource] = useState<'none' | 'all' | 'global' | 'private' | 'book'>('none');
+  const [books, setBooks] = useState<SearchableBook[]>([]);
+  const [bookKey, setBookKey] = useState('');
+  const [booksLoading, setBooksLoading] = useState(false);
+  const [booksError, setBooksError] = useState('');
+  const [booksRevision, setBooksRevision] = useState(0);
+  const [sources, setSources] = useState<{ title: string; pageNumber?: number }[]>([]);
+  useEffect(() => {
+    if (source !== 'book') return;
+    const controller = new AbortController();
+    setBooksLoading(true); setBooksError(''); setBooks([]); setBookKey('');
+    void safeFetch<{ books: SearchableBook[] }>('/api/library/searchable-books', { credentials: 'same-origin', signal: controller.signal })
+      .then((response) => { if (!controller.signal.aborted) { if (response.ok) setBooks(response.data.books); else setBooksError('No se pudo cargar la biblioteca.'); } })
+      .catch(() => { if (!controller.signal.aborted) setBooksError('No se pudo cargar la biblioteca.'); })
+      .finally(() => { if (!controller.signal.aborted) setBooksLoading(false); });
+    return () => controller.abort();
+  }, [source, booksRevision]);
   const [menu, setMenu] = useState<EventMenu | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -38,15 +57,17 @@ export default function EventMenuPage() {
   const busy = useRef(false);
   const resultRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (menu) {
-      resultRef.current?.focus({ preventScroll: true });
-      resultRef.current?.scrollIntoView({ block: 'start' });
+    if (menu && !loading) {
+      const heading = resultRef.current?.querySelector('h2');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
-  }, [menu]);
+  }, [menu, loading]);
   function clearResult() {
     setMenu(null);
     setError('');
     setCopyStatus('idle');
+    setSources([]);
   }
   function changeGuests(value: number) {
     clearResult();
@@ -64,17 +85,24 @@ export default function EventMenuPage() {
       setError('Incluye hasta 10 restricciones breves, separadas por comas.');
       return;
     }
+    let libraryScope: LibraryScope | undefined;
+    if (source === 'book') {
+      const selected = books.find((book) => `${book.library}:${book.id}` === bookKey);
+      if (!selected || booksLoading || booksError) { setError('Elegí un libro disponible para continuar.'); return; }
+      libraryScope = { kind: 'book', library: selected.library, bookId: selected.id };
+    } else if (source !== 'none') libraryScope = { kind: source };
     busy.current = true;
     setLoading(true);
     try {
       const res = await fetch('/api/event-menu', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ occasion, guests, restrictions: items }),
+        body: JSON.stringify({ occasion, guests, restrictions: items, ...(libraryScope ? { libraryScope } : {}) }),
         cache: 'no-store',
       });
-      const data = (await res.json()) as { menu?: EventMenu; error?: string };
+      const data = (await res.json()) as { menu?: EventMenu; sources?: { title: string; pageNumber?: number }[]; error?: string };
       if (!res.ok || !data.menu) throw new Error(data.error || 'No pudimos preparar el menú.');
+      setSources(data.sources ?? []);
       setMenu(data.menu);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No pudimos preparar el menú.');
@@ -214,14 +242,43 @@ export default function EventMenuPage() {
               Se suman a las restricciones de tu perfil.
             </p>
           </div>
+          <div className="grid gap-2">
+            <label htmlFor="event-source" className="text-base font-bold">¿De dónde tomamos ideas?</label>
+            <select id="event-source" value={source} disabled={loading}
+              onChange={(event) => { clearResult(); setSource(event.target.value as typeof source); }}
+              className="min-h-12 w-full rounded-xl border border-bistro-border bg-white px-3 text-base">
+              <option value="none">Sugerencias de CocinaCore</option>
+              <option value="all">Todos los libros disponibles</option>
+              <option value="private">Mis libros</option>
+              <option value="global">Biblioteca general</option>
+              <option value="book">Elegir un libro</option>
+            </select>
+            {source === 'book' && <>
+              {booksLoading ? <p role="status" className="text-sm">Cargando libros…</p> : booksError ?
+                <p role="alert" className="text-sm">{booksError} <button type="button" onClick={() => setBooksRevision((n) => n + 1)} className="min-h-11 underline">Reintentar</button></p> :
+                books.length ? <label className="grid gap-1 text-sm font-semibold">Libro
+                  <select value={bookKey} onChange={(event) => { clearResult(); setBookKey(event.target.value); }} disabled={loading}
+                    className="min-h-12 w-full rounded-xl border border-bistro-border bg-white px-3 text-base">
+                    <option value="">Seleccioná un libro</option>
+                    {(['private', 'global'] as const).map((kind) => books.some((book) => book.library === kind) &&
+                      <optgroup key={kind} label={kind === 'private' ? 'Mis libros' : 'Biblioteca general'}>
+                        {books.filter((book) => book.library === kind).map((book) => <option key={book.id} value={`${kind}:${book.id}`}>{book.title}</option>)}
+                      </optgroup>)}
+                  </select>
+                </label> : <p className="text-sm">No hay libros disponibles para consultar.</p>}
+            </>}
+            {source !== 'none' && <>
+              <p className="text-xs text-bistro-text-secondary">Consultaremos fragmentos de la fuente elegida para inspirar el menú. No cambiaremos a otra fuente automáticamente.</p>
+              <Link href="/library" className="min-h-11 text-sm font-semibold text-bistro-action-primary underline">Ir a mis libros</Link>
+            </>}
+          </div>
           <button type="submit" className={primary} disabled={loading}>
-            {loading && <LoaderCircle size={20} className="animate-spin" aria-hidden />}{' '}
             {loading ? 'Preparando tu menú…' : 'Preparar mi menú'}
           </button>
           {loading && (
-            <p role="status" className="text-center text-sm text-bistro-text-secondary">
-              Estamos preparando los platos y calculando las cantidades.
-            </p>
+            <GenerationWaiting title="Preparando tu menú"
+              description="Estamos preparando los platos y calculando las cantidades."
+              labels={['Platos', 'Ingredientes', 'Preparación']} />
           )}
           {error && (
             <p
@@ -240,12 +297,17 @@ export default function EventMenuPage() {
             className="space-y-4 scroll-mt-20 outline-none"
           >
             <div className={panel}>
-              <h2 className="font-bistro-heading text-2xl font-semibold">
+              <h2 tabIndex={-1} className="font-bistro-heading text-2xl font-semibold">
                 Tu menú para {menu.guests} personas
               </h2>
               <p className="mb-4 mt-1 text-sm text-bistro-text-secondary">
                 Tocá cada plato para ver las cantidades y los pasos.
               </p>
+              {sources.length > 0 && <div className="mb-4 rounded-xl bg-bistro-surface-warm p-3 text-sm">
+                <p className="font-semibold">Fragmentos consultados</p>
+                <p>Estas fuentes orientaron la propuesta; los platos pueden ser adaptaciones.</p>
+                <ul>{sources.map((item, index) => <li key={index}>{item.title}{item.pageNumber ? ` · pág. ${item.pageNumber}` : ''}</li>)}</ul>
+              </div>}
               <div className="space-y-2">
                 {menu.dishes.map((dish) => (
                   <details

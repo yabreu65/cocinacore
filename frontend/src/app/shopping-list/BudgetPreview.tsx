@@ -87,6 +87,9 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
   const [currency, setCurrency] = useState<InventoryCurrency | ''>('');
   const [week, setWeek] = useState('');
   const [month, setMonth] = useState('');
+  const [fortnight, setFortnight] = useState('');
+  const [fortnightStart, setFortnightStart] = useState('');
+  const [savedFortnightStart, setSavedFortnightStart] = useState('');
   const [timeZone, setTimeZone] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [canManage, setCanManage] = useState(false);
@@ -126,6 +129,9 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
       setCurrency(settings?.currency ?? '');
       setWeek(settings?.weekly ?? '');
       setMonth(settings?.monthly ?? '');
+      setFortnight(settings?.fortnight ?? '');
+      setFortnightStart(settings?.fortnightStart ?? '');
+      setSavedFortnightStart(settings?.fortnightStart ?? '');
       setTimeZone(zone);
       setCanManage(result.data.canManage);
       setLoaded(true);
@@ -144,10 +150,12 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
       currency,
       weekly: week.trim() || null,
       monthly: month.trim() || null,
+      fortnight: fortnight.trim() || null,
+      fortnightStart: fortnightStart || null,
       timeZone,
     });
     if (!settings) {
-      setError('Revisá los límites, la moneda y la zona horaria.');
+      setError('Revisá los importes y la moneda. Para el presupuesto de 14 días, completá tanto el importe como la fecha de inicio.');
       return;
     }
     lock.current = true;
@@ -167,6 +175,9 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
       setCurrency(saved.currency);
       setWeek(saved.weekly ?? '');
       setMonth(saved.monthly ?? '');
+      setFortnight(saved.fortnight ?? '');
+      setFortnightStart(saved.fortnightStart ?? '');
+      setSavedFortnightStart(saved.fortnightStart ?? '');
       setTimeZone(saved.timeZone);
       setCanManage(result.data.canManage);
       setMessage('Presupuesto guardado para toda la familia.');
@@ -196,8 +207,8 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
       </h2>
       <div className="grid gap-3">
         <p className="text-sm text-bistro-text-secondary">
-          Configurá límites semanales y mensuales frente a tus compras registradas. La semana
-          comienza el lunes; ambos períodos son independientes. Guardá los cambios para compartirlos
+          Configurá límites semanales, de 14 días y mensuales frente a tus compras registradas. La semana
+          comienza el lunes; los períodos son independientes. Guardá los cambios para compartirlos
           con tu familia.
         </p>
         <button
@@ -273,6 +284,26 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
                 spend={spend?.timeZone === timeZone ? spend?.weeklySpend : undefined}
                 disabled={busy || !canManage}
               />
+              <div className="grid gap-2">
+                <PeriodBudget
+                  title="Presupuesto de 14 días"
+                  period={spend?.timeZone === timeZone && fortnightStart === savedFortnightStart ? spend.fortnight ?? null : null}
+                  amount={fortnight}
+                  onAmount={setFortnight}
+                  currency={currency}
+                  spend={spend?.timeZone === timeZone && fortnightStart === savedFortnightStart ? spend.fortnightSpend ?? undefined : undefined}
+                  disabled={busy || !canManage}
+                />
+                <label className="grid gap-1 text-sm font-semibold">
+                  Fecha de inicio del primer período
+                  <input type="date" value={fortnightStart} disabled={busy || !canManage}
+                    onChange={(event) => setFortnightStart(event.target.value)}
+                    className="min-h-11 w-full min-w-0 rounded-xl border border-bistro-border px-3 text-base" />
+                </label>
+                <p className="text-sm text-bistro-text-secondary">Se renueva cada 14 días desde esta fecha. Antes de comenzar no hay período activo.</p>
+                {fortnightStart !== savedFortnightStart && <p className="text-sm">Guardá para actualizar el período y sus gastos.</p>}
+                {fortnightStart && fortnightStart === savedFortnightStart && spend && !spend.fortnight && <p className="text-sm">El primer período todavía no comenzó.</p>}
+              </div>
               <PeriodBudget
                 title="Presupuesto mensual"
                 period={spend?.month ?? null}

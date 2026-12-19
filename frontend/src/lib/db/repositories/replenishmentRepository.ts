@@ -14,12 +14,12 @@ async function load(client: DbTransactionClient, scope: AuthenticatedDbScope, zo
   if (!today) throw new Error('Invalid date');
   const stock = await client.query<ReplenishmentStock>(
     `select ingredient_name,quantity,unit,low_stock_threshold,expiration_date
-    from public.recipe_inventory_items where tenant_id=$1 and archived_at is null order by id limit 501`,
+    from public.recipe_inventory_items where tenant_id=$1 and archived_at is null and item_kind = 'food' order by id limit 501`,
     [scope.tenantId]
   );
   const shopping = await client.query<ReplenishmentShopping>(
     `select ingredient_name,status,transfer_inventory_item_id,transferred_at from public.shopping_list_items
-    where tenant_id=$1 and user_id=$2 and (status='pending' or (status='purchased' and transfer_inventory_item_id is null and transferred_at is null)) limit 501`,
+    where tenant_id=$1 and user_id=$2 and item_kind = 'food' and (status='pending' or (status='purchased' and transfer_inventory_item_id is null and transferred_at is null)) limit 501`,
     [scope.tenantId, scope.userId]
   );
   if (stock.rows.length > 500 || shopping.rows.length > 500)

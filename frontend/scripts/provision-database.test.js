@@ -17,6 +17,7 @@ const {
   expectedCatalog,
   inspectReservedRoles,
   resolveLegacy017OwnerProfile,
+  resolveCapabilityAttestationVersion,
   RUNTIME_LEDGER_POLICY,
   RUNTIME_ROLE,
   RUNTIME_TABLE_PRIVILEGES,
@@ -819,4 +820,24 @@ test('qualifies relation-bound migration additions exactly once', () => {
       ),
     /BASELINE_MISMATCH: invalid index identity/
   );
+});
+
+test('provisioner resuelve el contrato de capacidades 034 cuando 034 ya está aplicada', () => {
+  assert.equal(
+    resolveCapabilityAttestationVersion(
+      new Set(['033_household_market.sql', '034_openai_usage_ledger.sql'])
+    ),
+    '034'
+  );
+});
+
+test('provisioner resuelve el contrato de capacidades 033 cuando solo 033 está aplicada', () => {
+  assert.equal(
+    resolveCapabilityAttestationVersion(new Set(['033_household_market.sql'])),
+    '033'
+  );
+});
+
+test('provisioner resuelve null cuando ninguna migración de capacidades está aplicada', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['001_bootstrap.sql'])), null);
 });

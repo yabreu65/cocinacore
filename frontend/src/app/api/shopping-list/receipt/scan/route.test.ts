@@ -30,7 +30,23 @@ const draft = {
   date: null,
   currency: null,
   total: null,
-  lines: [{ name: 'Arroz', quantity: null, unit: null, amount: null, food: true }],
+  lines: [
+    { name: 'Arroz', quantity: null, unit: null, amount: null, itemKind: 'food' as const },
+    {
+      name: 'Lavandina',
+      quantity: null,
+      unit: null,
+      amount: null,
+      itemKind: 'household' as const,
+    },
+    {
+      name: 'Producto dudoso',
+      quantity: null,
+      unit: null,
+      amount: null,
+      itemKind: null as null,
+    },
+  ],
 };
 describe('receipt scan route', () => {
   beforeEach(() => {

@@ -166,7 +166,10 @@ export interface UserCulinaryProfileTermRow {
   created_at: string;
 }
 
+export type MarketItemKind = 'food' | 'household';
+
 export interface ShoppingListItemRow {
+  item_kind?: MarketItemKind;
   id: string;
   tenant_id: string;
   user_id: string;
@@ -186,6 +189,7 @@ export interface ShoppingListItemRow {
 }
 
 export interface RecipeInventoryItemRow {
+  item_kind?: MarketItemKind;
   archived_at?: string | null;
   revision?: string;
   id: string;

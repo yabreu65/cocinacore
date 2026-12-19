@@ -16,6 +16,7 @@ import { useSearchParams } from 'next/navigation';
 import type { StructuredRecipeIngredient } from '@/components/recipe-view/types';
 import { safeFetch } from '@/lib/api';
 import { PantryIngredientPicker } from './PantryIngredientPicker';
+import GenerationWaiting from '@/components/loading/GenerationWaiting';
 import { RecipeGenerateSchema } from '@/lib/validation';
 import { quickTimes } from '@/lib/recipes/quick-meals';
 import { buildRecipeImportPayload } from '@/lib/recipes/recipe-import';
@@ -83,6 +84,7 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
   const servingsEdited = useRef(false);
   const handoffServings = todayFields?.targetServings;
   const [loading, setLoading] = useState(false);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RecipeSearchResult | null>(null);
   const [importing, setImporting] = useState(false);
@@ -132,8 +134,11 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
   },[mode,libraryKind,catalogReload]);
 
   useEffect(() => {
-    if (quick && result) document.getElementById('quick-recipe-result')?.focus();
-  }, [quick, result]);
+    if (!result || loading || !resultHeading.current) return;
+    const heading = resultHeading.current;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [result, loading]);
 
   const onSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -601,6 +606,12 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
           </form>
         </section>
 
+        {loading && (
+          <GenerationWaiting title="Buscando una receta"
+            description="Estamos preparando una propuesta para ti."
+            labels={['Receta', 'Ingredientes', 'Preparación']} />
+        )}
+
         {error ? (
           <p className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
             {error}
@@ -618,7 +629,7 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
             <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-bistro-action-primary">
               <Sparkles aria-hidden="true" className="h-4 w-4" /> Propuesta de receta
             </div>
-            <h2 className="font-bistro-heading text-2xl font-semibold leading-snug">
+            <h2 ref={resultHeading} tabIndex={-1} className="font-bistro-heading text-2xl font-semibold leading-snug">
               {result.title}
             </h2>
             {quick && result.estimatedTotalMinutes !== undefined && <div className="mt-3 grid gap-2">

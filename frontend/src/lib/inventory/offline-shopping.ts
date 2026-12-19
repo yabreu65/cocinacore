@@ -6,8 +6,7 @@ import {
   consolidateShoppingItems,
 } from '@/app/shopping-list/consolidate-shopping';
 import { suggestedPurchaseDraft } from '@/app/shopping-list/purchase-quantity';
-import { estimateSupermarket } from '@/app/shopping-list/supermarket';
-import { detectInventoryCategory } from './normalize-inventory';
+import { estimateSupermarket, shoppingProductCategory } from '@/app/shopping-list/supermarket';
 import { parseExplicitQuantity } from './quantity-normalization';
 import { decodePurchasePrice, parsePurchasePrice } from './purchase-price';
 import type { ShoppingListItemRow, RecipeInventoryItemRow } from '@/lib/db/types';
@@ -41,7 +40,7 @@ export function offlineShoppingSnapshot(
     products: consolidateShoppingItems(rows).map((p) => ({
       key: p.key,
       name: p.name,
-      category: detectInventoryCategory(p.name),
+      category: shoppingProductCategory(p),
       required: p.required,
       purchase: p.purchase,
       minimum: p.requiredAmount,

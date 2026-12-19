@@ -5,9 +5,9 @@ import {
 } from '@/lib/inventory/purchase-price';
 import { consolidateShoppingItems, type ConsolidatedShoppingProduct } from './consolidate-shopping';
 import type { ShoppingItem } from './ShoppingTransferControls';
+import { shoppingProductCategory } from './supermarket';
 import {
   normalizeInventoryName,
-  detectInventoryCategory,
 } from '@/lib/inventory/normalize-inventory';
 
 export const isTransferred = (row: ShoppingItem) =>
@@ -35,7 +35,7 @@ export function filterShoppingProducts(
       (!term ||
         normalizeInventoryName(product.name).includes(term) ||
         product.rows.some((row) => normalizeInventoryName(row.ingredient_name).includes(term))) &&
-      (!category || detectInventoryCategory(product.name) === category) &&
+      (!category || shoppingProductCategory(product) === category) &&
       (!review || product.needsReview || !product.purchaseQuantity)
   );
 }

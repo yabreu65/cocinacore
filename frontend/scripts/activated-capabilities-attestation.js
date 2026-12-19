@@ -30,8 +30,22 @@ const HOUSEHOLD_BUDGET_030_ATTESTATION_SHA256 = 'a7a4a09e0e2b9c7402f85b36863a364
 
 const LEFTOVERS_031_ATTESTATION_SHA256 = 'b2180c57a1aebb9e333c869738da5a0ac56080e223e3675a08202236ed91bf92';
 
+const FORTNIGHT_032_ATTESTATION_SHA256 = '5df304704ecb5575dea4b4b8031ed71a85a332e0820deed0e6d77139ee0b1269';
+
+const HOUSEHOLD_MARKET_033_ATTESTATION_SHA256 = 'f92af099390b4f6366b8950585d92d30c63a0394fb877ec3218ee8074f40d0c7';
+
 function loadActivationAttestation(version = '020') {
-  if (!['020','021','022','023','024','025','026','027','028','029','030','031'].includes(version)) {
+  if (version === '034') {
+    const extra = fs.readFileSync(path.join(__dirname, 'activated-capabilities-034-ledger.sql'));
+    if (crypto.createHash('sha256').update(extra).digest('hex') !== '6cb2a378a18b2309b8c00915459b3db938d022f99db7ea4caac065189774aeb0') throw new Error('Untrusted 034 attestation SQL');
+    const inventory = fs.readFileSync(path.join(__dirname, 'activated-capabilities-034-inventory.sql'));
+    if (crypto.createHash('sha256').update(inventory).digest('hex') !== 'f3567035af0c4d6ebbf36271dd9b696f98e84e485abf5fb69e8bebd66959a9f0') throw new Error('Untrusted 034 inventory attestation');
+    const prior = loadActivationAttestation('033');
+    const baseline = fs.readFileSync(path.join(__dirname, 'activated-capabilities-033-inventory.sql'),'utf8');
+    if (!prior.endsWith(baseline)) throw new Error('Unexpected 033 contract');
+    return extra.toString('utf8') + '\n' + prior.slice(0,-baseline.length) + inventory.toString('utf8');
+  }
+  if (!['020','021','022','023','024','025','026','027','028','029','030','031','032','033'].includes(version)) {
     throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: unsupported catalog version.');
   }
   const filename = version !== '020'
@@ -47,13 +61,17 @@ function loadActivationAttestation(version = '020') {
     if (crypto.createHash('sha256').update(extra).digest('hex') !== RETENTION_023_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 023 attestation SQL.');
     return extra.toString('utf8') + '\n' + loadActivationAttestation('022');
   }
-  if (version === '024' || version === '025' || version === '026' || version === '027' || version === '028' || version === '029' || version === '030' || version === '031') {
+  if (version === '024' || version === '025' || version === '026' || version === '027' || version === '028' || version === '029' || version === '030' || version === '031' || version === '032' || version === '033') {
     const extra = fs.readFileSync(path.join(__dirname, 'activated-capabilities-024-first-admin.sql'));
     if (crypto.createHash('sha256').update(extra).digest('hex') !== FIRST_ADMIN_024_ATTESTATION_SHA256) throw new Error('ACTIVATED_CAPABILITIES_ATTESTATION_MISMATCH: untrusted 024 attestation SQL.');
     const files = [
       ['activated-capabilities-023-retention.sql', RETENTION_023_ATTESTATION_SHA256],
       ['activated-capabilities-022-occurrences.sql', OCCURRENCE_022_ATTESTATION_SHA256],
-      version === '031'
+      version === '033'
+        ? ['activated-capabilities-033-inventory.sql', HOUSEHOLD_MARKET_033_ATTESTATION_SHA256]
+        : version === '032'
+        ? ['activated-capabilities-032-inventory.sql', FORTNIGHT_032_ATTESTATION_SHA256]
+        : version === '031'
         ? ['activated-capabilities-031-inventory.sql', LEFTOVERS_031_ATTESTATION_SHA256]
         : version === '030'
         ? ['activated-capabilities-030-inventory.sql', HOUSEHOLD_BUDGET_030_ATTESTATION_SHA256]

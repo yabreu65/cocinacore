@@ -2,19 +2,21 @@ import { currentBudgetPeriods } from './household-budget';
 import { isValidInventoryExpirationDate, parseInventoryDecimal } from './inventory-input';
 import { normalizeInventoryName } from './normalize-inventory';
 import { parsePurchasePrice } from './purchase-price';
-import type { ReceiptDraft } from './receipt-import';
+import type { ReceiptDraft, ReceiptLine } from './receipt-import';
 
 const validText = (text: string | null) => !!text?.trim() && !/[\u0000-\u001f\u007f]/.test(text);
-export function receiptLineIssues(line: ReceiptDraft['lines'][number]) {
+export function receiptLineIssues(line: ReceiptLine) {
   const qty = parseInventoryDecimal(line.quantity);
+  const classified = line.itemKind !== null;
   return {
     name: !validText(line.name) || !normalizeInventoryName(line.name),
+    classification: line.itemKind === null,
     quantity:
-      line.food &&
+      classified &&
       (qty === null ||
         qty <= 0 ||
         ((line.unit === 'unidad' || line.unit === 'paquete') && !Number.isInteger(qty))),
-    unit: line.food && !line.unit,
+    unit: classified && !line.unit,
     amount: !parsePurchasePrice({ amount: line.amount, currency: 'ARS' }),
   };
 }

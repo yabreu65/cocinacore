@@ -11,11 +11,12 @@ export async function readMealPlanBudgetContext(scope: AuthenticatedDbScope) {
   if (!target) return null;
   const history = await scopedTransaction(scope, async (client) => {
     const result = await client.query<HistoricalPrice>(
-      `select normalized_name, trim_scale(quantity)::text as quantity, unit, notes, created_at
-       from public.inventory_movements
-       where tenant_id=$1 and movement_type='purchase' and (source='shopping_list' or source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
-         and notes like 'shopping_purchase_v1:%'
-       order by created_at desc,id desc limit 250`,
+      `select m.normalized_name, trim_scale(m.quantity)::text as quantity, m.unit, m.notes, m.created_at
+       from public.inventory_movements m
+       join public.recipe_inventory_items i on i.id=m.inventory_item_id and i.tenant_id=m.tenant_id and i.item_kind='food'
+       where m.tenant_id=$1 and m.movement_type='purchase' and (m.source='shopping_list' or m.source ~ '^receipt_v1:[0-9a-f]{64}:[0-9a-f]{64}$')
+         and m.notes like 'shopping_purchase_v1:%'
+       order by m.created_at desc,m.id desc limit 250`,
       [scope.tenantId]
     );
     return result.rows;

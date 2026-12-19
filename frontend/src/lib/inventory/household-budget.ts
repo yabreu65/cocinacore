@@ -8,6 +8,8 @@ type RecordedSpend = ReturnType<typeof summarizeRecordedPurchases>;
 export type BudgetSpend = BudgetPeriods & {
   weeklySpend: RecordedSpend;
   monthlySpend: RecordedSpend;
+  fortnight?: BudgetPeriod | null;
+  fortnightSpend?: RecordedSpend | null;
 };
 
 const dateText = (date: Date) => date.toISOString().slice(0, 10);
@@ -71,4 +73,45 @@ export function compareBudget(amount: string, currency: InventoryCurrency, spend
     unknownCount: spend.total - spend.covered,
     otherCurrencies: spend.subtotals.filter((line) => line.currency !== currency),
   };
+}
+
+/**
+ * A family chooses the first local calendar day. Each period is exactly
+ * fourteen calendar days; end is exclusive. Dates before the anchor have
+ * no period, so purchases are not assigned to an unconfigured interval.
+ */
+export function currentFortnightPeriod(
+  timeZone: unknown,
+  anchor: unknown,
+  now = new Date()
+): BudgetPeriod | null {
+  if (
+    typeof timeZone !== 'string' ||
+    typeof anchor !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(anchor) ||
+    !currentBudgetPeriods(timeZone, now)
+  ) return null;
+
+  const anchorDate = new Date(anchor + 'T00:00:00.000Z');
+  if (!Number.isFinite(anchorDate.getTime()) || dateText(anchorDate) !== anchor) return null;
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(now);
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value;
+  const year = value('year');
+  const month = value('month');
+  const day = value('day');
+  if (!year || !month || !day) return null;
+  const today = new Date(`${year}-${month}-${day}T00:00:00.000Z`);
+  const elapsed = Math.floor((today.getTime() - anchorDate.getTime()) / 86400000);
+  if (!Number.isFinite(elapsed) || elapsed < 0) return null;
+  const start = shiftDate(anchorDate, Math.floor(elapsed / 14) * 14);
+  const end = shiftDate(start, 14);
+  if (!Number.isFinite(end.getTime())) return null;
+  const startText = dateText(start);
+  const endText = dateText(end);
+  return /^\d{4}-\d{2}-\d{2}$/.test(startText) && /^\d{4}-\d{2}-\d{2}$/.test(endText)
+    ? { start: startText, end: endText }
+    : null;
 }

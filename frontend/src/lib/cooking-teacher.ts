@@ -573,7 +573,7 @@ export class OpenAICookingTeacherProvider implements CookingTeacherProvider {
     try {
       for (let attempt = 0; attempt < 2; attempt++) {
         const remaining = assertCookingTeacherBudget(input.deadlineAt, input.signal);
-        const result = await generateOpenAIResponse({
+        const result = await generateOpenAIResponse({ feature: 'teacher',
           prompt: buildCookingTeacherPrompt(input, attempt > 0),
           model: getOpenAIModel(),
           max_output_tokens: maxOutputTokens(),

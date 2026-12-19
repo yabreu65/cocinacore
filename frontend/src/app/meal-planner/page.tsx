@@ -30,6 +30,7 @@ import { WeeklyOverview } from './WeeklyOverview';
 import { MealExchange } from './MealExchange';
 import BatchCooking from './BatchCooking';
 import BudgetCheck from './BudgetCheck';
+import GenerationWaiting from '@/components/loading/GenerationWaiting';
 import { swapPlannedMeals, plannedCalendarDate, weeklyGroups } from '@/lib/meal-planner/weekly-view';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 
@@ -123,10 +124,15 @@ export default function MealPlannerPage() {
   const userEditedRef = useRef(false);
   const scrollTargetRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!scrollTargetRef.current) return;
+    if (!scrollTargetRef.current || isGenerating) return;
     const element = document.getElementById(scrollTargetRef.current);
-    if (element) { scrollTargetRef.current = null; element.scrollIntoView({ block: 'start' }); }
-  }, [plan]);
+    const heading = element?.querySelector('h2');
+    if (heading) {
+      scrollTargetRef.current = null;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }, [plan, isGenerating]);
   const toBuy = suggestions.filter((item) => item.status === 'buy' && !item.alreadyPresent);
   const toReview = suggestions.filter((item) => item.status === 'review' && !item.alreadyPresent);
   const alreadyListed = suggestions.filter((item) => item.alreadyPresent).length;
@@ -917,31 +923,11 @@ export default function MealPlannerPage() {
           </button>
         </form>
 
-        {isGenerating ? (
-          <section
-            role="status"
-            aria-live="polite"
-            className="mt-4 rounded-2xl border border-bistro-action-secondary/25 bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-start gap-3">
-              <span
-                aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-bistro-surface-warm text-bistro-action-secondary"
-              >
-                ◌
-              </span>
-              <div>
-                <h2 className="font-bistro-heading text-xl font-semibold">Preparando tu menú</h2>
-                <p className="mt-1 text-sm leading-relaxed text-bistro-text-secondary">
-                  Estamos solicitando una propuesta a CocinaCore. Las cantidades corresponden al número de comensales elegido.
-                </p>
-                <p className="mt-2 text-xs text-bistro-text-secondary">
-                  Generar el menú no registra compras ni descuenta ingredientes del inventario.
-                </p>
-              </div>
-            </div>
-          </section>
-        ) : null}
+        {isGenerating && (
+          <GenerationWaiting title="Preparando tu menú"
+            description="Estamos organizando una propuesta para tu familia. No se registran compras ni se descuenta inventario."
+            labels={['Platos', 'Ingredientes', 'Preparación']} />
+        )}
 
         {generationError ? (
           <p className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
@@ -951,7 +937,7 @@ export default function MealPlannerPage() {
 
         {plan ? (
           <div id="planner-review" className="mt-5 scroll-mt-24 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
-            <h2 className="font-bistro-heading text-2xl font-semibold">Menú generado</h2>
+            <h2 tabIndex={-1} className="font-bistro-heading text-2xl font-semibold">Menú generado</h2>
             <p className="mt-1 text-sm text-bistro-text-secondary">{plan.dayCount} días · {planPeopleCount} comensales · según los datos disponibles del perfil e inventario.</p>
             {activePlanId && <MealExchange key={activePlanId} plan={plan} consumptions={consumptions} disabled={swapBlocked || isGenerating || isLoadingConsumptions || !!consumptionError || consumingMealKeys.size > 0 || isConfirming || isLoadingAdaptive || isConfirmingAdaptive || isLoadingSuggestions} onExchange={onExchange} />}
             {isSwapping && <p role="status" className="mt-2 text-sm">Verificando y guardando el intercambio…</p>}

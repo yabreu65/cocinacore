@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,7 +23,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   },
   "include": [
@@ -28,7 +34,21 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-e2e-gha-loading-ux-93906/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-93906/dev/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-1587/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-1587/dev/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-2428/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-2428/dev/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-7731/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-7731/dev/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-21113/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-21113/dev/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-21859/types/**/*.ts",
+    ".next-e2e-gha-loading-ux-21859/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules"]
+  "exclude": [
+    "node_modules"
+  ]
 }

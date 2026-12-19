@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 export type ShoppingItem = {
   id: string;
+  item_kind?: 'food' | 'household';
   source: string;
   ingredient_name: string;
   quantity: string | null;

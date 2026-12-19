@@ -57,6 +57,16 @@ describe('offline shopping', () => {
     expect(JSON.stringify(s)).not.toContain('tenant_id');
     expect(JSON.stringify(s)).not.toContain('user_id');
   });
+  it('keeps household items separate in the offline list and preserves replay identity', () => {
+    const household = { ...row, id: '00000000-0000-4000-8000-000000000002', item_kind: 'household' as const, ingredient_name: 'Arroz', quantity: '1 unidad' };
+    const snapshot = offlineShoppingSnapshot([row, household], [], scope);
+    expect(snapshot.products).toHaveLength(2);
+    expect(snapshot.products[1].category).toBe('Hogar e higiene');
+    expect(snapshot.products[1].key).not.toBe(snapshot.products[0].key);
+    const householdPurchase = { groupKey: snapshot.products[1].key, rows: snapshot.products[1].rows, actualQuantity: '1 unidad' };
+    expect(offlineSyncSchema.safeParse({ scope, purchase: householdPurchase }).success).toBe(true);
+    expect(matchesOfflineReplay({ ...householdPurchase, tenantId: 'tenant', userId: 'user' }, [{ ...household, status: 'purchased', transfer_inventory_item_id: 'home-lot', transferred_at: '2026-12-15T00:00:00Z', purchased_quantity: '1', purchased_unit: 'unidad', purchase_notes: null }])).toBe(true);
+  });
   it('does not invent ambiguous quantities', () =>
     expect(
       offlineShoppingSnapshot([{ ...row, quantity: null }], [], scope).products[0].suggested

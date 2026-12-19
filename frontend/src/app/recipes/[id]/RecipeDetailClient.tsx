@@ -430,14 +430,20 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                     </div>
                   </div>
                   {cost.status === 'partial' && (
-                    <p>Estimación parcial: faltan cantidades o precios de algunos ingredientes.</p>
+                    <div>
+                      <p>Estimación parcial: faltan cantidades o precios de algunos ingredientes.</p>
+                      <Link href="/recipes/inventory" className="mt-1 inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline">Revisar precios en mi despensa</Link>
+                    </div>
                   )}
                   <p className="text-bistro-text-secondary">
                     Según los precios registrados en tu despensa; no es el importe de una compra.
                   </p>
                 </>
               ) : (
-                <p>No disponible; revisá las porciones, los precios y la moneda del inventario.</p>
+                <div>
+                  <p>No disponible; revisá las porciones, los precios y la moneda del inventario.</p>
+                  <Link href="/recipes/inventory" className="mt-1 inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline">Revisar precios en mi despensa</Link>
+                </div>
               )}
             </div>
           </section>

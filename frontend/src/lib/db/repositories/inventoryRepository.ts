@@ -6,7 +6,7 @@ import {
   type AuthenticatedDbScope,
   type DbOperationOptions,
 } from '@/lib/db';
-import { RecipeInventoryItemRow } from '@/lib/db/types';
+import { RecipeInventoryItemRow, type MarketItemKind } from '@/lib/db/types';
 import {
   validatePriceReference,
   type InventoryPriceReference,
@@ -24,6 +24,7 @@ export interface CreateInventoryItemInput {
   tenantId: string;
   userId: string;
   ingredientName: string;
+  itemKind?: MarketItemKind;
   quantity?: string | null;
   unit?: string | null;
   category?: string | null;
@@ -55,7 +56,7 @@ export async function listWastePreventionInventoryByTenant(
     ? Math.min(MAX_WASTE_PREVENTION_INVENTORY_LIMIT, Math.max(1, Math.floor(limit)))
     : MAX_WASTE_PREVENTION_INVENTORY_LIMIT;
   const sql = `select * from public.recipe_inventory_items
-     where tenant_id = $1 and archived_at is null
+     where tenant_id = $1 and archived_at is null and item_kind = 'food'
      order by expiration_date asc nulls last, created_at asc, id asc
      limit $2`;
   const params = [tenantId, Math.min(MAX_WASTE_PREVENTION_INVENTORY_LIMIT + 1, boundedLimit + 1)];
@@ -81,7 +82,7 @@ export async function listTodayInventoryContextByTenant(
      where tenant_id = $1 and archived_at is null and (expiration_date is null or
        (case when (expiration_date at time zone 'UTC')::time = time '00:00:00'
          then (expiration_date at time zone 'UTC')::date
-         else (expiration_date at time zone $4)::date end) >= $2::date)
+         else (expiration_date at time zone $4)::date end) >= $2::date) and item_kind = 'food'
      order by expiration_date asc nulls last, ingredient_name asc, id asc
      limit $3`;
   const params = [tenantId, asOf, boundedLimit, timeZone];
@@ -102,7 +103,7 @@ export async function listInventoryItemsByTenant(
   const boundedLimit =
     typeof limit === 'number' && Number.isInteger(limit) && limit > 0 ? Math.min(limit, 501) : null;
   const sql = `select * from public.recipe_inventory_items
-     where tenant_id = $1 and archived_at is null
+     where tenant_id = $1 and archived_at is null and item_kind = 'food'
      order by created_at desc${boundedLimit === null ? '' : ' limit $2'}`;
   const params = boundedLimit === null ? [tenantId] : [tenantId, boundedLimit];
   requireInventoryScope(tenantId, scope);
@@ -128,12 +129,13 @@ export async function listInventoryItemsByTenant(
 
 /** HTTP CRUD reads remain tenant-shared; the actor is used only for RLS context. */
 export async function listInventoryItemsScoped(
-  scope: AuthenticatedDbScope
+  scope: AuthenticatedDbScope,
+  kind: MarketItemKind = 'food'
 ): Promise<RecipeInventoryItemRow[]> {
   return scopedTransaction(scope, async (client) => {
     const result = await client.query<RecipeInventoryItemRow>(
-      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where tenant_id = $1 and archived_at is null order by created_at desc`,
-      [scope.tenantId]
+      `select *, ${INVENTORY_ROW_REVISION} as revision from public.recipe_inventory_items where tenant_id = $1 and archived_at is null and item_kind = $2 order by created_at desc`,
+      [scope.tenantId, kind]
     );
     return result.rows;
   });
@@ -279,8 +281,8 @@ export async function createInventoryItemInTransaction(
   const result = await client.query<RecipeInventoryItemRow>(
     `insert into public.recipe_inventory_items
      (tenant_id, user_id, ingredient_name, quantity, unit, category, expiration_date,
-      estimated_unit_price, purchase_location, low_stock_threshold, normalized_name, notes${reference ? ', price_currency, price_reference_quantity, price_reference_unit' : ''})
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12${reference ? ', $13, $14, $15' : ''})
+      estimated_unit_price, purchase_location, low_stock_threshold, normalized_name, notes${reference ? ', price_currency, price_reference_quantity, price_reference_unit' : ''}${input.itemKind === 'household' ? ', item_kind' : ''})
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12${reference ? ', $13, $14, $15' : ''}${input.itemKind === 'household' ? (reference ? ', $16' : ', $13') : ''})
      returning *, ${INVENTORY_ROW_REVISION} as revision`,
     [
       input.tenantId,
@@ -298,6 +300,7 @@ export async function createInventoryItemInTransaction(
       ...(reference
         ? [reference.currency, reference.referenceQuantity, reference.referenceUnit]
         : []),
+      ...(input.itemKind === 'household' ? ['household'] : []),
     ]
   );
 

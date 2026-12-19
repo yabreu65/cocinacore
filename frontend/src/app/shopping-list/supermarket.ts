@@ -11,9 +11,13 @@ export type PurchaseDraft = { amount: string; unit: string; paid?:PurchasePriceD
 export type BatchPurchase = { product: ConsolidatedShoppingProduct; actualQuantity: string; purchasePrice?:PurchasePrice };
 export const MAX_BATCH_PRODUCTS = 100;
 
+export function shoppingProductCategory(product: ConsolidatedShoppingProduct): string {
+  return product.itemKind === 'household' ? 'Hogar e higiene' : detectInventoryCategory(product.name);
+}
+
 export function supermarketGroups(products: readonly ConsolidatedShoppingProduct[]) {
-  return INVENTORY_CATEGORIES.map((category) => ({
-    category, products: products.filter((product) => detectInventoryCategory(product.name) === category),
+  return [...INVENTORY_CATEGORIES, 'Hogar e higiene'].map((category) => ({
+    category, products: products.filter((product) => shoppingProductCategory(product) === category),
   })).filter((group) => group.products.length > 0);
 }
 
@@ -44,7 +48,8 @@ export function estimateSupermarket(products: readonly ConsolidatedShoppingProdu
     const amount = parseExplicitQuantity(product.purchaseQuantity);
     if (!amount) continue;
     // Exact name only; no guessing equivalent products, price basis or currency.
-    const matches = references.filter((row) => normalizeInventoryName(row.ingredient_name) === normalizeInventoryName(product.name));
+    const matches = references.filter((row) => normalizeInventoryName(row.ingredient_name) === normalizeInventoryName(product.name) &&
+      (('item_kind' in row && row.item_kind === 'household') ? 'household' : 'food') === product.itemKind);
     if (matches.length !== 1) continue;
     const price = readInventoryPrice(matches[0]);
     if (price.status !== 'known') continue;
