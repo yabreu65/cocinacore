@@ -52,6 +52,13 @@ describe.runIf(process.env.CC_RECEIPT_LIVE_TEST === '1')('opt-in synthetic recei
       { quantity: '6', unit: 'unidad', amount: '1800.00' },
       { quantity: '900', unit: 'ml', amount: '2500.00' },
     ]);
-    expect(draft.lines.filter((line) => !line.food)).toHaveLength(1);
+    expect(draft.lines.filter((line) => line.itemKind === 'food')).toHaveLength(4);
+    expect(draft.lines.filter((line) => line.itemKind === 'household')).toHaveLength(1);
+    expect(validated.receipt.householdLines.map((line) => ({
+      quantity: line.quantity,
+      unit: line.unit,
+      amount: line.price.amount,
+      itemKind: line.itemKind,
+    }))).toEqual([{ quantity: '1', unit: 'unidad', amount: '500.00', itemKind: 'household' }]);
   }, 110000);
 });
