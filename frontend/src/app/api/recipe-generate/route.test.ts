@@ -873,7 +873,7 @@ describe('POST /api/recipe-generate', () => {
     expect(retrieveServerRagContextMock).toHaveBeenCalledWith(expect.objectContaining({libraryScope:{kind:'global'}}));
     expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({contextVersion:expect.stringContaining('-library-') as unknown}));
   });
-  it.each([{kind:'private'},{kind:'global'},{kind:'book',library:'private',bookId:'00000000-0000-4000-8000-000000000001'}])('does not silently broaden an explicit source without relevant context (%j)',async(libraryScope)=>{
+  it.each([{kind:'private'},{kind:'global'},{kind:'book',library:'private',bookId:'00000000-0000-4000-8000-000000000001'},{kind:'catalog',bookIds:['00000000-0000-4000-8000-000000000001']}])('does not silently broaden an explicit source without relevant context (%j)',async(libraryScope)=>{
     retrieveServerRagContextMock.mockResolvedValueOnce({context:'',citations:[],ragContextUsed:false});
     const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope}) as unknown as NextRequest);
     expect(response.status).toBe(422);
@@ -888,7 +888,7 @@ describe('POST /api/recipe-generate', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ragContextUsed:false,sources:[]});
   });
-  it.each([{mode:'free',libraryScope:{kind:'private'}},{mode:'rag',libraryScope:{kind:'private',tenantId:'other'}},{mode:'rag',libraryScope:{kind:'book',library:'private',bookId:'invalid'}}])('rejects inconsistent or forged source selection (%j)',async(body)=>{
+  it.each([{mode:'free',libraryScope:{kind:'private'}},{mode:'rag',libraryScope:{kind:'private',tenantId:'other'}},{mode:'rag',libraryScope:{kind:'book',library:'private',bookId:'invalid'}},{mode:'rag',libraryScope:{kind:'catalog',bookIds:[]}},{mode:'rag',libraryScope:{kind:'catalog',bookIds:['invalid']}}])('rejects inconsistent or forged source selection (%j)',async(body)=>{
     expect((await POST(request(body) as unknown as NextRequest)).status).toBe(400);
     expect(retrieveServerRagContextMock).not.toHaveBeenCalled();
     expect(fetchMock).not.toHaveBeenCalled();

@@ -2,7 +2,7 @@ import { afterAll,beforeAll,describe,expect,it } from 'vitest';
 import { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { getPool } from '@/lib/db';
-import { listSearchableBooks,searchChunks } from './bookChunkRepository';
+import { listCatalogSelection,listSearchableBooks,searchChunks } from './bookChunkRepository';
 const enabled=process.env.COCINACORE_LIBRARY_SELECTION_TEST==='1';
 const a={tenantId:randomUUID(),userId:randomUUID()};
 const a2={tenantId:a.tenantId,userId:randomUUID()};
@@ -49,5 +49,24 @@ describe.skipIf(!enabled)('M03 library selection on disposable PostgreSQL',()=>{
     expect(await search(a,{kind:'book',library:'private',bookId:privateB})).toEqual([]);
     expect(await search(a,{kind:'book',library:'global',bookId:privateA})).toEqual([]);
     expect(await search(a,{kind:'book',library:'private',bookId:randomUUID()})).toEqual([]);
+  });
+  it('checks the exact global catalog availability and filters selected books before ranking with real RLS',async()=>{
+    const second=randomUUID(),unrelated=randomUUID(),noPdf=randomUUID();
+    await admin.query("insert into global_books(id,title) values($1,'Second'),($2,'Unrelated'),($3,'No PDF')",[second,unrelated,noPdf]);
+    for(const id of [second,unrelated,noPdf]) {
+      await admin.query("insert into book_chunks(global_book_id,source_type,content,metadata,embedding) values($1,'global_pdf',$2,$3::jsonb,$4::vector(1536))",[id,id,JSON.stringify({embedding_model:'text-embedding-3-small'}),JSON.stringify(embedding)]);
+    }
+    for(const id of [globalBook,second,unrelated,legacy,empty]) {
+      await admin.query('insert into global_pdf_library(global_book_id,storage_path,uploaded_by) values($1,$2,$3)',[id,'test/'+id+'.pdf',a.userId]);
+    }
+    const ids=[globalBook,second];
+    const scope={kind:'catalog' as const,bookIds:ids};
+    expect((await listCatalogSelection(a,ids,'text-embedding-3-small')).map(book=>book.id).sort()).toEqual(ids.slice().sort());
+    for(const user of [a,b]){
+      expect((await search(user,scope)).map(row=>row.content).sort()).toEqual(['global',second].sort());
+      expect(['global',second]).toContain((await search(user,scope,1))[0]?.content);
+    }
+    expect(await listCatalogSelection(a,[privateB,legacy,empty,noPdf,randomUUID()],'text-embedding-3-small')).toEqual([]);
+    expect(await search(a,{kind:'catalog',bookIds:[privateB,noPdf]})).toEqual([]);
   });
 });

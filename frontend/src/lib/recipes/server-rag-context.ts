@@ -1,7 +1,7 @@
-import { matchesLibraryScope, type LibraryScope } from '@/lib/recipes/library-scope';
+import { exactCatalogSelection, LibraryScopeSchema, matchesLibraryScope, type LibraryScope } from '@/lib/recipes/library-scope';
 import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
 import { OpenAIEmbeddingService } from '@/services/openai-embeddings';
-import { searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
+import { listCatalogSelection, searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
 import { GeminiEmbeddingService } from '@/services/gemini';
 import {
   RAG_MAX_CONTEXT_CONTENT_CHARS,
@@ -163,6 +163,18 @@ export async function retrieveServerRagContext(
   const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
   const embeddingModel = explicitSelection ? getSelectedEmbeddingModel() : null;
   if (explicitSelection && !embeddingModel) throw new Error('Embedding provider unavailable');
+  // Validate explicit catalog IDs before any paid embedding call. Invalid/stale
+  // selections cannot degrade into broader document or free generation.
+  const libraryScope = input.libraryScope === undefined ? undefined : LibraryScopeSchema.parse(input.libraryScope);
+  if (libraryScope?.kind === 'catalog') {
+    const available = await listCatalogSelection(
+      {tenantId:input.tenantId,userId:input.userId}, libraryScope.bookIds, embeddingModel ?? undefined,
+      {statementTimeoutMs:Math.min(RAG_SQL_STATEMENT_TIMEOUT_MS,assertCookingTeacherBudget(input.deadlineAt,input.signal)),signal:input.signal,deadlineAt:input.deadlineAt}
+    );
+    if (!exactCatalogSelection(libraryScope.bookIds,available))
+      return {context:'',citations:[],ragContextUsed:false};
+    assertCookingTeacherBudget(input.deadlineAt,input.signal);
+  }
   const embedder = embeddingModel === 'text-embedding-3-small'
     ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(input.apiKey);
   const cancellableEmbedder: EmbeddingService = {
@@ -184,7 +196,7 @@ export async function retrieveServerRagContext(
           );
           const rows = await searchChunks({
             embedding,
-            ...(input.libraryScope ? {libraryScope:input.libraryScope} : {}),            ...(embeddingModel ? { embeddingModel } : {}),
+            ...(libraryScope ? {libraryScope} : {}),            ...(embeddingModel ? { embeddingModel } : {}),
             tenantId: input.tenantId,
             userId: input.userId,
             matchThreshold: options?.matchThreshold,
@@ -196,7 +208,7 @@ export async function retrieveServerRagContext(
           return rows
             .map((row) => adaptMatchChunk(row, input.tenantId))
             .filter((chunk): chunk is RecipeBookChunk => chunk !== null)
-            .filter(chunk => matchesLibraryScope(input.libraryScope,{sourceType:chunk.sourceType ?? "",bookId:chunk.book_id}));
+            .filter(chunk => matchesLibraryScope(libraryScope,{sourceType:chunk.sourceType ?? "",bookId:chunk.book_id}));
         },
       },
     },

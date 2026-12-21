@@ -26,7 +26,7 @@ import {
   buildTodayRecipeRequestFields,
 } from '@/lib/recipes/today-handoff';
 import type { Citation } from '@/services/types';
-import type { LibraryScope, SearchableBook } from '@/lib/recipes/library-scope';
+import { catalogSelectionQuery, exactCatalogSelection, readCatalogHandoff, type LibraryScope, type SearchableBook } from '@/lib/recipes/library-scope';
 import type { CulinaryProfileApiData } from '@/lib/profile/culinary-profile-contract';
 import {
   RecipeEditor,
@@ -63,6 +63,8 @@ interface RecipeSearchResult {
 export default function RecipeSearchContent({quick = false}: {quick?: boolean} = {}) {
   const searchParams = useSearchParams();
   const leftoverId=quick ? null : searchParams.get('leftoverId');
+  const catalogHandoff = readCatalogHandoff(quick ? new URLSearchParams() : searchParams);
+  const catalogQuery = catalogHandoff.kind === 'selected' ? catalogSelectionQuery(catalogHandoff.bookIds) : null;
   const [leftoverReviewed,setLeftoverReviewed]=useState(false);
   const todayFields = quick ? null : buildTodayRecipeRequestFields(new URLSearchParams(searchParams.toString()));
   const [ingredients, setIngredients] = useState(todayFields?.ingredients.join('\n') ?? '');
@@ -71,13 +73,15 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
   const [intent, setIntent] = useState<'named' | 'ingredients' | 'surprise'>(
     quick ? 'surprise' : todayFields?.recipeName ? 'named' : 'ingredients'
   );
-  const [mode, setMode] = useState<'free' | 'rag'>(quick || leftoverId?'free':'rag');
-  const [libraryKind, setLibraryKind] = useState<'all'|'global'|'private'|'book'>('all');
+  const [mode, setMode] = useState<'free' | 'rag'>(quick || (leftoverId && catalogHandoff.kind === 'absent') ? 'free' : 'rag');
+  const [libraryKind, setLibraryKind] = useState<'all'|'global'|'private'|'book'|'catalog'>(catalogHandoff.kind === 'absent' ? 'all' : 'catalog');
   const [books, setBooks] = useState<SearchableBook[]>([]);
   const [bookKey, setBookKey] = useState('');
   const [booksLoading, setBooksLoading] = useState(false);
   const [booksError, setBooksError] = useState('');
   const [catalogReload, setCatalogReload] = useState(0);
+  const [verifiedCatalogQuery, setVerifiedCatalogQuery] = useState<string | null>(null);
+  const catalogReady = catalogHandoff.kind === 'selected' && catalogQuery !== null && verifiedCatalogQuery === catalogQuery && !booksLoading && !booksError && exactCatalogSelection(catalogHandoff.bookIds, books);
   const [time, setTime] = useState(quick ? '15' : 'profile');
   const [customTime, setCustomTime] = useState('30');
   const [peopleCount, setPeopleCount] = useState(String(todayFields?.targetServings ?? 4));
@@ -119,19 +123,31 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
   }, [handoffServings]);
 
   useEffect(() => {
-    if (mode !== 'rag' || libraryKind !== 'book') return;
+    if (mode !== 'rag' || (libraryKind !== 'book' && libraryKind !== 'catalog')) return;
+    setVerifiedCatalogQuery(null);
+    if (libraryKind === 'catalog' && !catalogQuery) {
+      setBooks([]); setBooksLoading(false); setBooksError('La selección de libros no es válida. Volvé al catálogo.');
+      return;
+    }
     const controller = new AbortController();
     setBooksLoading(true); setBooksError(''); setBooks([]); setBookKey('');
-    void safeFetch<{books:SearchableBook[]}>('/api/library/searchable-books',{credentials:'same-origin',signal:controller.signal})
+    void safeFetch<{books:SearchableBook[]}>('/api/library/searchable-books' + (libraryKind === 'catalog' ? '?' + catalogQuery : ''),{credentials:'same-origin',signal:controller.signal})
       .then(response => {
         if (controller.signal.aborted) return;
-        if (!response.ok) { setBooksError('No se pudo cargar la biblioteca.'); return; }
+        if (!response.ok) { setBooksError(libraryKind === 'catalog' ? 'No se pudo verificar la selección. Reintentá o volvé al catálogo.' : 'No se pudo cargar la biblioteca.'); return; }
+        if (libraryKind === 'catalog') {
+          const selection = readCatalogHandoff(new URLSearchParams(catalogQuery ?? ''));
+          if (selection.kind !== 'selected' || !exactCatalogSelection(selection.bookIds, response.data.books)) {
+            setBooksError('Algunos libros no están disponibles. Volvé al catálogo.'); return;
+          }
+          setVerifiedCatalogQuery(catalogQuery);
+        }
         setBooks(response.data.books);
       })
       .catch(() => { if (!controller.signal.aborted) setBooksError('No se pudo cargar la biblioteca.'); })
       .finally(() => { if (!controller.signal.aborted) setBooksLoading(false); });
     return () => controller.abort();
-  },[mode,libraryKind,catalogReload]);
+  },[mode,libraryKind,catalogReload,catalogQuery]);
 
   useEffect(() => {
     if (!result || loading || !resultHeading.current) return;
@@ -158,6 +174,9 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
         const selected = books.find(book => book.library + ':' + book.id === bookKey);
         if (!selected || booksLoading || booksError) { setError('Elegí un libro disponible antes de buscar.'); return; }
         libraryScope = {kind:'book',library:selected.library,bookId:selected.id};
+      } else if (libraryKind === 'catalog') {
+        if (!catalogReady || catalogHandoff.kind !== 'selected') { setError('Verificá la selección de libros antes de buscar.'); return; }
+        libraryScope = {kind:'catalog',bookIds:catalogHandoff.bookIds};
       } else libraryScope = {kind:libraryKind};
     }
     const payload = {...buildRecipeGenerationRequestPayload({
@@ -508,7 +527,7 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
                 </label>
                 <p className="mt-1.5 text-xs leading-relaxed text-bistro-text-secondary">
                   {mode === 'rag'
-                    ? 'Por defecto, CocinaCore consulta todas tus fuentes disponibles.'
+                    ? (libraryKind === 'catalog' ? 'CocinaCore consultará únicamente la selección del catálogo.' : 'Por defecto, CocinaCore consulta todas tus fuentes disponibles.')
                     : 'CocinaCore propondrá una receta según tu solicitud.'}
                 </p>
                 {mode === 'rag' && <div className="mt-3 grid gap-2">
@@ -518,6 +537,7 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
                       <option value="global">Biblioteca general</option>
                       <option value="private">Mis libros privados</option>
                       <option value="book">Elegir un libro específico</option>
+                      {(catalogHandoff.kind !== 'absent' || libraryKind === 'catalog') && <option value="catalog">Selección del catálogo</option>}
                     </select>
                   </label>
                   {libraryKind === 'book' && <>
@@ -530,6 +550,25 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
                       </select>
                     </label> : <p className="text-sm">No hay libros disponibles para buscar en este momento.</p>}
                   </>}
+                  {libraryKind === 'catalog' && (
+                    <div className="space-y-2 rounded-xl border border-bistro-border bg-bistro-surface-warm p-3 text-sm">
+                      {catalogHandoff.kind !== 'selected' ? (
+                        <p role="alert">La selección no es válida. Elegí los libros desde la biblioteca.</p>
+                      ) : catalogReady ? (
+                        <>
+                          <p className="font-semibold">Libros seleccionados ({books.length})</p>
+                          <ul className="list-disc space-y-1 break-words pl-5">
+                            {books.map((book) => <li key={book.id}>{book.title}</li>)}
+                          </ul>
+                        </>
+                      ) : booksError ? (
+                        <div role="alert">{booksError} <button type="button" onClick={() => setCatalogReload(n => n + 1)} className="min-h-11 underline">Reintentar</button></div>
+                      ) : (
+                        <p role="status">Verificando libros seleccionados…</p>
+                      )}
+                      <Link href="/library" className="inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline">Cambiar selección en la biblioteca</Link>
+                    </div>
+                  )}
                   <p className="text-xs text-bistro-text-secondary">{libraryKind==='all'?'Si no encontramos información relevante, CocinaCore podrá proponer una receta general.':'La búsqueda se limitará a la fuente elegida; no se cambiará automáticamente a otra.'}</p>
                 </div>}
               </div>
@@ -593,7 +632,7 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
             </div>}
             <button
               type="submit"
-              disabled={loading || importing || reviewing || (mode==='rag' && libraryKind==='book' && (!bookKey || booksLoading || !!booksError))}
+              disabled={loading || importing || reviewing || (mode==='rag' && libraryKind==='book' && (!bookKey || booksLoading || !!booksError)) || (mode==='rag' && libraryKind==='catalog' && !catalogReady)}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-5 py-3 text-base font-bold text-white transition-colors hover:bg-bistro-action-primary-hover disabled:opacity-60 sm:w-fit"
             >
               <Sparkles aria-hidden="true" className="h-5 w-5" />

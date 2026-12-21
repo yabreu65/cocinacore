@@ -121,7 +121,7 @@ describe('authenticated library page data access', () => {
     mocks.clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
       rows: [
         {
-          id: 'global-1',
+          id: '12345678-1234-4234-8234-123456789abc',
           title: 'Global cookbook',
           author: 'Chef',
           description: 'Recipes',
@@ -139,6 +139,7 @@ describe('authenticated library page data access', () => {
     expect(sql).toContain('exists (select 1 from public.global_pdf_library');
     expect(sql).not.toContain('storage_path');
     expect(markup).toContain('Global cookbook');
+    expect(markup).toContain('/recipes/search?source=catalog&amp;bookId=12345678-1234-4234-8234-123456789abc');
     expect(markup).toContain('Chef');
     expect(markup).toContain('Europa · Mediterráneo');
     expect(markup).toContain('Italia');

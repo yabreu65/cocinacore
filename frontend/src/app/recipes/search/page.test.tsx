@@ -10,7 +10,7 @@ import { buildTodayRecipeRequestFields } from '@/lib/recipes/today-handoff';
 
 const { searchParams, hooks } = vi.hoisted(() => ({
   searchParams: { current: '' },
-  hooks: { active: false, cursor: 0, values: [] as unknown[] },
+  hooks: { active: false, cursor: 0, values: [] as unknown[], effects: [] as (() => void | (() => void))[] },
 }));
 
 vi.mock('react', async (importOriginal) => {
@@ -19,6 +19,7 @@ vi.mock('react', async (importOriginal) => {
     ...actual,
     useEffect(effect: Parameters<typeof actual.useEffect>[0], deps?: Parameters<typeof actual.useEffect>[1]) {
       if (!hooks.active) actual.useEffect(effect, deps);
+      else hooks.effects.push(effect);
     },
     useState<T>(initial: T | (() => T)): [T, (value: T | ((old: T) => T)) => void] {
       if (!hooks.active) return actual.useState(initial);
@@ -43,6 +44,7 @@ function renderContent(): ReactNode {
   const child: unknown = page.props.children;
   if (!isValidElement(child) || typeof child.type !== 'function') throw new Error('Expected search content');
   hooks.cursor = 0;
+  hooks.effects = [];
   return (child.type as () => ReactNode)();
 }
 
@@ -313,4 +315,43 @@ expect(JSON.parse(String(vi.mocked(safeFetch).mock.calls[0]?.[1]?.body))).toMatc
 expect(findNode(render(),item=>item.type==='h2'&&item.props.children==='Tomates')).toBeDefined();
 }finally{hooks.active=false;}
 });
+});
+
+describe('Catalog handoff', () => {
+  const one = '12345678-1234-4234-8234-123456789abc';
+  const two = '12345678-1234-4234-8234-123456789abd';
+  const submit = async (node: ReactNode) => {
+    const form = findNode(node, item => item.type === 'form');
+    expect(form).toBeDefined();
+    await (form?.props.onSubmit as (event: FormEvent) => Promise<void>)({preventDefault: vi.fn()} as unknown as FormEvent);
+  };
+  it('requires exact confirmation then sends only the selected catalog IDs on explicit submission', async () => {
+    searchParams.current = 'source=catalog&bookId='+one+'&bookId='+two+'&slot=lunch&title=Arroz&ingredient=arroz';
+    hooks.active = true;
+    const initial = renderContent();
+    expect(findNode(initial, item => item.type === 'select' && item.props.value === 'catalog')).toBeDefined();
+    await submit(initial);
+    expect(safeFetch).not.toHaveBeenCalled();
+    renderContent();
+    vi.mocked(safeFetch).mockResolvedValueOnce({ok:true,data:{books:[{id:one,title:'Libro uno',library:'global'},{id:two,title:'Libro dos',library:'global'}]}});
+    hooks.effects[1]?.();
+    await vi.waitFor(() => {
+      expect(findNode(renderContent(), item => item.type === 'button' && item.props.type === 'submit')?.props.disabled).toBe(false);
+    });
+    expect(safeFetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(safeFetch).mock.calls[0]?.[0]).toBe('/api/library/searchable-books?source=catalog&bookId='+one+'&bookId='+two);
+    vi.mocked(safeFetch).mockResolvedValueOnce({ok:false,status:422,error:'Sin contexto'});
+    await submit(renderContent());
+    const [url,init] = vi.mocked(safeFetch).mock.calls[1] ?? [];
+    expect(url).toBe('/api/recipe-generate');
+    expect(JSON.parse(String(init?.body))).toMatchObject({mode:'rag',libraryScope:{kind:'catalog',bookIds:[one,two]}});
+  });
+  it('blocks a malformed catalog link instead of searching all books', async () => {
+    searchParams.current = 'source=catalog&bookId=invalid&slot=lunch&title=Arroz&ingredient=arroz';
+    hooks.active = true;
+    const node = renderContent();
+    expect(findNode(node,item=>item.type==='button'&&item.props.type==='submit')?.props.disabled).toBe(true);
+    await submit(node);
+    expect(safeFetch).not.toHaveBeenCalled();
+  });
 });

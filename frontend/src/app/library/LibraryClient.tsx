@@ -26,6 +26,7 @@ import {
 } from '@/lib/library-taxonomy';
 import { CatalogDiscovery } from './CatalogDiscovery';
 import { catalogFacetCounts } from './catalog-discovery';
+import { CATALOG_SELECTION_MAX, catalogSelectionQuery } from '@/lib/recipes/library-scope';
 import { DeletePrivateBookButton } from './DeletePrivateBookButton';
 import {
   BOOK_PAGE_SIZE,
@@ -97,6 +98,7 @@ export function LibraryClient({
   const privateMatches = filterPrivateBooks(privateBooks, query, state);
   const facets = catalogFacetCounts(catalog, { query, region, country, specialty });
   const catalogMatches = facets.matches;
+  const selectionQuery = catalogSelectionQuery(catalogMatches.map((book) => book.id));
   const canUpload = total < quota;
   const activeFilters = [
     ...(query.trim() ? [{ label: 'Búsqueda: ' + query.trim(), remove: () => setQuery('') }] : []),
@@ -409,6 +411,29 @@ export function LibraryClient({
             {current.length} de {tab === 'mine' ? privateBooks.length : catalog.length} libros
           </p>
         </div>
+        {tab === 'catalog' && catalogMatches.length > 0 && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bistro-border bg-bistro-surface-warm p-4">
+            <div className="min-w-0">
+              <h3 className="font-semibold">Cocinar con esta selección</h3>
+              <p className="mt-1 text-sm text-bistro-text-secondary">
+                {catalogMatches.length > CATALOG_SELECTION_MAX
+                  ? 'Afiná los filtros para consultar hasta ' + CATALOG_SELECTION_MAX + ' libros.'
+                  : 'El asistente consultará únicamente los libros que coinciden con los filtros.'}
+              </p>
+            </div>
+            {selectionQuery && (
+              <Link
+                href={'/recipes/search?' + selectionQuery}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-3 py-2 text-sm font-semibold text-white sm:w-auto"
+              >
+                <Sparkles size={17} aria-hidden="true" />
+                {catalogMatches.length === 1
+                  ? 'Consultar este libro'
+                  : 'Consultar ' + catalogMatches.length + ' libros'}
+              </Link>
+            )}
+          </section>
+        )}
         <div hidden={tab !== 'mine'}>
           {privateMatches.length === 0 ? (
             <section className="rounded-2xl border border-bistro-border bg-white p-5 text-center">
@@ -560,11 +585,15 @@ export function LibraryClient({
                       <p className="break-words">
                         {book.description ?? 'Descripción no disponible.'}
                       </p>
-                      <p className="text-bistro-text-secondary">
-                        La consulta del asistente abarca las fuentes disponibles, no solamente este
-                        libro.
-                      </p>
-                      <BooksLink />
+                      {catalogSelectionQuery([book.id]) && (
+                        <Link
+                          href={'/recipes/search?' + catalogSelectionQuery([book.id])}
+                          className={outline}
+                        >
+                          <Sparkles size={17} aria-hidden="true" />
+                          Consultar solo este libro
+                        </Link>
+                      )}
                     </div>
                   </details>
                 </li>
