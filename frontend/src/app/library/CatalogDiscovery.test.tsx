@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { classifyBook } from '@/lib/library-taxonomy';
 import { CatalogDiscovery } from './CatalogDiscovery';
 import type { CatalogBook } from './library-view';
-import credits from '../../../public/library/regions/credits.json';
+import credits from '../../../public/images/library/regions/credits.json';
 
 const catalog: CatalogBook[] = [
   {
@@ -31,7 +31,7 @@ describe('visual customer catalog', () => {
     );
     expect(html.match(/<img /g)).toHaveLength(9);
     for (const credit of Object.values(credits)) {
-      expect(html).toContain('src="/library/regions/' + credit.file + '"');
+      expect(html).toContain('src="/images/library/regions/' + credit.file + '"');
       expect(html).toContain(credit.author);
       expect(html).toContain(credit.license);
     }

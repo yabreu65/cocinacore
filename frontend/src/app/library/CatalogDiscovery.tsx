@@ -5,7 +5,7 @@ import { BookOpen, Check, Globe } from 'lucide-react';
 import type { RegionId, SpecialtyId } from '@/lib/library-taxonomy';
 import type { CatalogBook } from './library-view';
 import { bookCountLabel, catalogFacetCounts } from './catalog-discovery';
-import credits from '../../../public/library/regions/credits.json';
+import credits from '../../../public/images/library/regions/credits.json';
 
 const chipClass =
   'inline-flex min-h-11 items-center gap-1.5 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bistro-action-primary disabled:opacity-60';
@@ -86,7 +86,7 @@ export function CatalogDiscovery({
               >
                 <span className="relative block w-full overflow-hidden bg-bistro-surface-warm">
                   <Image
-                    src={'/library/regions/' + credits[id].file}
+                    src={'/images/library/regions/' + credits[id].file}
                     alt=""
                     width={640}
                     height={400}
