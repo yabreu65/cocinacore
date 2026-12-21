@@ -464,7 +464,7 @@ jobs:
           docker run --rm --network none --entrypoint node "$operations" -e '
             const a = require("node:assert/strict");
             const {loadActivationAttestation} = require("./scripts/activated-capabilities-attestation");
-            for (const version of ["027", "028", "029", "030", "031", "032", "033", "034"]) a.ok(loadActivationAttestation(version).length);
+            for (const version of ["027", "028", "029", "030", "031", "032", "033", "034", "035"]) a.ok(loadActivationAttestation(version).length);
             console.log("PASS packaged attestation loader");'
           docker pull "$runtime"
           docker run --rm --network none --entrypoint sh "$runtime" -ec '

@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '035'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '036'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -234,4 +234,29 @@ it('031 retains the prior contracts and exact leftovers policies', async () => {
   assert.doesNotMatch(loadActivationAttestation('030'),/leftovers_runtime_insert/);
   assert.equal(await attestActivatedCapabilities(mockClient('active'),'031'),'active');
   await assert.rejects(attestActivatedCapabilities(mockClient('pending'),'031'),/ACTIVATION_PENDING/);
+});
+
+it('pins 035 inventory, retains the 034 ledger and rejects pending activation or tampering', async () => {
+  const inventory = readFileSync(new URL('./activated-capabilities-035-inventory.sql', import.meta.url));
+  assert.equal(createHash('sha256').update(inventory).digest('hex'),
+    '0da6aef472a910460db8dae7558d9e6bed88214a1ad932d8f2f4ffd388dcb5e1');
+  const sql = loadActivationAttestation('035');
+  assert.ok(sql.endsWith(inventory.toString()));
+  assert.ok(sql.includes(readFileSync(new URL('./activated-capabilities-034-ledger.sql', import.meta.url), 'utf8')));
+  assert.ok(!sql.includes(readFileSync(new URL('./activated-capabilities-034-inventory.sql', import.meta.url), 'utf8')));
+  assert.match(sql, /OWNER_CUSTOMER_METRICS_035_COLUMN_ACL_MISMATCH/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '035'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '035'), /ACTIVATION_PENDING/);
+  const fs = require('node:fs');
+  const original = fs.readFileSync;
+  try {
+    fs.readFileSync = function (filename, ...args) {
+      if (String(filename).endsWith('activated-capabilities-035-inventory.sql')) return Buffer.from('modified');
+      return original.call(this, filename, ...args);
+    };
+    assert.throws(() => loadActivationAttestation('035'), /Untrusted 035 inventory attestation/);
+    assert.ok(loadActivationAttestation('034').length > 0);
+  } finally {
+    fs.readFileSync = original;
+  }
 });
