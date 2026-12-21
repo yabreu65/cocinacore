@@ -3,8 +3,7 @@
 import Image from 'next/image';
 import { BookOpen, Check, Globe } from 'lucide-react';
 import type { RegionId, SpecialtyId } from '@/lib/library-taxonomy';
-import type { CatalogBook } from './library-view';
-import { bookCountLabel, catalogFacetCounts } from './catalog-discovery';
+import { bookCountLabel, type CatalogFacetCounts } from './catalog-discovery';
 import credits from '../../../public/images/library/regions/credits.json';
 
 const chipClass =
@@ -14,19 +13,18 @@ const idle =
   'border-bistro-border bg-white text-bistro-text-primary hover:border-bistro-action-secondary';
 
 export function CatalogDiscovery({
-  catalog,
+  counts,
   region,
   specialty,
   onRegionChange,
   onSpecialtyChange,
 }: {
-  catalog: readonly CatalogBook[];
+  counts: CatalogFacetCounts;
   region: RegionId | '';
   specialty: SpecialtyId | '';
   onRegionChange: (next: RegionId | '') => void;
   onSpecialtyChange: (next: SpecialtyId | '') => void;
 }) {
-  const counts = catalogFacetCounts(catalog);
   const unclassified = counts.regions.find((item) => item.id === 'unclassified');
   return (
     <section
@@ -36,7 +34,8 @@ export function CatalogDiscovery({
       <div>
         <h2 className="font-bistro-heading text-2xl font-semibold">Explorá cocinas del mundo</h2>
         <p className="mt-1 text-sm text-bistro-text-secondary">
-          Elegí una región o especialidad. Un libro puede pertenecer a más de una región.
+          Elegí una región o especialidad. Los recuentos respetan los demás filtros; un libro puede
+          pertenecer a más de una región.
         </p>
         {counts.total === 0 && (
           <p className="mt-2 text-sm font-semibold text-bistro-text-secondary">
@@ -53,9 +52,9 @@ export function CatalogDiscovery({
             className={chipClass + ' ' + (region === '' ? active : idle)}
           >
             <Globe size={16} aria-hidden="true" />
-            Todos los libros · {counts.total}
+            Todas las regiones · {counts.allRegions}
           </button>
-          {unclassified && (unclassified.count > 0 || region === 'unclassified') && (
+          {unclassified && (counts.hasUnclassified || region === 'unclassified') && (
             <button
               type="button"
               aria-pressed={region === 'unclassified'}
@@ -107,7 +106,7 @@ export function CatalogDiscovery({
                       (count ? 'text-bistro-action-primary' : 'text-bistro-text-secondary')
                     }
                   >
-                    {bookCountLabel(count)}
+                    {bookCountLabel(count, counts.contextualRegions)}
                   </span>
                 </span>
               </button>
