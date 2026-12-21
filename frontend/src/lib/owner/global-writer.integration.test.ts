@@ -147,8 +147,11 @@ describe.skipIf(!enabled)('global writer on disposable PostgreSQL', () => {
       chunks: string;
       reports: string;
       owners: string;
-    }>(`select (select count(*)::text from public.tenants) tenants,
-              (select count(*)::text from public.users) users,
+    }>(`select (select count(t.id)::text from public.tenants t where t.tenant_type='home' and exists (
+                select 1 from public.users u where u.tenant_id=t.id and not exists (
+                  select 1 from public.platform_owners p where p.user_id=u.id))) tenants,
+              (select count(u.id)::text from public.users u where not exists (
+                select 1 from public.platform_owners p where p.user_id=u.id)) users,
               (select count(*)::text from public.global_books) books,
               (select count(*)::text from public.global_pdf_library) pdfs,
               (select count(*)::text from public.book_chunks where global_book_id is not null) chunks,

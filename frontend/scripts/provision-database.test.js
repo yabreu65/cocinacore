@@ -841,3 +841,7 @@ test('provisioner resuelve el contrato de capacidades 033 cuando solo 033 está 
 test('provisioner resuelve null cuando ninguna migración de capacidades está aplicada', () => {
   assert.equal(resolveCapabilityAttestationVersion(new Set(['001_bootstrap.sql'])), null);
 });
+
+test('provisioner resolves 035 after the owner customer metrics migration', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['034_openai_usage_ledger.sql', '035_owner_customer_metrics.bootstrap.sql'])), '035');
+});

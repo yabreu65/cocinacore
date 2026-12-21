@@ -74,7 +74,10 @@ describe('owner dashboard presentation', () => {
     });
     const markup = renderToStaticMarkup(await Page());
     expect(markup).toContain('Panel de administración');
-    expect(markup).toContain('Hogares registrados');
+    expect(markup).toContain('Hogares de clientes');
+    expect(markup).toContain('Usuarios de clientes');
+    expect(markup).toContain('Administradores de plataforma');
+    expect(markup).not.toContain('Redis, Gemini');
     expect(markup).toContain('Fragmentos indexados');
     for (const route of ['/owner/global-books', '/owner/global-pdfs', '/owner/global-pdfs/upload', '/owner/system-health']) {
       expect(markup).toContain(`href="${route}"`);
