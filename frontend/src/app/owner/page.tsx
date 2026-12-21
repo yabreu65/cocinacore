@@ -96,7 +96,7 @@ export default async function OwnerOverviewPage() {
             </p>
             <h3 className="mt-2 font-bistro-heading text-2xl font-semibold">Estado de servicios</h3>
             <p className="mt-2 text-sm leading-relaxed text-bistro-cream">
-              Consultá los resultados reales de PostgreSQL, Redis, Gemini y almacenamiento.
+              Consultá los resultados reales de PostgreSQL, Redis, servicios de IA y almacenamiento.
             </p>
             <Link
               href="/owner/system-health"
@@ -135,8 +135,8 @@ export default async function OwnerOverviewPage() {
           </p>
         </div>
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-          {metricCard('Hogares registrados', metrics?.tenants ?? null, <Building2 size={17} />)}
-          {metricCard('Usuarios registrados', metrics?.users ?? null, <Users size={17} />)}
+          {metricCard('Hogares de clientes', metrics?.tenants ?? null, <Building2 size={17} />)}
+          {metricCard('Usuarios de clientes', metrics?.users ?? null, <Users size={17} />)}
           {metricCard('Libros globales', metrics?.books ?? null, <Library size={17} />)}
           {metricCard('Documentos PDF', metrics?.pdfs ?? null, <FileText size={17} />)}
         </div>
@@ -144,7 +144,7 @@ export default async function OwnerOverviewPage() {
           {metricCard('Fragmentos indexados', metrics?.chunks ?? null, <Database size={17} />)}
           {metricCard('Reportes premium', metrics?.reports ?? null, <AlertTriangle size={17} />)}
           {metricCard(
-            'Administradores registrados',
+            'Administradores de plataforma',
             metrics?.owners ?? null,
             <Activity size={17} />
           )}

@@ -1585,6 +1585,16 @@
           "identity": "openai_usage_ledger.openai_usage_cost_check"
         }
       ]
+    },
+    {
+      "id": "035",
+      "filename": "035_owner_customer_metrics.bootstrap.sql",
+      "lane": "bootstrap",
+      "sha256": "90e9fd2d055b47f09d4a338bf80744bdf0a2e5e3c11108fba4fd70f28372001d",
+      "byteLength": 39052,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": []
     }
   ],
   "baselineObjects": {

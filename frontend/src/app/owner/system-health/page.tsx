@@ -275,7 +275,7 @@ export default function OwnerSystemHealthPage() {
           Estado del sistema
         </h2>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-bistro-cream">
-          Consultá el estado real de PostgreSQL, Redis, Gemini y almacenamiento S3. Actualización
+          Consultá el estado real de PostgreSQL, Redis, servicios de IA y almacenamiento S3. Actualización
           automática cada 30 segundos.
         </p>
       </header>

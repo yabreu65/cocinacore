@@ -30,7 +30,7 @@ test('platform login stays in the platform and displays its OpenAI reporting sta
   for (const card of await cards.all()) {
     await expect(card.locator('p').last()).toHaveText(/^\d+$/);
   }
-  await expect(cards.filter({ hasText: 'Administradores registrados' }).locator('p').last()).toHaveText('1');
+  await expect(cards.filter({ hasText: 'Administradores de plataforma' }).locator('p').last()).toHaveText('1');
   await expect(page.getByRole('heading', { name: 'Consumo OpenAI' })).toBeVisible();
   await expect(page.getByText('Consulta oficial pendiente de configuración en el servidor.')).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

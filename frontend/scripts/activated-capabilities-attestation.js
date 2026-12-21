@@ -35,6 +35,14 @@ const FORTNIGHT_032_ATTESTATION_SHA256 = '5df304704ecb5575dea4b4b8031ed71a85a332
 const HOUSEHOLD_MARKET_033_ATTESTATION_SHA256 = 'f92af099390b4f6366b8950585d92d30c63a0394fb877ec3218ee8074f40d0c7';
 
 function loadActivationAttestation(version = '020') {
+  if (version === '035') {
+    const inventory = fs.readFileSync(path.join(__dirname, 'activated-capabilities-035-inventory.sql'));
+    if (crypto.createHash('sha256').update(inventory).digest('hex') !== '0da6aef472a910460db8dae7558d9e6bed88214a1ad932d8f2f4ffd388dcb5e1') throw new Error('Untrusted 035 inventory attestation');
+    const prior = loadActivationAttestation('034');
+    const baseline = fs.readFileSync(path.join(__dirname, 'activated-capabilities-034-inventory.sql'),'utf8');
+    if (!prior.endsWith(baseline)) throw new Error('Unexpected 034 contract');
+    return prior.slice(0,-baseline.length) + inventory.toString('utf8');
+  }
   if (version === '034') {
     const extra = fs.readFileSync(path.join(__dirname, 'activated-capabilities-034-ledger.sql'));
     if (crypto.createHash('sha256').update(extra).digest('hex') !== '6cb2a378a18b2309b8c00915459b3db938d022f99db7ea4caac065189774aeb0') throw new Error('Untrusted 034 attestation SQL');

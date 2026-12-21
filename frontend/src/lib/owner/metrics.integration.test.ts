@@ -124,8 +124,11 @@ describe.skipIf(!enabled)('owner metrics on disposable PostgreSQL', () => {
       reports: string;
       owners: string;
     }>(`select
-      (select count(id) from public.tenants) tenants,
-      (select count(id) from public.users) users,
+      (select count(t.id) from public.tenants t where t.tenant_type='home' and exists (
+        select 1 from public.users u where u.tenant_id=t.id and not exists (
+          select 1 from public.platform_owners p where p.user_id=u.id))) tenants,
+      (select count(u.id) from public.users u where not exists (
+        select 1 from public.platform_owners p where p.user_id=u.id)) users,
       (select count(id) from public.global_books) books,
       (select count(id) from public.global_pdf_library) pdfs,
       (select count(id) from public.book_chunks where global_book_id is not null) chunks,

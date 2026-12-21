@@ -119,8 +119,11 @@ export async function getOwnerMetrics(): Promise<OwnerMetrics> {
       throw new Error('Owner metrics are unavailable; review RLS configuration.');
     }
     const results = await Promise.all([
-      query<CountRow>('select count(*)::text as count from public.tenants'),
-      query<CountRow>('select count(*)::text as count from public.users'),
+      query<CountRow>(`select count(t.id)::text as count from public.tenants t
+        where t.tenant_type = 'home' and exists (select 1 from public.users u where u.tenant_id=t.id
+          and not exists (select 1 from public.platform_owners p where p.user_id=u.id))`),
+      query<CountRow>(`select count(u.id)::text as count from public.users u
+        where not exists (select 1 from public.platform_owners p where p.user_id=u.id)`),
       query<CountRow>('select count(*)::text as count from public.global_books'),
       query<CountRow>('select count(*)::text as count from public.global_pdf_library'),
       query<CountRow>(
