@@ -1,5 +1,5 @@
+import { effectiveClassification, type EditorialColumns } from '@/lib/library-editorial';
 import {
-  classifyBook,
   normalizeTaxonomy,
   regionLabel,
   specialtyLabel,
@@ -9,7 +9,7 @@ import {
   type SpecialtyId,
 } from '@/lib/library-taxonomy';
 
-export type GlobalBookRow = {
+export type GlobalBookRow = EditorialColumns & {
   id: string;
   title: string;
   author: string | null;
@@ -56,12 +56,7 @@ export function ownerLibraryHref(filters: OwnerBookFilters, page: number) {
 export function buildOwnerLibraryView(source: readonly GlobalBookRow[], filters: OwnerBookFilters) {
   const books = source.map((row) => ({
     ...row,
-    classification: classifyBook({
-      region: row.cuisine_region,
-      country: row.cuisine_country,
-      style: row.cuisine_style,
-      tags: row.tags,
-    }),
+    classification: effectiveClassification(row),
   }));
   const regions = new Set(
     books.flatMap((book) => book.classification.regions).filter((r) => r !== 'unclassified')
@@ -88,6 +83,7 @@ export function buildOwnerLibraryView(source: readonly GlobalBookRow[], filters:
           book.author,
           book.cuisine_region,
           book.cuisine_country,
+          c.country,
           book.cuisine_style,
           ...(book.tags ?? []),
           ...c.regions.map(regionLabel),

@@ -1595,6 +1595,57 @@
       "transactional": "required",
       "legacyChecksumBackfillAllowed": false,
       "catalogAdditions": []
+    },
+    {
+      "id": "036",
+      "filename": "036_global_book_editorial_classifications.sql",
+      "lane": "migration",
+      "sha256": "c7006c589eb1524281fd06965cd076dd42c3cc7a9fe92734180fd851514c4a45",
+      "byteLength": 2919,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.global_book_editorial_classifications"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.global_book_editorial_classifications_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.global_book_editorial_classifications_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.global_book_editorial_classifications_book_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.editorial_regions_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.editorial_country_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.editorial_specialties_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "global_book_editorial_classifications.editorial_revision_check"
+        }
+      ]
     }
   ],
   "baselineObjects": {

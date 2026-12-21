@@ -845,3 +845,7 @@ test('provisioner resuelve null cuando ninguna migración de capacidades está a
 test('provisioner resolves 035 after the owner customer metrics migration', () => {
   assert.equal(resolveCapabilityAttestationVersion(new Set(['034_openai_usage_ledger.sql', '035_owner_customer_metrics.bootstrap.sql'])), '035');
 });
+
+test('provisioner resolves 036 after editorial classification', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['035_owner_customer_metrics.bootstrap.sql', '036_global_book_editorial_classifications.sql'])), '036');
+});

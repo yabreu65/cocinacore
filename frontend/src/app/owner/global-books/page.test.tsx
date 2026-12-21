@@ -12,7 +12,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth/server', () => ({ getCurrentUser: mocks.user }));
 vi.mock('@/lib/db', () => ({ query: mocks.query }));
 vi.mock('@/lib/db/repositories/platformOwnerRepository', () => ({ isPlatformOwner: mocks.owner }));
-vi.mock('next/navigation', () => ({ redirect: mocks.redirect }));
+vi.mock('next/navigation', () => ({
+  redirect: mocks.redirect,
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 const { default: Page } = await import('./page');
 const renderPage = (params: Record<string, string> = {}) =>
   Page({ searchParams: Promise.resolve(params) });
@@ -64,6 +67,7 @@ describe('owner global taxonomy projection', () => {
     expect(mocks.query.mock.calls[0][0]).not.toContain('limit 24');
     expect(mocks.query.mock.calls[0][0]).not.toContain('storage_path');
     expect(html).toContain('Mostrando 1–2 de 2');
+    expect(html).toContain('Editar clasificación');
   });
   it('renders the second page and no-match state without changing global counts', async () => {
     mocks.query.mockResolvedValue({

@@ -1,3 +1,4 @@
+import { EditClassification } from './EditClassification';
 import { BookOpenText, Globe2, Tag, Library } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -31,9 +32,10 @@ export default async function OwnerGlobalBooksPage({
 
   const filters = parseOwnerBookFilters(await searchParams);
   const result = await query<GlobalBookRow>(
-    `select id, title, author, cuisine_region, cuisine_country, cuisine_style, tags
-     from public.global_books
-     order by created_at desc, id desc`
+    `select b.id, b.title, b.author, b.cuisine_region, b.cuisine_country, b.cuisine_style, b.tags,
+       e.regions as editorial_regions, e.country as editorial_country, e.specialties as editorial_specialties, e.revision as editorial_revision
+     from public.global_books b left join public.global_book_editorial_classifications e on e.book_id = b.id
+     order by b.created_at desc, b.id desc`
   );
   const view = buildOwnerLibraryView(result.rows, filters);
   const { rows } = view;
@@ -224,7 +226,7 @@ export default async function OwnerGlobalBooksPage({
                   <p className="mt-1.5">País: {row.classification.country ?? 'No definido'}</p>
                   <p className="mt-1.5">Estilo: {row.cuisine_style ?? 'General'}</p>
                   <p className="mt-1.5 break-words">
-                    Región almacenada: {row.cuisine_region || 'No definida'}
+                    Región original: {row.cuisine_region || 'No definida'}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -247,6 +249,12 @@ export default async function OwnerGlobalBooksPage({
                     <span className="text-xs text-bistro-text-secondary">Sin etiquetas</span>
                   )}
                 </div>
+                <EditClassification
+                  key={row.editorial_revision ?? 0}
+                  id={row.id}
+                  initial={row.classification}
+                  revision={row.editorial_revision ?? 0}
+                />
               </li>
             ))}
           </ul>

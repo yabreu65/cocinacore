@@ -147,6 +147,34 @@ describe('authenticated library page data access', () => {
     expect(markup).not.toContain('global-pdfs/secret.pdf');
   });
 
+  it('displays an editorial override without leaking the revision or original metadata', async () => {
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'global-override',
+          title: 'Edited cookbook',
+          author: null,
+          description: null,
+          cuisine_region: 'Original legacy classification',
+          cuisine_country: 'Original country',
+          cuisine_style: null,
+          tags: ['Panadería'],
+          editorial_regions: ['latin-america-caribbean'],
+          editorial_country: 'Venezuela',
+          editorial_specialties: ['sauces'],
+          editorial_revision: 12345,
+        },
+      ],
+    });
+    const markup = renderToStaticMarkup(await LibraryPage());
+    expect(markup).toContain('América Latina y el Caribe');
+    expect(markup).toContain('Venezuela');
+    expect(markup).toContain('Salsas y fondos');
+    expect(markup).not.toContain('Original country');
+    expect(markup).not.toContain('12345');
+    expect(markup).not.toContain('Editar clasificación');
+  });
+
   it('links to private uploads and explains their scope', async () => {
     const markup = renderToStaticMarkup(await LibraryPage());
     expect(markup).toContain('href="/library/upload"');

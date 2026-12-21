@@ -4,7 +4,7 @@ import { getCurrentUser } from '@/lib/auth/server';
 import { scopedTransaction } from '@/lib/db';
 import type { PdfProcessingStatus } from '@/lib/db/types';
 import { LibraryClient } from './LibraryClient';
-import { classifyBook } from '@/lib/library-taxonomy';
+import { effectiveClassification, type EditorialColumns } from '@/lib/library-editorial';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,13 +24,14 @@ type BookRow = {
   author: string | null;
 };
 
-type GlobalBookRow = BookRow & {
-  description: string | null;
-  cuisine_region: string;
-  cuisine_country: string | null;
-  cuisine_style: string | null;
-  tags: string[] | null;
-};
+type GlobalBookRow = BookRow &
+  EditorialColumns & {
+    description: string | null;
+    cuisine_region: string;
+    cuisine_country: string | null;
+    cuisine_style: string | null;
+    tags: string[] | null;
+  };
 
 export default async function LibraryPage() {
   const user = await getCurrentUser();
@@ -85,8 +86,9 @@ export default async function LibraryPage() {
         [tenantId]
       );
       const globalResult = await client.query<GlobalBookRow>(
-        `select b.id, b.title, b.author, b.description, b.cuisine_region, b.cuisine_country, b.cuisine_style, b.tags
-       from public.global_books b
+        `select b.id, b.title, b.author, b.description, b.cuisine_region, b.cuisine_country, b.cuisine_style, b.tags,
+       e.regions as editorial_regions, e.country as editorial_country, e.specialties as editorial_specialties, e.revision as editorial_revision
+       from public.global_books b left join public.global_book_editorial_classifications e on e.book_id = b.id
        where exists (select 1 from public.global_pdf_library p where p.global_book_id = b.id)
        order by b.title, b.id`
       );
@@ -118,12 +120,7 @@ export default async function LibraryPage() {
     title: book.title,
     author: book.author,
     description: book.description,
-    classification: classifyBook({
-      region: book.cuisine_region,
-      country: book.cuisine_country,
-      style: book.cuisine_style,
-      tags: book.tags,
-    }),
+    classification: effectiveClassification(book),
   }));
   return (
     <LibraryClient
