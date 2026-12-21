@@ -307,7 +307,7 @@ describe('explicit global selection RAG',()=>{
   it('restricts context and citations to the exact two global books even if adapter returns extra rows',async()=>{
     catalogSelectionMock.mockResolvedValue(ids.map(id=>({id,title:id,library:'global'})));
     searchChunksMock.mockResolvedValue([
-      matchRow({id:'a',source_type:'global_pdf',global_book_id:ids[0],content:'ALLOWED A'}),
+      matchRow({id:'a',source_type:'global_pdf',global_book_id:ids[0],metadata:{book_title:'STALE TITLE',page_number:2.5},content:'ALLOWED A'}),
       matchRow({id:'b',source_type:'global_pdf',global_book_id:ids[1],content:'ALLOWED B'}),
       matchRow({id:'c',source_type:'global_pdf',global_book_id:'other',content:'FORBIDDEN GLOBAL'}),
       matchRow({id:'d',source_type:'tenant_pdf',tenant_id:'tenant-1',tenant_book_id:ids[0],content:'FORBIDDEN PRIVATE'}),
@@ -316,6 +316,9 @@ describe('explicit global selection RAG',()=>{
     expect(result.context).toContain('ALLOWED A');
     expect(result.context).toContain('ALLOWED B');
     expect(result.context).not.toContain('FORBIDDEN');
+    expect(result.context).not.toContain('STALE TITLE');
+    expect(result.citations[0]).toMatchObject({title:ids[0]});
+    expect(result.citations[0]?.pageNumber).toBeUndefined();
     expect(result.citations.map(c=>c.sourceType==='global_pdf'?c.globalBookId:null)).toEqual(ids);
     expect(searchChunksMock).toHaveBeenCalledWith(expect.objectContaining({libraryScope:input.libraryScope}));
   });

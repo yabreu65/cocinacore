@@ -16,7 +16,7 @@ interface RagRetrievalResult {
 const retrieveServerRagContextMock =
   vi.fn<(input: RagRetrievalInput) => Promise<RagRetrievalResult>>();
 const buildRecipeCacheKeyMock = vi.fn((input: unknown) => JSON.stringify(input));
-const hashRecipeContextMock = vi.fn(() => 'sha256-private-context');
+const hashRecipeContextMock = vi.fn<(value: unknown) => string>(() => 'sha256-private-context');
 const getCachedRecipeMock = vi.fn();
 const setCachedRecipeMock = vi.fn();
 const checkRateLimitMock = vi.fn();
@@ -219,7 +219,8 @@ describe('POST /api/recipe-generate', () => {
     loadPersistedRecipeContextMock.mockReset();
     retrieveServerRagContextMock.mockReset();
     buildRecipeCacheKeyMock.mockClear();
-    hashRecipeContextMock.mockClear();
+    hashRecipeContextMock.mockReset();
+    hashRecipeContextMock.mockReturnValue('sha256-private-context');
     getCachedRecipeMock.mockReset();
     setCachedRecipeMock.mockReset();
     checkRateLimitMock.mockReset();
@@ -313,7 +314,7 @@ describe('POST /api/recipe-generate', () => {
     expect(response.status).toBe(200);
     expect(geminiPrompt()).toContain('LISTA CERRADA OBLIGATORIA');
     expect(geminiPrompt()).not.toContain('El inventario no limita los ingredientes');
-    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({ contextVersion: 'recipe-structured-v10-strict-v2' }));
+    expect(buildRecipeCacheKeyMock).toHaveBeenCalledWith(expect.objectContaining({ contextVersion: mode === 'rag' ? 'recipe-structured-v10-strict-v2-citation-v1-sha256-private-context' : 'recipe-structured-v10-strict-v2' }));
     expect(createRecipeHistoryMock).toHaveBeenCalledTimes(1);
   });
 
@@ -867,6 +868,42 @@ describe('POST /api/recipe-generate', () => {
     );
   });
 
+  it('records the selected catalog and only included citations on fresh and cached history', async () => {
+    const a = '00000000-0000-4000-8000-000000000001';
+    const b = '00000000-0000-4000-8000-000000000002';
+    const selection = {kind:'catalog',bookIds:[a,b]};
+    const actual = [{...sources[0],globalBookId:a}];
+    retrieveServerRagContextMock.mockResolvedValue({context:'Exact included text',citations:actual,ragContextUsed:true});
+    const body = {mode:'rag',ingredients:['tomate'],libraryScope:selection};
+    const first=await POST(request(body) as unknown as NextRequest);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({sources:actual});
+    expect(recipeHistoryCall().recipePayload).toMatchObject({libraryScope:selection,sources:actual});
+    const cachedResult:unknown=setCachedRecipeMock.mock.calls[0]?.[1];
+    getCachedRecipeMock.mockResolvedValueOnce(cachedResult);
+    const second=await POST(request(body) as unknown as NextRequest);
+    expect(second.status).toBe(200);
+    expect(await second.json()).toMatchObject({cached:true,sources:actual});
+    expect(createRecipeHistoryMock.mock.calls[1]?.[0].recipePayload).toMatchObject({libraryScope:selection,sources:actual});
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('separates identical prompt context from different documentary identities in the cache', async () => {
+    hashRecipeContextMock.mockImplementation(value=>JSON.stringify(value));
+    const firstSource=[{...sources[0],globalBookId:'book-A',chunkId:'chunk-A'}];
+    const nextSource=[{...sources[0],globalBookId:'book-B',chunkId:'chunk-B'}];
+    retrieveServerRagContextMock.mockResolvedValueOnce({context:'Identical text and labels',citations:firstSource,ragContextUsed:true});
+    retrieveServerRagContextMock.mockResolvedValueOnce({context:'Identical text and labels',citations:nextSource,ragContextUsed:true});
+    const body={mode:'rag',ingredients:['tomate'],libraryScope:{kind:'global'}};
+    fetchMock.mockImplementation(async()=>geminiResponse());
+    expect((await POST(request(body) as unknown as NextRequest)).status).toBe(200);
+    expect((await POST(request(body) as unknown as NextRequest)).status).toBe(200);
+    const keys=buildRecipeCacheKeyMock.mock.calls.map(([input])=>JSON.stringify(input));
+    expect(keys[0]).not.toBe(keys[1]);
+    expect(hashRecipeContextMock).toHaveBeenCalledWith(firstSource);
+    expect(hashRecipeContextMock).toHaveBeenCalledWith(nextSource);
+  });
+
   it('passes the explicit selection into retrieval and partitions its cache context',async()=>{
     const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope:{kind:'global'}}) as unknown as NextRequest);
     expect(response.status).toBe(200);
@@ -887,6 +924,7 @@ describe('POST /api/recipe-generate', () => {
     const response=await POST(request({mode:'rag',ingredients:['tomate'],libraryScope:{kind:'all'}}) as unknown as NextRequest);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ragContextUsed:false,sources:[]});
+    expect(recipeHistoryCall().recipePayload).toMatchObject({libraryScope:{kind:'all'},ragContextUsed:false,sources:[]});
   });
   it.each([{mode:'free',libraryScope:{kind:'private'}},{mode:'rag',libraryScope:{kind:'private',tenantId:'other'}},{mode:'rag',libraryScope:{kind:'book',library:'private',bookId:'invalid'}},{mode:'rag',libraryScope:{kind:'catalog',bookIds:[]}},{mode:'rag',libraryScope:{kind:'catalog',bookIds:['invalid']}}])('rejects inconsistent or forged source selection (%j)',async(body)=>{
     expect((await POST(request(body) as unknown as NextRequest)).status).toBe(400);
