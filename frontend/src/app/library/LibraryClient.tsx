@@ -15,11 +15,20 @@ import {
   Clock3,
   AlertTriangle,
 } from 'lucide-react';
+import {
+  REGIONS,
+  SPECIALTIES,
+  regionLabel,
+  specialtyLabel,
+  type RegionId,
+  type SpecialtyId,
+} from '@/lib/library-taxonomy';
 import { DeletePrivateBookButton } from './DeletePrivateBookButton';
 import {
   BOOK_PAGE_SIZE,
   filterPrivateBooks,
   filterCatalogBooks,
+  catalogCountries,
   type PrivateBook,
   type CatalogBook,
   type BookStateFilter,
@@ -79,17 +88,22 @@ export function LibraryClient({
   const [tab, setTab] = useState<'mine' | 'catalog'>('mine');
   const [query, setQuery] = useState('');
   const [state, setState] = useState<BookStateFilter>('all');
-  const [region, setRegion] = useState('');
+  const [region, setRegion] = useState<RegionId | ''>('');
+  const [country, setCountry] = useState('');
+  const [specialty, setSpecialty] = useState<SpecialtyId | ''>('');
   const [limit, setLimit] = useState(BOOK_PAGE_SIZE);
   const privateMatches = filterPrivateBooks(privateBooks, query, state);
-  const catalogMatches = filterCatalogBooks(catalog, query, region);
+  const catalogMatches = filterCatalogBooks(catalog, query, region, country, specialty);
   const canUpload = total < quota;
-  const regions = [...new Set(catalog.map((b) => b.region).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, 'es')
+  const countries = catalogCountries(filterCatalogBooks(catalog, '', region));
+  const availableSpecialties = SPECIALTIES.filter((option) =>
+    catalog.some((book) => book.classification.specialties.includes(option.id))
   );
   function clear() {
     setQuery('');
     setRegion('');
+    setCountry('');
+    setSpecialty('');
     setState('all');
     setLimit(BOOK_PAGE_SIZE);
   }
@@ -211,7 +225,9 @@ export function LibraryClient({
               <input
                 type="search"
                 value={query}
-                placeholder="Título o autor…"
+                placeholder={
+                  tab === 'mine' ? 'Título o autor…' : 'Título, autor, región o especialidad…'
+                }
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setLimit(BOOK_PAGE_SIZE);
@@ -243,24 +259,70 @@ export function LibraryClient({
               ))}
             </div>
           ) : (
-            <label className="grid gap-1 text-sm font-semibold">
-              Región culinaria
-              <select
-                value={region}
-                onChange={(e) => {
-                  setRegion(e.target.value);
-                  setLimit(BOOK_PAGE_SIZE);
-                }}
-                className={inputClass}
-              >
-                <option value="">Todas las regiones</option>
-                {regions.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+                Región culinaria
+                <select
+                  value={region}
+                  onChange={(e) => {
+                    const next = REGIONS.find((option) => option.id === e.target.value)?.id ?? '';
+                    setRegion(next);
+                    setCountry('');
+                    setLimit(BOOK_PAGE_SIZE);
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Todas las regiones</option>
+                  {REGIONS.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label} ({filterCatalogBooks(catalog, '', option.id).length})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                País
+                <select
+                  value={country}
+                  onChange={(e) => {
+                    setCountry(e.target.value);
+                    setLimit(BOOK_PAGE_SIZE);
+                  }}
+                  className={inputClass}
+                  disabled={!countries.length}
+                >
+                  <option value="">Todos los países</option>
+                  {countries.map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Especialidad
+                <select
+                  value={specialty}
+                  onChange={(e) => {
+                    setSpecialty(
+                      SPECIALTIES.find((option) => option.id === e.target.value)?.id ?? ''
+                    );
+                    setLimit(BOOK_PAGE_SIZE);
+                  }}
+                  className={inputClass}
+                  disabled={!availableSpecialties.length}
+                >
+                  <option value="">Todas las especialidades</option>
+                  {availableSpecialties.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
-          {(query || state !== 'all' || region) && (
+          {(query || state !== 'all' || region || country || specialty) && (
             <button
               type="button"
               onClick={clear}
@@ -409,9 +471,13 @@ export function LibraryClient({
                         <span className="block break-words text-sm text-bistro-text-secondary">
                           {book.author ?? 'Autor no especificado'}
                         </span>
-                        {book.region && (
+                        <span className="mt-1 block break-words text-xs text-bistro-text-secondary">
+                          {book.classification.regions.map(regionLabel).join(' · ')}
+                          {book.classification.country ? ' · ' + book.classification.country : ''}
+                        </span>
+                        {book.classification.specialties.length > 0 && (
                           <span className="mt-1 block break-words text-xs text-bistro-text-secondary">
-                            {book.region}
+                            {book.classification.specialties.map(specialtyLabel).join(' · ')}
                           </span>
                         )}
                       </span>

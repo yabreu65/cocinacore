@@ -102,10 +102,12 @@ describe('authenticated library page data access', () => {
       page_count: null,
       uploaded_by: 'authenticated-user',
     };
-    mocks.clientQuery.mockResolvedValueOnce({ rows: [
-      base,
-      { ...base, id: 'pdf-other', book_title: 'Libro compartido', uploaded_by: 'other-member' },
-    ] });
+    mocks.clientQuery.mockResolvedValueOnce({
+      rows: [
+        base,
+        { ...base, id: 'pdf-other', book_title: 'Libro compartido', uploaded_by: 'other-member' },
+      ],
+    });
     const markup = renderToStaticMarkup(await LibraryPage());
     expect(markup).toContain('5 de 5 libros');
     expect(markup).toContain('No se pudo procesar');
@@ -123,7 +125,10 @@ describe('authenticated library page data access', () => {
           title: 'Global cookbook',
           author: 'Chef',
           description: 'Recipes',
-          cuisine_region: 'Andes',
+          cuisine_region: 'Europa',
+          cuisine_country: 'Italia',
+          cuisine_style: 'casero',
+          tags: ['Panadería', 'internal-only-test-tag'],
           storage_path: 'global-pdfs/secret.pdf',
         },
       ],
@@ -135,6 +140,10 @@ describe('authenticated library page data access', () => {
     expect(sql).not.toContain('storage_path');
     expect(markup).toContain('Global cookbook');
     expect(markup).toContain('Chef');
+    expect(markup).toContain('Europa · Mediterráneo');
+    expect(markup).toContain('Italia');
+    expect(markup).toContain('Panadería y masas');
+    expect(markup).not.toContain('internal-only-test-tag');
     expect(markup).not.toContain('global-pdfs/secret.pdf');
   });
 
@@ -147,7 +156,10 @@ describe('authenticated library page data access', () => {
   });
 
   it('shows the professional plan quota', async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: 'authenticated-user', tenant: { tenantId: 'authenticated-tenant', tenantType: 'professional' } });
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'authenticated-user',
+      tenant: { tenantId: 'authenticated-tenant', tenantType: 'professional' },
+    });
     expect(renderToStaticMarkup(await LibraryPage())).toContain('0 de 15 libros');
   });
 

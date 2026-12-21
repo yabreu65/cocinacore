@@ -1,0 +1,35 @@
+# Biblioteca gastronómica internacional — programa L
+Base approved and deployed: 054384c27e460318b5e2b13a6884e57a3818b7b7 (schema 035).
+Owner-approved direction: regions first, countries secondary, cross-cutting specialties; administration manages the global collection, customers discover allowed sources. Work local -> staging -> production, with exact immutable release gates. Preserve private books, tenant isolation, existing library scope, current ingestion/provenance and account permissions.
+
+## L01 — discovery (2026-12-21 ART)
+- Existing global catalog: title, author, description, cuisine_region (single string), cuisine_country, cuisine_style, tags; current owner page limits results/summary to 24. Customer catalog loads public metadata of global books with at least one PDF and offers free-text region search; private catalog is separate.
+- Existing upload defaults region to Iberoamericana; a local Mediterranean test book currently has that legacy label. Do not silently infer classification from title or mutate existing records; owner review required for recategorization.
+- Existing global writer uses independently scoped INSERT lanes and provenance checks. Runtime has no UPDATE privilege over global books; editing metadata must use a reviewed restricted owner capability, not a broad grant.
+- Drive metadata inventory: 95 PDF files (books, recipes, manuals), 2,259,231,686 bytes total; 12 exceed the current 49 MiB combined PDF/index budget even before vectors. Additional EPUB/AZW3/Word files; not all are distinct books. Metadata inspection only; no content/rights audit or deduplication claim, no model calls, no downloads.
+- Local and staging each have one indexed Mediterranean test book (308 chunks); production global library empty as last verified. This program does not import existing private/third-party books into production without admission/explicit approval.
+
+## Planned independently accepted units
+| Unit | Outcome | Acceptance |
+|---|---|---|
+| L02a | Canonical taxonomy and compatibility design | neutral region-first UI; optional country; multiple regions/specialties, no duplicate books/vectors, unclassified legacy explicit, no inferred classifications |
+| L02b | Global catalog administration | correct total and pagination beyond 24, search/filters; controlled assignment and secure owner-only updates; preserve all old rows and permissions |
+| L03 | Discovery for customers | responsive region-first selection, country/specialty facets, accessible empty states and private/global separation; reuse existing sources and no unpublished/private metadata |
+| L04 | Immutable transferable indexed package | versioned manifest, SHA-256 PDF/text/vectors + exact model/dimensions/format, signed provenance, stage review; idempotence, no duplicate, no OpenAI call, no user/account/secrets transfer; isolated rollback and tamper tests |
+| L05 | Scalable ingestion and audit | preflight text extraction/OCR coverage, duplicate identity, large-file/resumable strategy; explicit cost/rights review before paid indexing |
+| L06 | Select sources throughout recipe/menu/teacher flows | reuse existing validated source scopes and retrieval; tests across tenants; no silent fallback or double indexing |
+| L07 | Editorial publication & maintenance | publish only admitted rights/approval; staged local -> staging -> prod artifact, version/audit, post-publish smoke and rollback procedure |
+
+Scope for next implementation unit L02a: taxonomy contract and read-only classification projection in existing owner/customer global library, unit tests and fixtures; no database write, no SQL schema changes until data-model/roles reviewed, no paid calls. Exact file list and cases to be recorded before coding. Existing free-text/legacy values preserved; choose stable canonical keys, display labels in Spanish, model multiple memberships without duplication. Avoid exposing private source metadata. Next unit L02b persistence may require append-only migration, independent writer grants and RLS/attestation checks (separate review).
+## Delivery gate for each functional unit
+ODD scope and tests -> isolated worktree/local development -> focused+full unit tests, TS/ESLint/build; real disposable PostgreSQL+Redis if relevant -> native hook exact diff -> owner's visual acceptance when visible -> approved GitHub PR/CI -> published immutable main candidate -> staging integration/visual acceptance -> explicitly authorized production rollout with recoverable backup, schema/role checks and health. Never sync whole environments or user data; no real OpenAI or email without separate cost/side-effect approval. Do not publish books lacking documented distribution/use permission.
+
+Current state: L01 metadata and architecture discovery recorded. PDF content quality/hash/dedup/rights/estimated cost still pending, to be assessed locally in controlled batches. No code changes, no commit/push, no production or staging changes in this unit.
+
+## L02a — implementation contract (base 054384c)
+Allowed: frontend/src/lib/library-taxonomy.ts and .test.ts; frontend/src/app/library/{library-view.ts,library-view.test.ts,page.tsx,page.test.tsx,LibraryClient.tsx}; frontend/src/app/owner/global-books/{page.tsx,page.test.tsx}; this ODD record. Read-only global metadata, unchanged PDF eligibility and tenant queries. Canonical Spanish regions (including sub-Saharan Africa, Oceania, international and unclassified), explicit aliases only; a known explicit country can add overlapping area(s) when compatible with the explicit primary region; unknown/ambiguous region remains unclassified. Specialty tags/styles exact aliases only; never infer from title. Customer DTO projects taxonomy only, not raw tags/style. Owner shows original values and canonical classification, counts scoped to visible 24. Customer region, country, specialty and text filters combine; a book is never duplicated by membership. Tests: legacy and ambiguous values; overlap, country and exact specialty normalization; 95-record filtering, pagination behavior; static page rendering/authorization and DTO projection; full tests/TS/lint/build. No migration, no persistence/metadata edit, no embedding, no publication, no changes in staging/prod. Owner controls will be L02b.
+
+### L02a local verification
+- Targeted taxonomy, filters, customer page and owner page: 17 passed (4 files). Full unit suite: 3,047 passed, 138 environment-gated skips, zero failures. TypeScript, ESLint and native Next production build passed.
+- Actual local PostgreSQL 035, read-only transaction with SET LOCAL ROLE cocinacore_runtime_rls: exact new global catalog query returned 1; runtime grants for global_books UPDATE and DELETE both false; rollback. No data or configuration write.
+- Reviewed changes: only shared taxonomy, explicit global DTO, client filtering, owner read-only presentation, targeted tests and this record. No dependencies, no ingestion/RAG/auth/schema changes. Native commit gate and local runtime/visual review remain delivery gates.

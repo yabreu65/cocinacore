@@ -2,6 +2,7 @@ import { BookOpenText, Globe2, Tag, Library } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/server';
 import { query } from '@/lib/db';
+import { classifyBook, regionLabel, specialtyLabel } from '@/lib/library-taxonomy';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 
 export const dynamic = 'force-dynamic';
@@ -29,13 +30,25 @@ export default async function OwnerGlobalBooksPage() {
   const result = await query<GlobalBookRow>(
     `select id, title, author, cuisine_region, cuisine_country, cuisine_style, tags
      from public.global_books
-     order by created_at desc
+     order by created_at desc, id desc
      limit 24`
   );
 
-  const rows = result.rows;
-  const regions = Array.from(new Set(rows.map((row) => row.cuisine_region))).sort();
-  const allTags = Array.from(new Set(rows.flatMap((row) => row.tags ?? []))).sort();
+  const rows = result.rows.map((row) => ({
+    ...row,
+    classification: classifyBook({
+      region: row.cuisine_region,
+      country: row.cuisine_country,
+      style: row.cuisine_style,
+      tags: row.tags,
+    }),
+  }));
+  const regions = new Set(
+    rows.flatMap((row) => row.classification.regions).filter((region) => region !== 'unclassified')
+  );
+  const unclassified = rows.filter((row) =>
+    row.classification.regions.includes('unclassified')
+  ).length;
 
   return (
     <section className="space-y-5">
@@ -60,13 +73,13 @@ export default async function OwnerGlobalBooksPage() {
       </header>
 
       <section
-        aria-label="Resumen de biblioteca"
+        aria-label="Resumen de los libros visibles"
         className="grid grid-cols-3 divide-x divide-bistro-border rounded-2xl border border-bistro-border bg-white py-4 shadow-sm"
       >
         {[
-          { label: 'Libros', value: rows.length },
-          { label: 'Regiones', value: regions.length },
-          { label: 'Etiquetas', value: allTags.length },
+          { label: 'Libros visibles', value: rows.length },
+          { label: 'Regiones representadas', value: regions.size },
+          { label: 'Por clasificar', value: unclassified },
         ].map((item) => (
           <div key={item.label} className="min-w-0 px-3 text-center sm:px-5">
             <p className="font-bistro-heading text-2xl font-semibold text-bistro-text-primary sm:text-3xl">
@@ -98,8 +111,8 @@ export default async function OwnerGlobalBooksPage() {
         </div>
         <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 border-b border-bistro-border bg-bistro-page/70 px-6 py-3 text-xs font-bold uppercase tracking-wider text-bistro-text-secondary md:grid">
           <span>Libro</span>
-          <span>Origen y estilo</span>
-          <span>Etiquetas</span>
+          <span>Regiones, país y estilo</span>
+          <span>Especialidades y etiquetas</span>
         </div>
         {rows.length === 0 ? (
           <div className="px-6 py-14 text-center">
@@ -136,12 +149,21 @@ export default async function OwnerGlobalBooksPage() {
                 </div>
                 <div className="text-xs text-bistro-text-secondary">
                   <p className="flex items-center gap-1.5">
-                    <Globe2 size={13} aria-hidden="true" /> {row.cuisine_region} ·{' '}
-                    {row.cuisine_country ?? 'País no definido'}
+                    <Globe2 size={13} className="shrink-0" aria-hidden="true" />{' '}
+                    {row.classification.regions.map(regionLabel).join(' · ')}
                   </p>
+                  <p className="mt-1.5">País: {row.classification.country ?? 'No definido'}</p>
                   <p className="mt-1.5">Estilo: {row.cuisine_style ?? 'General'}</p>
+                  <p className="mt-1.5 break-words">
+                    Región almacenada: {row.cuisine_region || 'No definida'}
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  <p className="w-full text-xs font-semibold text-bistro-text-primary">
+                    {row.classification.specialties.length
+                      ? row.classification.specialties.map(specialtyLabel).join(' · ')
+                      : 'Sin especialidad asignada'}
+                  </p>
                   {(row.tags ?? []).length ? (
                     row.tags.map((tag) => (
                       <span
