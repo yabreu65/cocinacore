@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -23,6 +23,7 @@ import {
   type RegionId,
   type SpecialtyId,
 } from '@/lib/library-taxonomy';
+import { CatalogDiscovery } from './CatalogDiscovery';
 import { DeletePrivateBookButton } from './DeletePrivateBookButton';
 import {
   BOOK_PAGE_SIZE,
@@ -92,6 +93,7 @@ export function LibraryClient({
   const [country, setCountry] = useState('');
   const [specialty, setSpecialty] = useState<SpecialtyId | ''>('');
   const [limit, setLimit] = useState(BOOK_PAGE_SIZE);
+  const filtersRef = useRef<HTMLElement>(null);
   const privateMatches = filterPrivateBooks(privateBooks, query, state);
   const catalogMatches = filterCatalogBooks(catalog, query, region, country, specialty);
   const canUpload = total < quota;
@@ -99,6 +101,19 @@ export function LibraryClient({
   const availableSpecialties = SPECIALTIES.filter((option) =>
     catalog.some((book) => book.classification.specialties.includes(option.id))
   );
+  function selectRegion(next: RegionId | '') {
+    setRegion(next);
+    setCountry('');
+    setLimit(BOOK_PAGE_SIZE);
+  }
+  function selectSpecialty(next: SpecialtyId | '') {
+    setSpecialty(next);
+    setLimit(BOOK_PAGE_SIZE);
+  }
+  function goToFilters() {
+    filtersRef.current?.focus({ preventScroll: true });
+    filtersRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
   function clear() {
     setQuery('');
     setRegion('');
@@ -213,7 +228,27 @@ export function LibraryClient({
             ocupa espacio en tu biblioteca privada.
           </p>
         )}
-        <section className="space-y-3 rounded-2xl border border-bistro-border bg-white p-4">
+        {tab === 'catalog' && (
+          <CatalogDiscovery
+            catalog={catalog}
+            region={region}
+            specialty={specialty}
+            onRegionChange={(next) => {
+              selectRegion(next);
+              goToFilters();
+            }}
+            onSpecialtyChange={(next) => {
+              selectSpecialty(next);
+              goToFilters();
+            }}
+          />
+        )}
+        <section
+          ref={filtersRef}
+          tabIndex={-1}
+          aria-label="Filtros de libros"
+          className="scroll-mt-4 space-y-3 rounded-2xl border border-bistro-border bg-white p-4"
+        >
           <label className="grid gap-1 text-sm font-semibold">
             Buscar libro
             <span className="relative">
@@ -266,9 +301,7 @@ export function LibraryClient({
                   value={region}
                   onChange={(e) => {
                     const next = REGIONS.find((option) => option.id === e.target.value)?.id ?? '';
-                    setRegion(next);
-                    setCountry('');
-                    setLimit(BOOK_PAGE_SIZE);
+                    selectRegion(next);
                   }}
                   className={inputClass}
                 >
@@ -304,10 +337,9 @@ export function LibraryClient({
                 <select
                   value={specialty}
                   onChange={(e) => {
-                    setSpecialty(
+                    selectSpecialty(
                       SPECIALTIES.find((option) => option.id === e.target.value)?.id ?? ''
                     );
-                    setLimit(BOOK_PAGE_SIZE);
                   }}
                   className={inputClass}
                   disabled={!availableSpecialties.length}
