@@ -41,6 +41,7 @@ const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['033_household_market.sql', '033'],
   ['034_openai_usage_ledger.sql', '034'],
   ['035_owner_customer_metrics.bootstrap.sql', '035'],
+  ['036_global_book_editorial_classifications.sql', '036'],
 ];
 
 // Resolve the highest applied capability-attestation contract so that

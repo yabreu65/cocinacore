@@ -5,6 +5,7 @@ import type {
 } from '@/lib/db/repositories/bookChunkRepository';
 
 const generateEmbeddingMock = vi.fn();
+const catalogSelectionMock = vi.fn();
 const searchChunksMock = vi.fn<(input: SearchChunksInput) => Promise<MatchChunkResult[]>>();
 
 vi.mock('@/services/gemini', () => ({
@@ -16,6 +17,7 @@ vi.mock('@/services/gemini', () => ({
 
 vi.mock('@/lib/db/repositories/bookChunkRepository', () => ({
   searchChunks: searchChunksMock,
+  listCatalogSelection: catalogSelectionMock,
 }));
 
 const { retrieveServerRagContext } = await import('./server-rag-context');
@@ -283,4 +285,41 @@ it('excludes out-of-selection chunks even if the repository adapter returned the
   expect(result.context).not.toContain('OTHER BOOK');
   expect(result.citations).toHaveLength(1);
   expect(searchChunksMock).toHaveBeenLastCalledWith(expect.objectContaining({libraryScope:{kind:'book',library:'private',bookId}}));
+});
+
+describe('explicit global selection RAG',()=>{
+  const ids=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
+  const input={apiKey:'test',tenantId:'tenant-1',userId:'user-1',ingredients:['tomate'],restrictions:{allergies:[],dietaryRules:[]},libraryScope:{kind:'catalog' as const,bookIds:ids}};
+  beforeEach(()=>{
+    vi.stubEnv('EMBEDDING_PROVIDER',undefined);
+    catalogSelectionMock.mockReset();
+    searchChunksMock.mockReset();
+    generateEmbeddingMock.mockReset();
+    generateEmbeddingMock.mockResolvedValue([0.1,0.2,0.3]);
+  });
+  afterEach(()=>vi.unstubAllEnvs());
+  it('rejects a partially available selection before embedding and vector search',async()=>{
+    catalogSelectionMock.mockResolvedValue([{id:ids[0],title:'A',library:'global'}]);
+    expect(await retrieveServerRagContext(input)).toEqual({context:'',citations:[],ragContextUsed:false});
+    expect(generateEmbeddingMock).not.toHaveBeenCalled();
+    expect(searchChunksMock).not.toHaveBeenCalled();
+  });
+  it('restricts context and citations to the exact two global books even if adapter returns extra rows',async()=>{
+    catalogSelectionMock.mockResolvedValue(ids.map(id=>({id,title:id,library:'global'})));
+    searchChunksMock.mockResolvedValue([
+      matchRow({id:'a',source_type:'global_pdf',global_book_id:ids[0],metadata:{book_title:'STALE TITLE',page_number:2.5},content:'ALLOWED A'}),
+      matchRow({id:'b',source_type:'global_pdf',global_book_id:ids[1],content:'ALLOWED B'}),
+      matchRow({id:'c',source_type:'global_pdf',global_book_id:'other',content:'FORBIDDEN GLOBAL'}),
+      matchRow({id:'d',source_type:'tenant_pdf',tenant_id:'tenant-1',tenant_book_id:ids[0],content:'FORBIDDEN PRIVATE'}),
+    ] as MatchChunkResult[]);
+    const result=await retrieveServerRagContext(input);
+    expect(result.context).toContain('ALLOWED A');
+    expect(result.context).toContain('ALLOWED B');
+    expect(result.context).not.toContain('FORBIDDEN');
+    expect(result.context).not.toContain('STALE TITLE');
+    expect(result.citations[0]).toMatchObject({title:ids[0]});
+    expect(result.citations[0]?.pageNumber).toBeUndefined();
+    expect(result.citations.map(c=>c.sourceType==='global_pdf'?c.globalBookId:null)).toEqual(ids);
+    expect(searchChunksMock).toHaveBeenCalledWith(expect.objectContaining({libraryScope:input.libraryScope}));
+  });
 });

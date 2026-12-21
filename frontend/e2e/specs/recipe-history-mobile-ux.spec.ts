@@ -111,6 +111,71 @@ test.describe('Historial de recetas — experiencia mobile-first', () => {
     ).toBeLessThanOrEqual(1);
   });
 
+  test('groups original documentary books, distinguishes selected counts and preserves mobile layout', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await injectAuth(page);
+    const catalog = { kind: 'catalog', bookIds: [first, second] };
+    const source = {
+      sourceType: 'global_pdf',
+      globalBookId: first,
+      title: 'Cocina regional',
+      pageNumber: 11,
+      chunkId: 'one',
+    };
+    const row = recipeHistoryRow(first, 'Arroz del catálogo');
+    const noContext = recipeHistoryRow(second, 'Arroz sin fuentes');
+    await page.route('**/api/recipe-history**', (route) =>
+      route.fulfill({
+        status: 200,
+        json: {
+          items: [
+            {
+              ...row,
+              recipe_payload: {
+                ...row.recipe_payload,
+                mode: 'rag',
+                ragContextUsed: true,
+                libraryScope: catalog,
+                sources: [
+                  source,
+                  { ...source, pageNumber: 3, chunkId: 'two' },
+                  { ...source, chunkId: 'three' },
+                ],
+              },
+            },
+            {
+              ...noContext,
+              recipe_payload: {
+                ...noContext.recipe_payload,
+                mode: 'rag',
+                ragContextUsed: false,
+                sources: [],
+                libraryScope: { kind: 'all' },
+              },
+            },
+          ],
+        },
+      })
+    );
+    await page.goto('/recipes/history');
+    const card = page.getByRole('listitem').filter({ hasText: 'Arroz del catálogo' }).first();
+    await card.getByRole('button', { name: 'Ver detalle' }).click();
+    const trace = card.getByRole('region', { name: 'Fuentes del recetario' });
+    await expect(trace).toContainText('2 libros seleccionados · 1 libro consultado');
+    await expect(trace.getByText('Cocina regional', { exact: true })).toHaveCount(1);
+    await expect(trace).toContainText('Páginas 3, 11');
+    await expect(trace).not.toContainText(first);
+    const other = page.getByRole('listitem').filter({ hasText: 'Arroz sin fuentes' }).first();
+    await other.getByRole('button', { name: 'Ver detalle' }).click();
+    await expect(other).toContainText('No se encontró contexto documental relevante');
+    await expect(other.getByRole('region', { name: 'Fuentes del recetario' })).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    ).toBeLessThanOrEqual(1);
+  });
+
   test('renders an understandable saved-empty state and preserves desktop navigation', async ({
     page,
   }) => {

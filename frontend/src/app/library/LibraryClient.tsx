@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
@@ -14,12 +14,23 @@ import {
   CheckCircle2,
   Clock3,
   AlertTriangle,
+  X,
 } from 'lucide-react';
+import {
+  REGIONS,
+  SPECIALTIES,
+  regionLabel,
+  specialtyLabel,
+  type RegionId,
+  type SpecialtyId,
+} from '@/lib/library-taxonomy';
+import { CatalogDiscovery } from './CatalogDiscovery';
+import { catalogFacetCounts } from './catalog-discovery';
+import { CATALOG_SELECTION_MAX, catalogSelectionQuery } from '@/lib/recipes/library-scope';
 import { DeletePrivateBookButton } from './DeletePrivateBookButton';
 import {
   BOOK_PAGE_SIZE,
   filterPrivateBooks,
-  filterCatalogBooks,
   type PrivateBook,
   type CatalogBook,
   type BookStateFilter,
@@ -79,17 +90,50 @@ export function LibraryClient({
   const [tab, setTab] = useState<'mine' | 'catalog'>('mine');
   const [query, setQuery] = useState('');
   const [state, setState] = useState<BookStateFilter>('all');
-  const [region, setRegion] = useState('');
+  const [region, setRegion] = useState<RegionId | ''>('');
+  const [country, setCountry] = useState('');
+  const [specialty, setSpecialty] = useState<SpecialtyId | ''>('');
   const [limit, setLimit] = useState(BOOK_PAGE_SIZE);
+  const filtersRef = useRef<HTMLElement>(null);
   const privateMatches = filterPrivateBooks(privateBooks, query, state);
-  const catalogMatches = filterCatalogBooks(catalog, query, region);
+  const facets = catalogFacetCounts(catalog, { query, region, country, specialty });
+  const catalogMatches = facets.matches;
+  const selectionQuery = catalogSelectionQuery(catalogMatches.map((book) => book.id));
   const canUpload = total < quota;
-  const regions = [...new Set(catalog.map((b) => b.region).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, 'es')
-  );
+  const activeFilters = [
+    ...(query.trim() ? [{ label: 'Búsqueda: ' + query.trim(), remove: () => setQuery('') }] : []),
+    ...(region ? [{ label: 'Región: ' + regionLabel(region), remove: () => setRegion('') }] : []),
+    ...(country
+      ? [
+          {
+            label:
+              'País: ' +
+              (facets.countries.find((option) => option.id === country)?.label ?? country),
+            remove: () => setCountry(''),
+          },
+        ]
+      : []),
+    ...(specialty
+      ? [{ label: 'Especialidad: ' + specialtyLabel(specialty), remove: () => setSpecialty('') }]
+      : []),
+  ];
+  function selectRegion(next: RegionId | '') {
+    setRegion(next);
+    setLimit(BOOK_PAGE_SIZE);
+  }
+  function selectSpecialty(next: SpecialtyId | '') {
+    setSpecialty(next);
+    setLimit(BOOK_PAGE_SIZE);
+  }
+  function goToFilters() {
+    filtersRef.current?.focus({ preventScroll: true });
+    filtersRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }
   function clear() {
     setQuery('');
     setRegion('');
+    setCountry('');
+    setSpecialty('');
     setState('all');
     setLimit(BOOK_PAGE_SIZE);
   }
@@ -199,7 +243,27 @@ export function LibraryClient({
             ocupa espacio en tu biblioteca privada.
           </p>
         )}
-        <section className="space-y-3 rounded-2xl border border-bistro-border bg-white p-4">
+        {tab === 'catalog' && (
+          <CatalogDiscovery
+            counts={facets}
+            region={region}
+            specialty={specialty}
+            onRegionChange={(next) => {
+              selectRegion(next);
+              goToFilters();
+            }}
+            onSpecialtyChange={(next) => {
+              selectSpecialty(next);
+              goToFilters();
+            }}
+          />
+        )}
+        <section
+          ref={filtersRef}
+          tabIndex={-1}
+          aria-label="Filtros de libros"
+          className="scroll-mt-4 space-y-3 rounded-2xl border border-bistro-border bg-white p-4"
+        >
           <label className="grid gap-1 text-sm font-semibold">
             Buscar libro
             <span className="relative">
@@ -211,7 +275,9 @@ export function LibraryClient({
               <input
                 type="search"
                 value={query}
-                placeholder="Título o autor…"
+                placeholder={
+                  tab === 'mine' ? 'Título o autor…' : 'Título, autor, país, región o especialidad…'
+                }
                 onChange={(e) => {
                   setQuery(e.target.value);
                   setLimit(BOOK_PAGE_SIZE);
@@ -243,24 +309,91 @@ export function LibraryClient({
               ))}
             </div>
           ) : (
-            <label className="grid gap-1 text-sm font-semibold">
-              Región culinaria
-              <select
-                value={region}
-                onChange={(e) => {
-                  setRegion(e.target.value);
-                  setLimit(BOOK_PAGE_SIZE);
-                }}
-                className={inputClass}
-              >
-                <option value="">Todas las regiones</option>
-                {regions.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+                Región culinaria
+                <select
+                  value={region}
+                  onChange={(e) => {
+                    const next = REGIONS.find((option) => option.id === e.target.value)?.id ?? '';
+                    selectRegion(next);
+                  }}
+                  className={inputClass}
+                >
+                  <option value="">Todas las regiones ({facets.allRegions})</option>
+                  {facets.regions.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label} ({option.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                País
+                <select
+                  value={country}
+                  onChange={(e) => {
+                    setCountry(e.target.value);
+                    setLimit(BOOK_PAGE_SIZE);
+                  }}
+                  className={inputClass}
+                  disabled={!country && !facets.countries.some((option) => option.count > 0)}
+                >
+                  <option value="">Todos los países ({facets.allCountries})</option>
+                  {facets.countries.map(({ id, label, count }) => (
+                    <option key={id} value={id} disabled={count === 0 && id !== country}>
+                      {label} ({count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-1 text-sm font-semibold">
+                Especialidad
+                <select
+                  value={specialty}
+                  onChange={(e) => {
+                    selectSpecialty(
+                      SPECIALTIES.find((option) => option.id === e.target.value)?.id ?? ''
+                    );
+                  }}
+                  className={inputClass}
+                  disabled={!specialty && !facets.specialties.some((option) => option.count > 0)}
+                >
+                  <option value="">Todas las especialidades ({facets.allSpecialties})</option>
+                  {facets.specialties.map((option) => (
+                    <option
+                      key={option.id}
+                      value={option.id}
+                      disabled={option.count === 0 && option.id !== specialty}
+                    >
+                      {option.label} ({option.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
-          {(query || state !== 'all' || region) && (
+          {tab === 'catalog' && activeFilters.length > 0 && (
+            <div role="group" aria-label="Filtros activos" className="flex flex-wrap gap-2">
+              {activeFilters.map(({ label, remove }) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-label={'Quitar ' + label}
+                  onClick={() => {
+                    remove();
+                    setLimit(BOOK_PAGE_SIZE);
+                    filtersRef.current?.focus({ preventScroll: true });
+                  }}
+                  className="inline-flex min-h-11 min-w-0 max-w-full items-center gap-2 rounded-xl border border-bistro-border bg-bistro-surface-warm px-3 py-2 text-left text-sm font-semibold text-bistro-action-primary"
+                >
+                  <span className="min-w-0 break-words">{label}</span>
+                  <X size={16} className="shrink-0" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+          {(query || state !== 'all' || region || country || specialty) && (
             <button
               type="button"
               onClick={clear}
@@ -278,6 +411,29 @@ export function LibraryClient({
             {current.length} de {tab === 'mine' ? privateBooks.length : catalog.length} libros
           </p>
         </div>
+        {tab === 'catalog' && catalogMatches.length > 0 && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bistro-border bg-bistro-surface-warm p-4">
+            <div className="min-w-0">
+              <h3 className="font-semibold">Cocinar con esta selección</h3>
+              <p className="mt-1 text-sm text-bistro-text-secondary">
+                {catalogMatches.length > CATALOG_SELECTION_MAX
+                  ? 'Afiná los filtros para consultar hasta ' + CATALOG_SELECTION_MAX + ' libros.'
+                  : 'El asistente consultará únicamente los libros que coinciden con los filtros.'}
+              </p>
+            </div>
+            {selectionQuery && (
+              <Link
+                href={'/recipes/search?' + selectionQuery}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-3 py-2 text-sm font-semibold text-white sm:w-auto"
+              >
+                <Sparkles size={17} aria-hidden="true" />
+                {catalogMatches.length === 1
+                  ? 'Consultar este libro'
+                  : 'Consultar ' + catalogMatches.length + ' libros'}
+              </Link>
+            )}
+          </section>
+        )}
         <div hidden={tab !== 'mine'}>
           {privateMatches.length === 0 ? (
             <section className="rounded-2xl border border-bistro-border bg-white p-5 text-center">
@@ -385,7 +541,7 @@ export function LibraryClient({
             <section className="rounded-2xl border border-bistro-border bg-white p-5 text-center">
               <p>
                 {catalog.length
-                  ? 'No encontramos coincidencias'
+                  ? 'No encontramos coincidencias. Probá quitar un filtro o ver todos los libros.'
                   : 'No hay libros globales disponibles.'}
               </p>
               {catalog.length > 0 && (
@@ -409,9 +565,13 @@ export function LibraryClient({
                         <span className="block break-words text-sm text-bistro-text-secondary">
                           {book.author ?? 'Autor no especificado'}
                         </span>
-                        {book.region && (
+                        <span className="mt-1 block break-words text-xs text-bistro-text-secondary">
+                          {book.classification.regions.map(regionLabel).join(' · ')}
+                          {book.classification.country ? ' · ' + book.classification.country : ''}
+                        </span>
+                        {book.classification.specialties.length > 0 && (
                           <span className="mt-1 block break-words text-xs text-bistro-text-secondary">
-                            {book.region}
+                            {book.classification.specialties.map(specialtyLabel).join(' · ')}
                           </span>
                         )}
                       </span>
@@ -425,11 +585,15 @@ export function LibraryClient({
                       <p className="break-words">
                         {book.description ?? 'Descripción no disponible.'}
                       </p>
-                      <p className="text-bistro-text-secondary">
-                        La consulta del asistente abarca las fuentes disponibles, no solamente este
-                        libro.
-                      </p>
-                      <BooksLink />
+                      {catalogSelectionQuery([book.id]) && (
+                        <Link
+                          href={'/recipes/search?' + catalogSelectionQuery([book.id])}
+                          className={outline}
+                        >
+                          <Sparkles size={17} aria-hidden="true" />
+                          Consultar solo este libro
+                        </Link>
+                      )}
                     </div>
                   </details>
                 </li>

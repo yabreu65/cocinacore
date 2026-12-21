@@ -1,0 +1,83 @@
+{
+  "latin-america-caribbean": {
+    "file": "latin-america-caribbean.jpg",
+    "title": "Tacos 2.jpg",
+    "author": "Popo le Chien",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Tacos_2.jpg",
+    "sha256": "abe4481bdf14ae3bcd45862fafe250e4f12a62e406674f2929f7338eab540dc0"
+  },
+  "mediterranean": {
+    "file": "mediterranean.jpg",
+    "title": "Mediterranean Salad.jpg",
+    "author": "Sumit Surai",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mediterranean_Salad.jpg",
+    "sha256": "56b4993be87899682a8bd7200a3607d4df3b5ac6c14ab4d8a0a8447e4d288277"
+  },
+  "europe": {
+    "file": "europe.jpg",
+    "title": "20240218 140626 Pierogi.jpg",
+    "author": "Rakoon",
+    "license": "CC0 1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:20240218_140626_Pierogi.jpg",
+    "sha256": "5a5fe25fa475a4237adebf8740c0e2d1ba34b615257a62f54ccfe88451625863"
+  },
+  "asia": {
+    "file": "asia.jpg",
+    "title": "Korean Bibimbap.jpg",
+    "author": "Shene81",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Korean_Bibimbap.jpg",
+    "sha256": "87be6fe1d94b3612b0e759471daf8938010d82ce0e7fce613f997887868233e6"
+  },
+  "middle-east-north-africa": {
+    "file": "middle-east-north-africa.jpg",
+    "title": "Moroccan meal tagine.jpg",
+    "author": "Kim sosita",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Moroccan_meal_tagine.jpg",
+    "sha256": "e0e3fa5b06c954f8c0ff496101024b10ed4ba387751ae0a7408abfbd2e9d352c"
+  },
+  "north-america": {
+    "file": "north-america.jpg",
+    "title": "Plates of food from Black's Barbecue.jpg",
+    "author": "Kent Wang",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Plates_of_food_from_Black%27s_Barbecue.jpg",
+    "sha256": "947c701989e0adbf71383bcc3477f72f8c9e68702d19f18608d0825efae0b67c"
+  },
+  "sub-saharan-africa": {
+    "file": "sub-saharan-africa.jpg",
+    "title": "Ghanaian Cuisine 08 - Jollof Rice.jpg",
+    "author": "Quami43",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ghanaian_Cuisine_08_-_Jollof_Rice.jpg",
+    "sha256": "0e5bdd4a676589835c71dd36abefd028b13c7eb7cee3236724f87e63e5651e5c"
+  },
+  "oceania": {
+    "file": "oceania.jpg",
+    "title": "Australian pavlova.jpg",
+    "author": "Leonie Bourke",
+    "license": "CC BY-SA 2.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:Australian_pavlova.jpg",
+    "sha256": "7b152eed9fdfc72b78e469b8587a07f6068e8d27ae74197316f91f608ecf1f2e"
+  },
+  "international": {
+    "file": "international.jpg",
+    "title": "ATC Buffet Table.jpg",
+    "author": "Narek75",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "sourceUrl": "https://commons.wikimedia.org/wiki/File:ATC_Buffet_Table.jpg",
+    "sha256": "0ef77b58b6a5472d6377991cc3e2db46e50a7151b2ae6e61ee9939513300c465"
+  }
+}

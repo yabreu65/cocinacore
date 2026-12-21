@@ -19,7 +19,7 @@ import {
   buildRecipeImportFromHistory,
   historyImportIngredientLimitExceeded,
 } from '@/lib/recipes/recipe-history-import';
-import { getHistoryRecipeSources } from '@/lib/recipes/source-citations';
+import { HistoryRecipeSources } from './HistoryRecipeSources';
 import {
   RecipeEditor,
   draftFromImport,
@@ -420,8 +420,6 @@ export default function RecipeHistoryPage() {
         <ul aria-label="Recetas del historial" className="mt-4 grid gap-4 sm:grid-cols-2">
           {rows.map((entry) => {
             const isOpen = openId === entry.id;
-            const sources =
-              isOpen || reviewId === entry.id ? getHistoryRecipeSources(entry.recipe_payload) : [];
             const operation = pending.get(entry.id);
             const busy = loading || operation !== undefined;
             const otherReview = reviewId !== null && reviewId !== entry.id;
@@ -534,36 +532,8 @@ export default function RecipeHistoryPage() {
                   </section>
                 ) : null}
 
-                {sources.length > 0 ? (
-                  <section
-                    className="mt-4 rounded-xl border border-bistro-border bg-bistro-page p-3"
-                    aria-label="Fuentes del recetario"
-                  >
-                    <h3 className="text-sm font-semibold">
-                      Fuentes consultadas para la propuesta original
-                    </h3>
-                    <p className="mt-1 text-xs leading-relaxed text-bistro-text-secondary">
-                      Las fuentes describen el contexto consultado, no certifican una transcripción
-                      ni los cambios del usuario.
-                    </p>
-                    <ul className="mt-2 grid gap-2">
-                      {sources.map((source) => (
-                        <li
-                          key={JSON.stringify([
-                            source.sourceType,
-                            source.sourceId,
-                            source.pageNumber,
-                            source.chunkId,
-                          ])}
-                          className="min-w-0 rounded-lg border border-bistro-border bg-white px-3 py-2 text-sm"
-                        >
-                          <p className="break-words font-medium">{source.label}</p>
-                          {source.title ? <p className="break-words">{source.title}</p> : null}
-                          {source.pageNumber ? <p>Página {source.pageNumber}</p> : null}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
+                {isOpen || reviewId === entry.id ? (
+                  <HistoryRecipeSources payload={entry.recipe_payload} />
                 ) : null}
                 {isOpen ? (
                   <pre className="mt-4 max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-xl border border-bistro-border bg-bistro-page p-3 text-sm leading-relaxed text-bistro-text-primary [overflow-wrap:anywhere]">

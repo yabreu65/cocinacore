@@ -102,10 +102,12 @@ describe('authenticated library page data access', () => {
       page_count: null,
       uploaded_by: 'authenticated-user',
     };
-    mocks.clientQuery.mockResolvedValueOnce({ rows: [
-      base,
-      { ...base, id: 'pdf-other', book_title: 'Libro compartido', uploaded_by: 'other-member' },
-    ] });
+    mocks.clientQuery.mockResolvedValueOnce({
+      rows: [
+        base,
+        { ...base, id: 'pdf-other', book_title: 'Libro compartido', uploaded_by: 'other-member' },
+      ],
+    });
     const markup = renderToStaticMarkup(await LibraryPage());
     expect(markup).toContain('5 de 5 libros');
     expect(markup).toContain('No se pudo procesar');
@@ -119,11 +121,14 @@ describe('authenticated library page data access', () => {
     mocks.clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
       rows: [
         {
-          id: 'global-1',
+          id: '12345678-1234-4234-8234-123456789abc',
           title: 'Global cookbook',
           author: 'Chef',
           description: 'Recipes',
-          cuisine_region: 'Andes',
+          cuisine_region: 'Europa',
+          cuisine_country: 'Italia',
+          cuisine_style: 'casero',
+          tags: ['Panadería', 'internal-only-test-tag'],
           storage_path: 'global-pdfs/secret.pdf',
         },
       ],
@@ -134,8 +139,41 @@ describe('authenticated library page data access', () => {
     expect(sql).toContain('exists (select 1 from public.global_pdf_library');
     expect(sql).not.toContain('storage_path');
     expect(markup).toContain('Global cookbook');
+    expect(markup).toContain('/recipes/search?source=catalog&amp;bookId=12345678-1234-4234-8234-123456789abc');
     expect(markup).toContain('Chef');
+    expect(markup).toContain('Europa · Mediterráneo');
+    expect(markup).toContain('Italia');
+    expect(markup).toContain('Panadería y masas');
+    expect(markup).not.toContain('internal-only-test-tag');
     expect(markup).not.toContain('global-pdfs/secret.pdf');
+  });
+
+  it('displays an editorial override without leaking the revision or original metadata', async () => {
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({
+      rows: [
+        {
+          id: 'global-override',
+          title: 'Edited cookbook',
+          author: null,
+          description: null,
+          cuisine_region: 'Original legacy classification',
+          cuisine_country: 'Original country',
+          cuisine_style: null,
+          tags: ['Panadería'],
+          editorial_regions: ['latin-america-caribbean'],
+          editorial_country: 'Venezuela',
+          editorial_specialties: ['sauces'],
+          editorial_revision: 12345,
+        },
+      ],
+    });
+    const markup = renderToStaticMarkup(await LibraryPage());
+    expect(markup).toContain('América Latina y el Caribe');
+    expect(markup).toContain('Venezuela');
+    expect(markup).toContain('Salsas y fondos');
+    expect(markup).not.toContain('Original country');
+    expect(markup).not.toContain('12345');
+    expect(markup).not.toContain('Editar clasificación');
   });
 
   it('links to private uploads and explains their scope', async () => {
@@ -147,7 +185,10 @@ describe('authenticated library page data access', () => {
   });
 
   it('shows the professional plan quota', async () => {
-    mocks.getCurrentUser.mockResolvedValue({ id: 'authenticated-user', tenant: { tenantId: 'authenticated-tenant', tenantType: 'professional' } });
+    mocks.getCurrentUser.mockResolvedValue({
+      id: 'authenticated-user',
+      tenant: { tenantId: 'authenticated-tenant', tenantType: 'professional' },
+    });
     expect(renderToStaticMarkup(await LibraryPage())).toContain('0 de 15 libros');
   });
 

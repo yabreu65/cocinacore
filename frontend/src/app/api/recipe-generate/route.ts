@@ -200,6 +200,7 @@ async function persistAuthenticatedRecipeHistory({
   persistedContext,
   profileFields,
   ragContext,
+  libraryScope,
 }: {
   user: AuthUser | null;
   result: CanonicalRecipeResult;
@@ -209,6 +210,7 @@ async function persistAuthenticatedRecipeHistory({
   persistedContext: Awaited<ReturnType<typeof loadPersistedRecipeContext>> | null;
   profileFields: RecipeProfileFields;
   ragContext: { citations: Citation[]; ragContextUsed: boolean };
+  libraryScope?: RecipeGenerateBody['libraryScope'];
 }): Promise<string | null> {
   if (!user?.tenant) return null;
   const slot = todaySlotForMealType(requestedMealType);
@@ -233,6 +235,7 @@ async function persistAuthenticatedRecipeHistory({
       peopleCount,
       ragContextUsed: ragContext.ragContextUsed,
       sources: ragContext.citations,
+      ...(result.mode === 'rag' ? { libraryScope: libraryScope ?? {kind:'all'} } : {}),
     },
     expectedHardRestrictions: [...new Set([...profileFields.allergies, ...profileFields.avoid])],
     restrictionsSnapshot: {
@@ -554,7 +557,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
     ...(body.availableTimeMinutes !== undefined ? {availableTimeMinutes:body.availableTimeMinutes} : {}),
     inventoryContextHash: hashRecipeContext(inventoryContext),
     profileContextHash: hashRecipeContext(JSON.stringify({ profileContext, hardAllergies })),
-    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : '') + (leftover ? '-leftover-v1-' + hashRecipeContext({id:leftover.id,revision:leftover.revision,portions:leftover.portions}) : '') + (quick !== undefined ? '-quick-v1-' + quick : ''),
+    contextVersion: (plannedIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-planned-v1-' + hashRecipeContext(plannedIngredients) : strictIngredients ? RECIPE_PROMPT_CONTEXT_VERSION + '-strict-v2' : RECIPE_PROMPT_CONTEXT_VERSION) + (body.libraryScope ? '-library-' + hashRecipeContext(body.libraryScope) : '') + (mode === 'rag' && ragContext.ragContextUsed ? '-citation-v1-' + hashRecipeContext(ragContext.citations) : '') + (leftover ? '-leftover-v1-' + hashRecipeContext({id:leftover.id,revision:leftover.revision,portions:leftover.portions}) : '') + (quick !== undefined ? '-quick-v1-' + quick : ''),
     provider,
     model,
     chunks: mode === 'rag' && ragContext.context ? [ragContext.context] : [],
@@ -600,6 +603,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
             persistedContext,
             profileFields,
             ragContext,
+            libraryScope: body.libraryScope,
           });
     } catch (error) {
       if (error instanceof RecipeProfileChangedError)
@@ -711,6 +715,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
             persistedContext,
             profileFields,
             ragContext,
+            libraryScope: body.libraryScope,
           });
     } catch (error) {
       if (error instanceof RecipeProfileChangedError)

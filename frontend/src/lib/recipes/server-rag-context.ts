@@ -1,7 +1,7 @@
-import { matchesLibraryScope, type LibraryScope } from '@/lib/recipes/library-scope';
+import { exactCatalogSelection, LibraryScopeSchema, matchesLibraryScope, type LibraryScope } from '@/lib/recipes/library-scope';
 import { getSelectedEmbeddingModel } from '@/lib/ai/embedding-config';
 import { OpenAIEmbeddingService } from '@/services/openai-embeddings';
-import { searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
+import { listCatalogSelection, searchChunks, type MatchChunkResult } from '@/lib/db/repositories/bookChunkRepository';
 import { GeminiEmbeddingService } from '@/services/gemini';
 import {
   RAG_MAX_CONTEXT_CONTENT_CHARS,
@@ -53,14 +53,14 @@ function readMetadata(row: MatchChunkResult): { bookTitle?: string; pageNumber?:
     bookTitle: isNonEmptyString(metadata.book_title) ? metadata.book_title : undefined,
     pageNumber:
       typeof metadata.page_number === 'number' &&
-      Number.isFinite(metadata.page_number) &&
+      Number.isSafeInteger(metadata.page_number) &&
       metadata.page_number >= 1
         ? metadata.page_number
         : undefined,
   };
 }
 
-function adaptMatchChunk(row: MatchChunkResult, tenantId: string): RecipeBookChunk | null {
+function adaptMatchChunk(row: MatchChunkResult, tenantId: string, catalogTitles?: ReadonlyMap<string, string>): RecipeBookChunk | null {
   if (!isNonEmptyString(row.id) || !isNonEmptyString(row.content)) {
     return null;
   }
@@ -73,6 +73,7 @@ function adaptMatchChunk(row: MatchChunkResult, tenantId: string): RecipeBookChu
     isNonEmptyString(row.global_book_id) &&
     row.tenant_book_id === null
   ) {
+    const title = catalogTitles ? catalogTitles.get(row.global_book_id) : bookTitle;
     return {
       id: row.id,
       book_id: row.global_book_id,
@@ -82,7 +83,7 @@ function adaptMatchChunk(row: MatchChunkResult, tenantId: string): RecipeBookChu
         source_type: 'global_pdf',
         global_book_id: row.global_book_id,
         tenant_id: null,
-        ...(bookTitle ? { book_title: bookTitle } : {}),
+        ...(isNonEmptyString(title) ? { book_title: title } : {}),
         ...(pageNumber ? { page_number: pageNumber } : {}),
       },
       similarity: row.similarity,
@@ -163,6 +164,20 @@ export async function retrieveServerRagContext(
   const explicitSelection = process.env.EMBEDDING_PROVIDER !== undefined;
   const embeddingModel = explicitSelection ? getSelectedEmbeddingModel() : null;
   if (explicitSelection && !embeddingModel) throw new Error('Embedding provider unavailable');
+  // Validate explicit catalog IDs before any paid embedding call. Invalid/stale
+  // selections cannot degrade into broader document or free generation.
+  const libraryScope = input.libraryScope === undefined ? undefined : LibraryScopeSchema.parse(input.libraryScope);
+  let catalogTitles: ReadonlyMap<string,string> | undefined;
+  if (libraryScope?.kind === 'catalog') {
+    const available = await listCatalogSelection(
+      {tenantId:input.tenantId,userId:input.userId}, libraryScope.bookIds, embeddingModel ?? undefined,
+      {statementTimeoutMs:Math.min(RAG_SQL_STATEMENT_TIMEOUT_MS,assertCookingTeacherBudget(input.deadlineAt,input.signal)),signal:input.signal,deadlineAt:input.deadlineAt}
+    );
+    if (!exactCatalogSelection(libraryScope.bookIds,available))
+      return {context:'',citations:[],ragContextUsed:false};
+    catalogTitles = new Map(available.map(book=>[book.id,book.title]));
+    assertCookingTeacherBudget(input.deadlineAt,input.signal);
+  }
   const embedder = embeddingModel === 'text-embedding-3-small'
     ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(input.apiKey);
   const cancellableEmbedder: EmbeddingService = {
@@ -184,7 +199,8 @@ export async function retrieveServerRagContext(
           );
           const rows = await searchChunks({
             embedding,
-            ...(input.libraryScope ? {libraryScope:input.libraryScope} : {}),            ...(embeddingModel ? { embeddingModel } : {}),
+            ...(libraryScope ? {libraryScope} : {}),
+            ...(embeddingModel ? { embeddingModel } : {}),
             tenantId: input.tenantId,
             userId: input.userId,
             matchThreshold: options?.matchThreshold,
@@ -194,9 +210,9 @@ export async function retrieveServerRagContext(
             deadlineAt: input.deadlineAt,
           });
           return rows
-            .map((row) => adaptMatchChunk(row, input.tenantId))
+            .map((row) => adaptMatchChunk(row, input.tenantId, catalogTitles))
             .filter((chunk): chunk is RecipeBookChunk => chunk !== null)
-            .filter(chunk => matchesLibraryScope(input.libraryScope,{sourceType:chunk.sourceType ?? "",bookId:chunk.book_id}));
+            .filter(chunk => matchesLibraryScope(libraryScope,{sourceType:chunk.sourceType ?? "",bookId:chunk.book_id}));
         },
       },
     },

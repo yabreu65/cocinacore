@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ query: vi.fn(), scoped: vi.fn(), clientQuery: vi.fn() }));
 vi.mock('@/lib/db', () => ({ query: mocks.query, scopedTransaction: mocks.scoped }));
-const { searchChunks, listSearchableBooks } = await import('./bookChunkRepository');
+const { searchChunks, listSearchableBooks, listCatalogSelection } = await import('./bookChunkRepository');
 
 describe('scoped semantic search', () => {
   beforeEach(() => {
@@ -88,4 +88,32 @@ describe('scoped semantic search', () => {
     ).rejects.toThrow('Statement timeout');
     expect(mocks.scoped).not.toHaveBeenCalled();
   });
+  it.each([undefined,'text-embedding-3-small'] as const)('binds selection as a UUID array and restricts only current global PDFs before ranking (%s)',async(embeddingModel)=>{
+    const bookIds=['00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000002'];
+    await searchChunks({embedding:[0.1],embeddingModel,tenantId:'tenant-1',userId:'user-1',statementTimeoutMs:1000,libraryScope:{kind:'catalog',bookIds}});
+    const [sql,params]=mocks.clientQuery.mock.calls[2] as [string,unknown[]];
+    expect(sql).toContain("and bc.source_type = 'global_pdf' and bc.global_book_id = any($"+(embeddingModel?6:5)+"::uuid[])");
+    expect(sql).toContain('global_pdf_library p where p.global_book_id = bc.global_book_id');
+    expect(sql.indexOf('bc.global_book_id = any(')).toBeLessThan(sql.indexOf('order by'));
+    expect(params.at(-1)).toEqual(bookIds);
+  });
+  it('validates eligible selected global books under authenticated scope without private titles',async()=>{
+    const ids=['00000000-0000-4000-8000-000000000001'];
+    await listCatalogSelection({tenantId:'tenant-1',userId:'user-1'},ids,'text-embedding-3-small',{statementTimeoutMs:1000});
+    expect(mocks.scoped).toHaveBeenCalledWith({tenantId:'tenant-1',userId:'user-1'},expect.any(Function),expect.any(Object));
+    const [sql,params] = mocks.clientQuery.mock.calls[2] as [string,unknown[]];
+    expect(sql).toContain('gb.id = any($1::uuid[])');
+    expect(sql).toContain('global_pdf_library');
+    expect(sql).toContain("bc.source_type='global_pdf'");
+    expect(sql).toContain("bc.metadata->>'embedding_model' = $2");
+    expect(sql).not.toContain('tenant_books');
+    expect(sql).not.toContain('storage_path');
+    expect(params).toEqual([ids,'text-embedding-3-small']);
+  });
+  it('rejects invalid lists before querying',async()=>{
+    await expect(listCatalogSelection({tenantId:'tenant-1',userId:'user-1'},[])).rejects.toThrow();
+    await expect(searchChunks({embedding:[0.1],tenantId:'tenant-1',userId:'user-1',statementTimeoutMs:1000,libraryScope:{kind:'catalog',bookIds:[]}})).rejects.toThrow();
+    expect(mocks.scoped).not.toHaveBeenCalled();
+  });
+
 });
