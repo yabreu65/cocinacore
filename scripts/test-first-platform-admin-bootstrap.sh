@@ -118,13 +118,13 @@ docker --context desktop-linux exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -
   <"$ROOT/scripts/rls-candidates/020e-a1-inert-capability-guard.sql" >/dev/null
 
 STAGE=migration-020
-PENDING_020='020_tenant_rls_hardening.sql,021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql'
+PENDING_020='020_tenant_rls_hardening.sql,021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql'
 run_migration "$PENDING_020" --stop-after 020
 STAGE=activation-020
 COCINACORE_ACTIVATION_DATABASE_URL="$ADMIN_URL" "$NODE_22" "$ROOT/frontend/scripts/activate-020-capabilities.js"
 
 STAGE=migrations-021-023
-PENDING_021='021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql'
+PENDING_021='021_inventory_price_reference.sql,022_real_consumption_occurrences.sql,023_inventory_movement_retention.sql,024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql'
 run_migration "$PENDING_021" --stop-after 023
 
 STAGE=first-admin-role-preparation
@@ -136,18 +136,18 @@ printf '%s\n%s\n%s\n' "$DATABASE" "$FIRST_ADMIN_PROVISIONER_PASSWORD" "$FIRST_AD
     -f /tmp/provision-first-platform-admin-roles.sql >/dev/null
 
 STAGE=migration-024
-run_migration '024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 024
+run_migration '024_first_platform_admin_bootstrap.sql,025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 024
 STAGE=migration-025
-run_migration '025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 025
+run_migration '025_private_tenant_pdf_creation.sql,026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 025
 STAGE=migration-026
-run_migration '026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 026
+run_migration '026_kitchen_equipment.sql,027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 026
 STAGE=migration-027
-run_migration '027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql'
+run_migration '027_mobile_culinary_profile.sql,028_inventory_archive.sql,029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql'
 STAGE=metrics-guard-029
-COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql \
+COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=029_owner_metrics_guard.bootstrap.sql,030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql \
   "$NODE_22" "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap
 STAGE=household-budget-030
-run_migration '030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 032
+run_migration '030_household_budget.sql,031_household_leftovers.sql,032_household_fortnight_budget.sql,033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 032
 STAGE=legacy-food-preservation
 # Real upgrade fixture: 032 data must retain its values and default to food on 033.
 docker --context desktop-linux exec "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$DATABASE" -c "
@@ -155,7 +155,7 @@ docker --context desktop-linux exec "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "
   insert into public.users(id,tenant_id,email,password_hash) values('03310000-0000-4000-8000-000000000002','03310000-0000-4000-8000-000000000001','legacy-market@example.test','fixture');
   insert into public.recipe_inventory_items(id,tenant_id,user_id,ingredient_name,quantity,unit) values('03310000-0000-4000-8000-000000000003','03310000-0000-4000-8000-000000000001','03310000-0000-4000-8000-000000000002','Arroz','2','kg');
   insert into public.shopping_list_items(id,tenant_id,user_id,ingredient_name,quantity) values('03310000-0000-4000-8000-000000000004','03310000-0000-4000-8000-000000000001','03310000-0000-4000-8000-000000000002','Tomate','1 kg');" >/dev/null
-run_migration '033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 033
+run_migration '033_household_market.sql,034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 033
 docker --context desktop-linux exec "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$DATABASE" -c "
   do \$_verify\$ begin
     if not exists(select 1 from public.recipe_inventory_items where id='03310000-0000-4000-8000-000000000003' and ingredient_name='Arroz' and quantity='2' and unit='kg' and item_kind='food')
@@ -164,13 +164,14 @@ docker --context desktop-linux exec "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "
   end \$_verify\$;
   delete from public.tenants where id='03310000-0000-4000-8000-000000000001';" >/dev/null
 STAGE=openai-usage-034
-run_migration '034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql' --stop-after 034
+run_migration '034_openai_usage_ledger.sql,035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql' --stop-after 034
 STAGE=owner-customer-metrics-035
-COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql \
+COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql \
   "$NODE_22" "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap
 docker --context desktop-linux exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$DATABASE" <"$ROOT/scripts/tests/test-owner-customer-metrics-035.sql" >/dev/null
 STAGE=editorial-classification-036
-run_migration '036_global_book_editorial_classifications.sql'
+run_migration '036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql'
+COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true BOOTSTRAP_DATABASE_URL="$ADMIN_URL" MIGRATION_EXPECTED_PENDING=037_owner_household_directory.bootstrap.sql node "$ROOT/frontend/scripts/run-migrations.js" --lane bootstrap
 docker --context desktop-linux exec -i "$CONTAINER" psql -X -v ON_ERROR_STOP=1 -U "$DB_ADMIN" -d "$DATABASE" <"$ROOT/scripts/tests/test-global-book-editorial-036.sql"
 STAGE=verify-complete
 COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=true MIGRATION_DATABASE_URL="$MIGRATION_URL" \

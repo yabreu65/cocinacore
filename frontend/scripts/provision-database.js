@@ -42,6 +42,7 @@ const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['034_openai_usage_ledger.sql', '034'],
   ['035_owner_customer_metrics.bootstrap.sql', '035'],
   ['036_global_book_editorial_classifications.sql', '036'],
+  ['037_owner_household_directory.bootstrap.sql', '037'],
 ];
 
 // Resolve the highest applied capability-attestation contract so that
@@ -233,7 +234,7 @@ function loadTrustedManifest() {
           Array.isArray(addition) ||
           Object.keys(addition).sort().join(',') !== 'identity,kind,schema' ||
           (!['constraint', 'function', 'trigger'].includes(addition.kind) &&
-            !['table', 'index'].includes(addition.kind)) ||
+            !['table', 'index', 'view'].includes(addition.kind)) ||
           !['internal', 'public'].includes(addition.schema) ||
           !/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(addition.identity)
         ) {
@@ -1331,6 +1332,10 @@ function expectedCatalog(manifest, appliedMigrations, catalogFunctions) {
         const [schema, tableName] = addition.identity.split('.');
         expected.types.push(`${schema}.${tableName}`);
         expected.types.push(`${schema}._${tableName}`);
+      } else if (addition.kind === 'view') {
+        const [schema, name] = addition.identity.split('.');
+        expected.otherRelations.push(addition.identity);
+        expected.types.push(`${schema}.${name}`, `${schema}._${name}`);
       } else if (addition.kind === 'index') {
         expected.indexes.push(qualifyRelationObjectIdentity(addition));
       } else if (addition.kind === 'constraint') {

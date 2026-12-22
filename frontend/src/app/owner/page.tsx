@@ -191,6 +191,12 @@ export default async function OwnerOverviewPage() {
                 icon: <Database size={19} />,
               },
               {
+                href: '/owner/tenants',
+                title: 'Hogares',
+                description: 'Consultar hogares y períodos de prueba.',
+                icon: <Building2 size={19} />,
+              },
+              {
                 href: '/owner/system-health',
                 title: 'Estado del sistema',
                 description: 'Consultar dependencias y servicios.',
@@ -231,15 +237,11 @@ export default async function OwnerOverviewPage() {
           </p>
           <h3 className="mt-2 font-bistro-heading text-xl font-semibold">Módulos pendientes</h3>
           <p className="mt-2 text-sm leading-relaxed text-bistro-text-secondary">
-            La gestión de hogares y la moderación Premium aún no están
-            disponibles como herramientas administrativas completas.
+            La moderación Premium aún no está disponible como herramienta administrativa.
           </p>
           <div className="mt-5 space-y-3 border-t border-bistro-border pt-4 text-sm text-bistro-text-secondary">
             <p>
               Moderación Premium <span className="float-right text-xs">Pendiente</span>
-            </p>
-            <p>
-              Hogares <span className="float-right text-xs">Pendiente</span>
             </p>
           </div>
         </aside>

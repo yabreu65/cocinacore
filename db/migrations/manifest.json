@@ -1646,6 +1646,22 @@
           "identity": "global_book_editorial_classifications.editorial_revision_check"
         }
       ]
+    },
+    {
+      "id": "037",
+      "filename": "037_owner_household_directory.bootstrap.sql",
+      "lane": "bootstrap",
+      "sha256": "81b099e3b13a2147fa189eee6676927be38939c7c2ae723fa2164ff957822545",
+      "byteLength": 40138,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "view",
+          "schema": "public",
+          "identity": "public.owner_household_directory"
+        }
+      ]
     }
   ],
   "baselineObjects": {

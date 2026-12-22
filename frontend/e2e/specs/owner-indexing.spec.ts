@@ -59,7 +59,9 @@ test('ADM01 global model compatibility, attributable pages, authorization and re
     await page.keyboard.press('Escape');
     await page.getByRole('searchbox', { name: 'Buscar por título' }).fill('sin coincidencia adm01');
     await page.getByRole('button', { name: 'Filtrar' }).click();
-    await expect(page.getByText('No hay libros que coincidan con los filtros.')).toBeVisible();
+    await expect(page).toHaveURL(/q=sin(?:\+|%20)coincidencia(?:\+|%20)adm01/);
+    const result = page.getByRole('main').getByRole('region', { name: 'Estado por libro' });
+    await expect(result.getByText('No hay libros que coincidan con los filtros.', { exact: true })).toBeVisible();
   } finally {
     if (guarded) {
       await db.query('delete from public.global_books where id=$1', [id]);

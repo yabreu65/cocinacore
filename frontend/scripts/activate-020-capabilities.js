@@ -100,8 +100,8 @@ function loadTrustedMigration020({ repositoryRoot = REPOSITORY_ROOT } = {}) {
       !SHA256.test(migration.sha256 || '') ||
       !Number.isSafeInteger(migration.byteLength) ||
       migration.transactional !== 'required' ||
-      migration.lane !== (['029_owner_metrics_guard.bootstrap.sql','035_owner_customer_metrics.bootstrap.sql'].includes(migration.filename) ? 'bootstrap' : 'migration') ||
-      Boolean(match[2]) !== (['029_owner_metrics_guard.bootstrap.sql','035_owner_customer_metrics.bootstrap.sql'].includes(migration.filename))
+      migration.lane !== (['029_owner_metrics_guard.bootstrap.sql','035_owner_customer_metrics.bootstrap.sql','037_owner_household_directory.bootstrap.sql'].includes(migration.filename) ? 'bootstrap' : 'migration') ||
+      Boolean(match[2]) !== (['029_owner_metrics_guard.bootstrap.sql','035_owner_customer_metrics.bootstrap.sql','037_owner_household_directory.bootstrap.sql'].includes(migration.filename))
     ) {
       throw activationError('ACTIVATION_MANIFEST_INVALID');
     }

@@ -33,13 +33,13 @@ const navItems: OwnerNavItem[] = [
   { href: '/owner/global-pdfs/upload', label: 'Cargar PDF', icon: <Upload size={18} /> },
   { href: '/owner/system-health', label: 'Estado del sistema', icon: <Activity size={18} /> },
   { href: '/owner/indexing', label: 'Indexación', icon: <Database size={18} /> },
+  { href: '/owner/tenants', label: 'Hogares', icon: <Building2 size={18} /> },
   {
     href: '/owner/premium-moderation',
     label: 'Moderación Premium',
     icon: <Flag size={18} />,
     pending: true,
   },
-  { href: '/owner/tenants', label: 'Hogares', icon: <Building2 size={18} />, pending: true },
 ];
 
 const mobileTabs = [
@@ -149,7 +149,7 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
               const active = item.href === pathname;
               return (
                 <div key={item.href}>
-                  {index === 6 ? (
+                  {index === 7 ? (
                     <p className="mt-5 px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-bistro-cream/65">
                       En preparación
                     </p>

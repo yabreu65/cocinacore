@@ -195,24 +195,25 @@ function checkCandidate({ candidateRoot, releaseSha }) {
   const entries = manifest.migrations;
   // Historical release authorization remains bound to exactly 001–020.
   // CI may validate separately pinned successor artifacts through 033.
-  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const archiveSuccessor = !releaseSha && [28, 29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const metricsGuardSuccessor = !releaseSha && [29, 30, 31, 32, 33, 34,35,36].includes(entries.length);
-  const budgetSuccessor = !releaseSha && [30,31,32,33,34,35,36].includes(entries.length);
-  const leftoversSuccessor = !releaseSha && [31,32,33,34,35,36].includes(entries.length);
-  const fortnightSuccessor = !releaseSha && [32,33,34,35,36].includes(entries.length);
-  const householdMarketSuccessor = !releaseSha && [33, 34,35,36].includes(entries.length);
-  const openaiUsageSuccessor = !releaseSha && [34,35,36].includes(entries.length);
-  const ownerCustomerMetricsSuccessor = !releaseSha && [35,36].includes(entries.length);
-  const editorialClassificationSuccessor = !releaseSha && entries.length === 36;
+  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const archiveSuccessor = !releaseSha && [28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const metricsGuardSuccessor = !releaseSha && [29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
+  const budgetSuccessor = !releaseSha && [30,31,32,33,34,35,36,37].includes(entries.length);
+  const leftoversSuccessor = !releaseSha && [31,32,33,34,35,36,37].includes(entries.length);
+  const fortnightSuccessor = !releaseSha && [32,33,34,35,36,37].includes(entries.length);
+  const householdMarketSuccessor = !releaseSha && [33, 34,35,36,37].includes(entries.length);
+  const openaiUsageSuccessor = !releaseSha && [34,35,36,37].includes(entries.length);
+  const ownerCustomerMetricsSuccessor = !releaseSha && [35,36,37].includes(entries.length);
+  const editorialClassificationSuccessor = !releaseSha && [36,37].includes(entries.length);
+  const householdsSuccessor = !releaseSha && entries.length === 37;
   if (
-    entries.length !== (editorialClassificationSuccessor ? 36 : ownerCustomerMetricsSuccessor ? 35 : openaiUsageSuccessor ? 34 : householdMarketSuccessor ? 33 : fortnightSuccessor ? 32 : leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
+    entries.length !== (householdsSuccessor ? 37 : editorialClassificationSuccessor ? 36 : ownerCustomerMetricsSuccessor ? 35 : openaiUsageSuccessor ? 34 : householdMarketSuccessor ? 33 : fortnightSuccessor ? 32 : leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
     entries.slice(0, 20).some((entry, index) => entry.id !== expectedIds[index])
   )
     fail("manifest migration sequence must contain the exact 001 through 020 prefix");
@@ -408,6 +409,13 @@ function checkCandidate({ candidateRoot, releaseSha }) {
     const inventory = readCandidate("frontend/scripts/activated-capabilities-036-inventory.sql", candidateRoot, releaseSha);
     if (JSON.stringify(entries[35]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(inventory) !== "b9966589815fafb96fb138a48aca01f7faae1c338e6d47061487b29eb6253e8a") fail("unreviewed migration 036 successor");
     console.log("PASS exact 036 successor in working-tree artifact check only");
+  }
+  if (householdsSuccessor) {
+    const expected = {"id":"037","filename":"037_owner_household_directory.bootstrap.sql","lane":"bootstrap","sha256":"81b099e3b13a2147fa189eee6676927be38939c7c2ae723fa2164ff957822545","byteLength":40138,"transactional":"required","legacyChecksumBackfillAllowed":false,"catalogAdditions":[{"kind":"view","schema":"public","identity":"public.owner_household_directory"}]};
+    const file = readCandidate("db/migrations/037_owner_household_directory.bootstrap.sql", candidateRoot, releaseSha);
+    const inventory = readCandidate("frontend/scripts/activated-capabilities-037-inventory.sql", candidateRoot, releaseSha);
+    if (JSON.stringify(entries[36]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(inventory) !== "e7d2b022ab90d1caec60ed04557218fa5b5697246e4791ae261e074bbf3675aa") fail("unreviewed migration 037 successor");
+    console.log("PASS exact 037 successor in working-tree artifact check only");
   }
   for (const id of expectedIds.slice(0, 19)) {
     const entry = entries.find((candidate) => candidate.id === id);

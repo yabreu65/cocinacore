@@ -162,3 +162,119 @@ export async function getOwnerMetrics(): Promise<OwnerMetrics> {
     client?.release();
   }
 }
+
+export const householdTrialStates = ['En prueba', 'Prueba vencida', 'Bloqueo registrado', 'Prueba programada', 'Sin fechas válidas'] as const;
+export type HouseholdTrialState = typeof householdTrialStates[number];
+
+export interface OwnerHousehold {
+  id: string;
+  name: string;
+  created_at: string;
+  trial_started_at: string | null;
+  trial_ends_at: string | null;
+  customer_count: number;
+  trial_status: HouseholdTrialState;
+}
+
+interface DirectoryRow {
+  expected_count: string | null;
+  total: string;
+  in_trial: string;
+  expired: string;
+  blocked: string;
+  matching: string;
+  page: string;
+  household_id: string | null;
+  household_name: string | null;
+  created_at: string | null;
+  trial_started_at: string | null;
+  trial_ends_at: string | null;
+  customer_count: string | null;
+  trial_status: HouseholdTrialState | null;
+}
+
+function directoryCount(value: string | null): number {
+  if (typeof value !== 'string' || !/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    throw new Error('Invalid household directory count.');
+  }
+  return Number(value);
+}
+
+export const HOUSEHOLDS_PAGE_SIZE = 24;
+
+/** Read only after verifying the authenticated platform-owner session. No auth-lane fallback. */
+export async function getOwnerHouseholds(filters: { q: string; status: HouseholdTrialState | ''; page: number }) {
+  if (process.env.COCINACORE_OWNER_METRICS_DB_ENABLED !== 'true') {
+    throw new Error('Household directory requires the isolated metrics capability.');
+  }
+  if (filters.q.length > 120 || !Number.isSafeInteger(filters.page) || filters.page < 1 || filters.page > 1000000 ||
+      (filters.status !== '' && !householdTrialStates.includes(filters.status))) {
+    throw new Error('Invalid household directory filters.');
+  }
+  try {
+    const result = await getMetricsPool().query<DirectoryRow>(`
+      with directory as materialized (
+        select household_id, household_name, created_at, trial_started_at, trial_ends_at, customer_count,
+          case
+            when trial_soft_blocked_at is not null then 'Bloqueo registrado'
+            when trial_started_at is null or trial_ends_at is null or trial_ends_at <= trial_started_at then 'Sin fechas válidas'
+            when trial_started_at > now() then 'Prueba programada'
+            when trial_ends_at <= now() then 'Prueba vencida'
+            else 'En prueba'
+          end as trial_status
+        from public.owner_household_directory
+      ), summary as (
+        select count(*) as total,
+          count(*) filter (where trial_status='En prueba') as in_trial,
+          count(*) filter (where trial_status='Prueba vencida') as expired,
+          count(*) filter (where trial_status='Bloqueo registrado') as blocked
+        from directory
+      ), matches as materialized (
+        select * from directory
+        where ($1='' or strpos(lower(household_name),lower($1))>0)
+          and ($2='' or trial_status=$2)
+      ), pagination as (
+        select count(*) as matching,
+          least($3::bigint, greatest(1, (count(*)+$4::bigint-1)/$4::bigint)) as page from matches
+      )
+      select m.tenants::text as expected_count, s.total::text, s.in_trial::text, s.expired::text, s.blocked::text,
+        p.matching::text, p.page::text, d.household_id, d.household_name, d.created_at::text,
+        d.trial_started_at::text, d.trial_ends_at::text, d.customer_count::text, d.trial_status
+      from public.owner_global_metrics m cross join summary s cross join pagination p
+      left join lateral (
+        select * from matches order by created_at desc, household_id
+        limit $4 offset (p.page-1)*$4
+      ) d on true
+      order by d.created_at desc nulls last,d.household_id
+    `, [filters.q, filters.status, filters.page, HOUSEHOLDS_PAGE_SIZE]);
+    const first = result.rows[0];
+    if (!first) throw new Error('Household directory unavailable.');
+    const total = directoryCount(first.total);
+    if (directoryCount(first.expected_count) !== total) throw new Error('Household directory count mismatch.');
+    const matching = directoryCount(first.matching);
+    const page = directoryCount(first.page);
+    const households: OwnerHousehold[] = result.rows.flatMap((row) => {
+      if (row.household_id === null && matching === 0) return [];
+      if (!row.household_id || row.household_name === null || !row.created_at || !row.trial_status ||
+          !householdTrialStates.includes(row.trial_status)) throw new Error('Invalid household directory row.');
+      const count = directoryCount(row.customer_count);
+      if (count < 1) throw new Error('Invalid customer count.');
+      return [{
+        id: row.household_id, name: row.household_name, created_at: row.created_at,
+        trial_started_at: row.trial_started_at, trial_ends_at: row.trial_ends_at,
+        customer_count: count, trial_status: row.trial_status,
+      }];
+    });
+    if (households.length !== Math.min(HOUSEHOLDS_PAGE_SIZE, Math.max(0, matching - (page - 1) * HOUSEHOLDS_PAGE_SIZE))) {
+      throw new Error('Incomplete household directory.');
+    }
+    return {
+      total, inTrial: directoryCount(first.in_trial), expired: directoryCount(first.expired),
+      blocked: directoryCount(first.blocked), matching, page,
+      pages: Math.max(1, Math.ceil(matching / HOUSEHOLDS_PAGE_SIZE)), households,
+    };
+  } catch (error) {
+    serverLogger.error('owner.households.query_failed', { reason: getSafeErrorReason(error) });
+    throw new Error('Household directory is unavailable.');
+  }
+}

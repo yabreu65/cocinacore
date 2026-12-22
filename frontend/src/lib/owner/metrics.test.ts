@@ -21,7 +21,7 @@ describe('fixed owner metrics connection', () => {
     vi.stubEnv('COCINACORE_OWNER_METRICS_DB_ENABLED', 'true');
     mocks.connect.mockResolvedValue({ query: mocks.clientQuery, release: mocks.release });
     mocks.pool.mockImplementation(function () {
-      return { connect: mocks.connect, on: vi.fn() };
+      return { connect: mocks.connect, query: mocks.clientQuery, on: vi.fn() };
     });
     mocks.clientQuery.mockResolvedValue({
       rows: [
@@ -45,6 +45,36 @@ describe('fixed owner metrics connection', () => {
       'select tenants, users, books, pdfs, chunks, reports, owners from public.owner_global_metrics'
     );
     expect(mocks.release).toHaveBeenCalledOnce();
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('returns only the directory projection with parameterized filters through the dedicated lane', async () => {
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [{
+      expected_count: '1', total: '1', in_trial: '1', expired: '0', blocked: '0',
+      matching: '1', page: '1', household_id: 'test-id', household_name: 'Test',
+      created_at: '2026-12-01T00:00:00Z', trial_started_at: '2026-12-01T00:00:00Z',
+      trial_ends_at: '2027-01-01T00:00:00Z', customer_count: '2', trial_status: 'En prueba',
+    }] });
+    const { getOwnerHouseholds } = await import('./metrics');
+    const report = await getOwnerHouseholds({ q: "test' OR 1=1", status: 'En prueba', page: 1 });
+    expect(report.total).toBe(1);
+    expect(report.households[0].customer_count).toBe(2);
+    expect(mocks.clientQuery).toHaveBeenCalledWith(expect.stringContaining('public.owner_household_directory'), ["test' OR 1=1", 'En prueba', 1, 24]);
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('does not present an empty directory when the guard fails or when counts disagree', async () => {
+    const { getOwnerHouseholds } = await import('./metrics');
+    const row = { expected_count: null, total: '0', in_trial: '0', expired: '0', blocked: '0', matching: '0', page: '1', household_id: null };
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [row] });
+    await expect(getOwnerHouseholds({ q: '', status: '', page: 1 })).rejects.toThrow('Household directory is unavailable');
+    mocks.clientQuery.mockResolvedValueOnce({ rows: [{ ...row, expected_count: '1' }] });
+    await expect(getOwnerHouseholds({ q: '', status: '', page: 1 })).rejects.toThrow('Household directory is unavailable');
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('never falls back to the authentication or runtime lane for the directory', async () => {
+    vi.stubEnv('COCINACORE_OWNER_METRICS_DB_ENABLED', 'false');
+    const { getOwnerHouseholds } = await import('./metrics');
+    await expect(getOwnerHouseholds({ q: '', status: '', page: 1 })).rejects.toThrow('isolated metrics capability');
+    expect(mocks.pool).not.toHaveBeenCalled();
     expect(mocks.query).not.toHaveBeenCalled();
   });
   it('fails closed without a valid separate URL', async () => {

@@ -849,3 +849,7 @@ test('provisioner resolves 035 after the owner customer metrics migration', () =
 test('provisioner resolves 036 after editorial classification', () => {
   assert.equal(resolveCapabilityAttestationVersion(new Set(['035_owner_customer_metrics.bootstrap.sql', '036_global_book_editorial_classifications.sql'])), '036');
 });
+
+test('provisioner resolves 037 after the household directory bootstrap', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['036_global_book_editorial_classifications.sql', '037_owner_household_directory.bootstrap.sql'])), '037');
+});
