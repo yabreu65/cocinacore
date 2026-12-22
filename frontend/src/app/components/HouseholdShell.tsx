@@ -23,19 +23,24 @@ import { activeHouseholdRoute, householdNavigation, isHouseholdRoute } from './h
 const mobileTabs = [
   { href: '/app', label: 'Inicio', icon: LayoutGrid },
   { href: '/recipes', label: 'Recetas', icon: BookOpen },
+  { href: '/library', label: 'Biblioteca', icon: LibraryBig },
   { href: '/meal-planner', label: 'Planificar', icon: CalendarDays },
   { href: '/shopping-list', label: 'Compras', icon: ShoppingCart },
 ] as const;
 
 function isMobileTabActive(pathname: string, href: string): boolean {
-  if (href === '/app') return pathname === '/app';
+  if (href === '/app')
+    return (
+      pathname === '/app' ||
+      (pathname.startsWith('/app/') && !pathname.startsWith('/app/cooking-intent'))
+    );
   if (href === '/recipes')
     return (
       pathname === '/app/cooking-intent' ||
       pathname === '/recipes' ||
       (pathname.startsWith('/recipes/') && !pathname.startsWith('/recipes/inventory'))
     );
-  return pathname === href;
+  return pathname === href || pathname.startsWith(href + '/');
 }
 
 const icons = {
@@ -122,15 +127,23 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const moreSelected =
-    isHouseholdRoute(pathname) &&
-    !mobileTabs.some((item) => isMobileTabActive(pathname, item.href));
+  const activeSection = householdNavigation.find(
+    (item) => item.href === activeHouseholdRoute(pathname)
+  );
+  const sectionTitle = activeSection?.label ?? 'Tu cocina';
   const dialogRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
     const trigger = triggerRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const onResize = () => {
+      if (desktop.matches) setMenuOpen(false);
+    };
+    desktop.addEventListener('change', onResize);
     dialogRef.current
       ?.querySelector<HTMLButtonElement>('[aria-label="Cerrar menú de navegación"]')
       ?.focus();
@@ -159,7 +172,9 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      trigger?.focus();
+      desktop.removeEventListener('change', onResize);
+      document.body.style.overflow = previousOverflow;
+      if (!desktop.matches) trigger?.focus();
     };
   }, [menuOpen]);
 
@@ -182,14 +197,36 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen bg-bistro-page md:flex">
-      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-bistro-border bg-bistro-surface px-4 py-3 md:hidden">
-        <Link
-          href="/app"
-          className="font-bistro-heading text-xl font-bold text-bistro-action-primary"
-        >
-          CocinaCore
-        </Link>
-        <span className="text-xs font-semibold text-bistro-text-secondary">Tu cocina</span>
+      <header
+        aria-label="Encabezado de CocinaCore"
+        inert={menuOpen || undefined}
+        className="sticky top-0 z-30 border-b border-white/15 bg-bistro-inverse px-3 pt-[env(safe-area-inset-top)] text-bistro-cream shadow-sm md:hidden"
+      >
+        <div className="flex min-h-14 items-center justify-between gap-2">
+          <Link
+            href="/app"
+            className="min-w-0 font-bistro-heading text-lg font-bold text-bistro-champagne"
+          >
+            CocinaCore
+          </Link>
+          <span
+            className="min-w-0 flex-1 truncate text-right text-xs font-semibold"
+            aria-hidden="true"
+          >
+            {sectionTitle}
+          </span>
+          <button
+            type="button"
+            ref={triggerRef}
+            aria-label="Abrir menú de navegación"
+            aria-controls={menuOpen ? 'mobile-household-menu' : undefined}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+            className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/25 text-bistro-cream focus-visible:outline-2 focus-visible:outline-bistro-champagne"
+          >
+            <Menu className="size-5" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {menuOpen ? (
@@ -209,7 +246,7 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
           />
           <aside
             id="mobile-household-menu"
-            className="bistro-focus-dark absolute inset-y-0 left-0 flex w-[min(85vw,19rem)] flex-col overflow-y-auto border-r border-white/15 bg-[var(--sidebar-background)] p-5 shadow-2xl"
+            className="bistro-focus-dark absolute inset-y-0 left-0 flex w-[min(85vw,19rem)] flex-col overflow-y-auto overscroll-contain border-r border-white/15 bg-[var(--sidebar-background)] p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl"
           >
             <div className="mb-6 flex items-center justify-between gap-2">
               <span className="font-bistro-heading text-xl font-bold text-bistro-champagne">
@@ -234,14 +271,23 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
         </div>
       ) : null}
 
-      <aside className="bistro-focus-dark sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-white/15 bg-[var(--sidebar-background)] p-4 md:flex">
+      <aside
+        inert={menuOpen || undefined}
+        className="bistro-focus-dark sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-white/15 bg-[var(--sidebar-background)] p-4 md:flex"
+      >
         <SidebarContents pathname={pathname} onLogout={() => void logout()} />
       </aside>
 
-      <div className="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0">{children}</div>
+      <div
+        inert={menuOpen || undefined}
+        className="min-w-0 flex-1 pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-0"
+      >
+        {children}
+      </div>
 
       <nav
         aria-label="Navegación rápida"
+        inert={menuOpen || undefined}
         className="fixed inset-x-0 bottom-0 z-40 border-t border-bistro-border bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(22,17,13,0.08)] backdrop-blur-md md:hidden"
       >
         <div className="grid grid-cols-5 gap-0.5 px-1 pt-1">
@@ -252,7 +298,7 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-bistro-action-primary ${
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[10px] font-semibold sm:text-[11px] focus-visible:outline-2 focus-visible:outline-bistro-action-primary ${
                   active
                     ? 'bg-bistro-surface-warm text-bistro-action-primary'
                     : 'text-bistro-text-secondary hover:bg-bistro-page'
@@ -263,23 +309,6 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
               </Link>
             );
           })}
-          <button
-            type="button"
-            ref={triggerRef}
-            aria-label="Abrir menú de navegación"
-            aria-controls="mobile-household-menu"
-            aria-expanded={menuOpen}
-            aria-current={moreSelected ? 'page' : undefined}
-            onClick={() => setMenuOpen(true)}
-            className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[11px] font-semibold focus-visible:outline-2 focus-visible:outline-bistro-action-primary ${
-              moreSelected
-                ? 'bg-bistro-surface-warm text-bistro-action-primary'
-                : 'text-bistro-text-secondary hover:bg-bistro-page'
-            }`}
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-            <span>Más</span>
-          </button>
         </div>
       </nav>
     </div>

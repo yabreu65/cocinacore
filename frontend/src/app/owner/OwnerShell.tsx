@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
   LogOut,
+  Menu,
   Building2,
   ChevronDown,
   ChevronRight,
@@ -46,12 +47,19 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const [logoutError, setLogoutError] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const mobileMenuRef = useRef<HTMLDetailsElement>(null);
+  const closeMobileMenu = () => {
+    if (mobileMenuRef.current) mobileMenuRef.current.open = false;
+  };
   const logout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
     setLogoutError(false);
     try {
-      const response = await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+      const response = await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+      });
       if (!response.ok) throw new Error('logout_failed');
       router.replace('/login');
       router.refresh();
@@ -117,71 +125,93 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
-          <button type="button" onClick={() => void logout()} disabled={loggingOut} className="mt-auto flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-bistro-cream hover:bg-white/10">
-              <LogOut size={16} aria-hidden="true" /> Cerrar sesión
-            </button>
+          <button
+            type="button"
+            onClick={() => void logout()}
+            disabled={loggingOut}
+            className="mt-auto flex min-h-11 items-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-bistro-cream hover:bg-white/10"
+          >
+            <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+          </button>
         </aside>
 
         <section className="min-w-0 flex-1">
-          <header className="mb-5 overflow-hidden rounded-[26px] border border-bistro-border bg-white px-5 py-4 text-bistro-text-primary shadow-sm sm:px-7 sm:py-5 lg:mb-7">
-            <div className="flex items-start justify-between gap-4">
+          <header className="sticky top-0 z-30 mb-4 rounded-2xl border border-bistro-border bg-bistro-inverse px-3 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-white shadow-sm lg:static lg:mb-7 lg:rounded-[26px] lg:bg-white lg:px-7 lg:py-5 lg:text-bistro-text-primary">
+            <div className="flex items-center justify-between gap-2 lg:gap-4">
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-bistro-action-secondary">
-                  CocinaCore / Administración de plataforma
+                <p className="text-[11px] font-semibold text-bistro-champagne lg:font-bold lg:uppercase lg:tracking-[0.14em] lg:text-bistro-action-secondary">
+                  CocinaCore · Administración
                 </p>
-                <h1 className="mt-2 font-bistro-heading text-2xl font-semibold sm:text-3xl">
+                <h1 className="mt-0.5 font-bistro-heading text-lg font-semibold leading-tight lg:mt-2 lg:text-3xl">
                   {currentTitle}
                 </h1>
               </div>
-              <button type="button" onClick={() => void logout()} disabled={loggingOut} className="hidden min-h-11 shrink-0 items-center gap-2 rounded-xl border border-bistro-border px-4 text-sm font-medium text-bistro-text-secondary hover:bg-bistro-page sm:inline-flex lg:hidden">
-              <LogOut size={16} aria-hidden="true" /> Cerrar sesión
-            </button>
-            </div>
-
-            <details className="group mt-4 rounded-2xl border border-bistro-border bg-bistro-page lg:hidden">
-              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 text-sm font-semibold marker:hidden [&::-webkit-details-marker]:hidden">
-                <span>Explorar secciones</span>
-                <ChevronDown
-                  size={19}
-                  aria-hidden="true"
-                  className="transition-transform group-open:rotate-180"
-                />
-              </summary>
-              <nav
-                aria-label="Administración móvil"
-                className="grid grid-cols-2 gap-2 border-t border-bistro-border p-3"
+              <details
+                ref={mobileMenuRef}
+                className="group shrink-0 lg:hidden"
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape') return;
+                  closeMobileMenu();
+                  mobileMenuRef.current?.querySelector('summary')?.focus();
+                }}
+                onBlur={(event) => {
+                  if (!event.currentTarget.contains(event.relatedTarget)) closeMobileMenu();
+                }}
               >
-                {navItems.map((item) => {
-                  const active = item.href === pathname;
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      aria-current={active ? 'page' : undefined}
-                      className={
-                        'flex min-h-12 min-w-0 items-center gap-2 rounded-xl px-3 py-3 text-xs font-semibold ' +
-                        (active
-                          ? 'bg-bistro-action-primary text-white'
-                          : 'bg-white text-bistro-text-primary hover:bg-bistro-surface-warm')
-                      }
-                    >
-                      <span className="shrink-0" aria-hidden="true">
-                        {item.icon}
-                      </span>
-                      <span className="min-w-0">
-                        {item.label}
-                        {item.pending ? ' · Pendiente' : ''}
-                      </span>
-                    </Link>
-                  );
-                })}
-              </nav>
-            </details>
-            <button type="button" onClick={() => void logout()} disabled={loggingOut} className="mt-2 inline-flex min-h-10 items-center gap-2 text-xs font-medium text-bistro-text-secondary sm:hidden">
-              <LogOut size={14} aria-hidden="true" /> Cerrar sesión
-            </button>
+                <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl border border-white/25 px-3 text-sm font-semibold marker:hidden [&::-webkit-details-marker]:hidden">
+                  <Menu size={18} aria-hidden="true" />
+                  <span>Menú</span>
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className="transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <div className="absolute inset-x-0 top-full mt-2 max-h-[calc(100dvh-7rem)] overflow-y-auto overscroll-contain rounded-2xl border border-bistro-border bg-white p-2 text-bistro-text-primary shadow-lg">
+                  <nav aria-label="Administración móvil" className="grid gap-1 sm:grid-cols-2">
+                    {navItems.map((item) => {
+                      const active = item.href === pathname;
+                      return (
+                        <Link
+                          key={item.href}
+                          href={item.href}
+                          onClick={closeMobileMenu}
+                          aria-current={active ? 'page' : undefined}
+                          className={
+                            'flex min-h-12 min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold ' +
+                            (active
+                              ? 'bg-bistro-action-primary text-white'
+                              : 'bg-bistro-page text-bistro-text-primary hover:bg-bistro-surface-warm')
+                          }
+                        >
+                          <span className="shrink-0" aria-hidden="true">
+                            {item.icon}
+                          </span>
+                          <span className="min-w-0">
+                            {item.label}
+                            {item.pending ? ' · Pendiente' : ''}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </nav>
+                  <button
+                    type="button"
+                    onClick={() => void logout()}
+                    disabled={loggingOut}
+                    className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-xl border border-bistro-border px-3 text-sm font-semibold text-bistro-text-secondary"
+                  >
+                    <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+                  </button>
+                </div>
+              </details>
+            </div>
           </header>
-          {logoutError && <p role="alert" className="mb-3 text-sm text-bistro-danger">No se pudo cerrar la sesión. Volvé a intentar.</p>}
+          {logoutError && (
+            <p role="alert" className="mb-3 text-sm text-bistro-danger">
+              No se pudo cerrar la sesión. Volvé a intentar.
+            </p>
+          )}
           {children}
         </section>
       </div>
