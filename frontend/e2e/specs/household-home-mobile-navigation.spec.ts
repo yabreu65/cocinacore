@@ -36,6 +36,15 @@ test.describe('UX mobile: Inicio y navegación del hogar', () => {
 
     const header = page.getByRole('banner', { name: 'Encabezado de CocinaCore' });
     const more = header.getByRole('button', { name: 'Abrir menú de navegación' });
+    const green = await header.evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(green).not.toBe('rgba(0, 0, 0, 0)');
+    await expect(quick).toHaveCSS('background-color', green);
+    const selectedColor = await quick
+      .getByRole('link', { name: 'Inicio' })
+      .evaluate((node) => getComputedStyle(node).backgroundColor);
+    expect(selectedColor).not.toBe(green);
+    expect(selectedColor).not.toBe('rgba(0, 0, 0, 0)');
+
     await expect(quick.getByRole('link')).toHaveCount(5);
     await expect(more).toBeVisible();
     expect((await more.boundingBox())!.y).toBeLessThan(60);
@@ -43,6 +52,11 @@ test.describe('UX mobile: Inicio y navegación del hogar', () => {
     const dialog = page.getByRole('dialog', { name: 'Menú de navegación' });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole('link', { name: 'Perfil' })).toBeVisible();
+    await expect(dialog.getByRole('link', { name: 'Inicio', exact: true })).toHaveCSS(
+      'background-color',
+      selectedColor
+    );
+
     await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden');
     await expect(page.locator('header[aria-label="Encabezado de CocinaCore"]')).toHaveAttribute(
       'inert',
@@ -66,6 +80,12 @@ test.describe('UX mobile: Inicio y navegación del hogar', () => {
       await page.setViewportSize({ width, height: width === 320 ? 667 : 844 });
       await expect(more).toBeVisible();
       await expect(quick.getByRole('link', { name: 'Biblioteca' })).toBeVisible();
+      await expect(quick).toHaveCSS('background-color', green);
+      await expect(quick.getByRole('link', { name: 'Biblioteca' })).toHaveCSS(
+        'background-color',
+        selectedColor
+      );
+
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
       ).toBeLessThanOrEqual(1);

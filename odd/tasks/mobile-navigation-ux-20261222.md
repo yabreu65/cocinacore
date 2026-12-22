@@ -22,3 +22,12 @@ Base: ab5f8c5dad76b2070bd58eb3ebdf493dbd04dad5. Alcance: OwnerShell, su E2E, pru
 - Tests  3124 passed | 139 skipped (3263)
 - 5 passed (2.5m)
 - Diff revisado: solo presentación/navegación de administración y su prueba; no se modifican permisos, APIs, dependencias ni esquema. Aceptación visual local pendiente.
+
+## UX04.2 — Unificación del footer móvil del cliente (aprobado por el propietario)
+Base: da80fa2ff715a9d8093b6cacadcfeeb594831914. Alcance: HouseholdShell, su E2E y este registro. Aplicar exactamente la paleta de la barra administrativa (verde inverso, crema, selección champagne, foco champagne), preservando los cinco destinos, accesibilidad, área segura, posición y comportamiento en desktop. Comprobar equivalencia de colores con el encabezado y selección del menú, 320/390/430, interacción de rutas y desktop. Sin cambios de datos, esquema, API, permisos, proveedores, dependencias, staging ni producción.
+
+### Evidencia UX04.2
+- TypeScript, ESLint y Vitest completos correctos. E2E con PostgreSQL/Redis desechables, correo capturado, proveedor simulado. Sin escrituras a datos reales.
+- Tests  3124 passed | 139 skipped (3263)
+- 5 passed (2.6m)
+- Diff revisado: solo estilo de navegación del cliente y su prueba; no se modifican permisos, APIs, dependencias ni esquema. Aceptación visual local pendiente.

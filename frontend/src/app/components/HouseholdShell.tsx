@@ -288,7 +288,7 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
       <nav
         aria-label="Navegación rápida"
         inert={menuOpen || undefined}
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-bistro-border bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_rgba(22,17,13,0.08)] backdrop-blur-md md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/15 bg-bistro-inverse pb-[env(safe-area-inset-bottom)] text-bistro-cream shadow-[0_-8px_24px_rgba(22,17,13,0.08)] md:hidden"
       >
         <div className="grid grid-cols-5 gap-0.5 px-1 pt-1">
           {mobileTabs.map(({ href, label, icon: Icon }) => {
@@ -298,10 +298,10 @@ export default function HouseholdShell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[10px] font-semibold sm:text-[11px] focus-visible:outline-2 focus-visible:outline-bistro-action-primary ${
+                className={`flex min-h-14 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 text-[10px] font-semibold sm:text-[11px] focus-visible:outline-2 focus-visible:outline-bistro-champagne ${
                   active
-                    ? 'bg-bistro-surface-warm text-bistro-action-primary'
-                    : 'text-bistro-text-secondary hover:bg-bistro-page'
+                    ? 'bg-bistro-champagne text-bistro-text-primary'
+                    : 'text-bistro-cream hover:bg-white/10 hover:text-white'
                 }`}
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
