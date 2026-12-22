@@ -83,7 +83,7 @@ describe('owner dashboard presentation', () => {
       expect(markup).toContain(`href="${route}"`);
     }
     expect(markup).toContain('Módulos pendientes');
-    expect(markup).not.toContain('href="/owner/indexing"');
+    expect(markup).toContain('href="/owner/indexing"');
     expect(markup).not.toContain('href="/owner/tenants"');
     expect(markup).not.toContain('href="/owner/premium-moderation"');
   });
@@ -137,7 +137,7 @@ describe('owner dashboard presentation', () => {
   });
 
   it('does not promise unavailable management features in placeholder screens', () => {
-    const markup = renderToStaticMarkup(<OwnerSectionPlaceholder title="Indexación" description="Estado previsto" />);
+    const markup = renderToStaticMarkup(<OwnerSectionPlaceholder title="Hogares" description="Estado previsto" />);
     expect(markup).toContain('Módulo pendiente de implementación');
     expect(markup).toContain('todavía no ofrece funciones de gestión');
   });
