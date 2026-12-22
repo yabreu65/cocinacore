@@ -148,8 +148,29 @@ test('L03 catalog facets, exact selection, RAG isolation, cache and mobile sourc
     await expect(discovery.getByRole('button', { name: /Mediterráneo.*3 libros/ })).toBeVisible();
     await expect(discovery.getByRole('button', { name: /Europa.*3 libros/ })).toBeVisible();
     await expect(discovery.getByRole('button', { name: 'Por clasificar · 1' })).toBeVisible();
+    const showRegions = discovery.getByRole('button', { name: 'Ver todas las regiones' });
+    await expect(discovery.getByRole('button', { name: /Asia.*1 libro/ })).toBeHidden();
+    await showRegions.click();
+    await expect(discovery.getByRole('button', { name: /Asia.*1 libro/ })).toBeVisible();
+    await discovery.getByRole('button', { name: 'Mostrar menos regiones' }).click();
+    await expect(discovery.getByRole('button', { name: /Asia.*1 libro/ })).toBeHidden();
     await discovery.getByRole('button', { name: /Mediterráneo.*3 libros/ }).click();
     console.log('L03: region selected');
+    const results = page.getByRole('heading', { name: 'Catálogo CocinaCore', exact: true });
+    await expect(results).toBeFocused();
+    await expect
+      .poll(async () => {
+        const [heading, banner] = await Promise.all([
+          results.boundingBox(),
+          page.getByRole('banner', { name: 'Encabezado de CocinaCore' }).boundingBox(),
+        ]);
+        return heading && banner ? heading.y - (banner.y + banner.height) : -1;
+      })
+      .toBeGreaterThanOrEqual(0);
+    const showFilters = page.getByRole('button', { name: 'Mostrar filtros' });
+    await expect(page.getByRole('combobox', { name: /^País/ })).toBeHidden();
+    await showFilters.click();
+    await expect(page.getByRole('combobox', { name: /^País/ })).toBeVisible();
     await page.getByRole('combobox', { name: /^País/ }).selectOption('espana');
     console.log('L03: country selected');
     await page.getByRole('combobox', { name: /^Especialidad/ }).selectOption('meat-fish');
@@ -158,7 +179,11 @@ test('L03 catalog facets, exact selection, RAG isolation, cache and mobile sourc
       await expect(page.getByText(book.title, { exact: true })).toHaveCount(1);
     for (const book of books.slice(2))
       await expect(page.getByText(book.title, { exact: true })).toHaveCount(0);
-    await noOverflow(page);
+    for (const width of [320, 390, 430]) {
+      await page.setViewportSize({ width, height: width === 320 ? 667 : 844 });
+      await noOverflow(page);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
     expect((await inspect(page)).requests).toHaveLength(0);
     console.log('L03: country and specialty intersection passed');
     await page.getByRole('link', { name: 'Consultar 2 libros' }).click();

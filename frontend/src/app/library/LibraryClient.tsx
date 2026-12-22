@@ -95,6 +95,8 @@ export function LibraryClient({
   const [specialty, setSpecialty] = useState<SpecialtyId | ''>('');
   const [limit, setLimit] = useState(BOOK_PAGE_SIZE);
   const filtersRef = useRef<HTMLElement>(null);
+  const resultsRef = useRef<HTMLHeadingElement>(null);
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const privateMatches = filterPrivateBooks(privateBooks, query, state);
   const facets = catalogFacetCounts(catalog, { query, region, country, specialty });
   const catalogMatches = facets.matches;
@@ -125,9 +127,11 @@ export function LibraryClient({
     setSpecialty(next);
     setLimit(BOOK_PAGE_SIZE);
   }
-  function goToFilters() {
-    filtersRef.current?.focus({ preventScroll: true });
-    filtersRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  function goToResults() {
+    requestAnimationFrame(() => {
+      resultsRef.current?.focus({ preventScroll: true });
+      resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
   }
   function clear() {
     setQuery('');
@@ -139,25 +143,26 @@ export function LibraryClient({
   }
   function selectTab(next: typeof tab) {
     setTab(next);
+    setAdvancedFiltersOpen(false);
     clear();
   }
   const current = tab === 'mine' ? privateMatches : catalogMatches;
   return (
-    <main className="texture-paper min-h-screen bg-bistro-page px-4 py-4 text-bistro-text-primary md:px-6">
-      <section className="mx-auto w-full max-w-5xl space-y-4">
-        <header className="rounded-3xl bg-bistro-inverse p-5 text-white shadow-sm sm:p-7">
-          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-bistro-champagne">
+    <main className="texture-paper min-h-screen bg-bistro-page px-3 py-3 text-bistro-text-primary sm:px-4 sm:py-4 md:px-6">
+      <section className="mx-auto w-full max-w-5xl space-y-3 sm:space-y-4">
+        <header className="rounded-2xl bg-bistro-inverse p-3 text-white shadow-sm sm:rounded-3xl sm:p-7">
+          <p className="hidden items-center gap-2 text-xs font-bold uppercase tracking-wider text-bistro-champagne sm:flex">
             <LibraryBig size={18} aria-hidden="true" /> Fuentes de inspiración
           </p>
-          <h1 className="mt-2 font-bistro-heading text-3xl font-semibold sm:text-4xl">
+          <h1 className="font-bistro-heading text-2xl font-semibold sm:mt-2 sm:text-4xl">
             Biblioteca de cocina
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-bistro-cream">
+          <p className="mt-2 hidden text-sm leading-relaxed text-bistro-cream sm:block">
             Usá tus libros de cocina como inspiración para preparar nuevas recetas.
           </p>
           <Link
             href="/recipes/search?source=books"
-            className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-bistro-champagne px-3 py-2 text-sm font-bold text-bistro-text-primary sm:w-auto"
+            className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-bistro-champagne px-3 py-2 text-sm font-bold text-bistro-text-primary sm:mt-4 sm:min-h-12 sm:w-auto"
           >
             <Sparkles size={19} aria-hidden="true" /> Buscar recetas en los libros
           </Link>
@@ -180,7 +185,7 @@ export function LibraryClient({
               aria-pressed={tab === value}
               onClick={() => selectTab(value)}
               className={
-                'flex min-h-14 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl border p-2 text-sm font-semibold ' +
+                'flex min-h-12 min-w-0 flex-wrap items-center justify-center gap-1 rounded-xl border p-2 text-xs font-semibold sm:min-h-14 sm:text-sm ' +
                 (tab === value
                   ? 'border-bistro-action-secondary bg-bistro-surface-warm text-bistro-action-secondary'
                   : 'border-bistro-border bg-white text-bistro-text-primary')
@@ -238,31 +243,16 @@ export function LibraryClient({
           </section>
         </div>
         {tab === 'catalog' && (
-          <p className="flex gap-2 rounded-xl border border-bistro-border bg-white p-3 text-sm text-bistro-text-secondary">
-            <Globe size={20} className="shrink-0" aria-hidden="true" /> El catálogo de consulta no
-            ocupa espacio en tu biblioteca privada.
+          <p className="flex items-start gap-2 px-1 text-xs text-bistro-text-secondary sm:rounded-xl sm:border sm:border-bistro-border sm:bg-white sm:p-3 sm:text-sm">
+            <Globe size={16} className="shrink-0" aria-hidden="true" /> El catálogo no ocupa espacio
+            en tu biblioteca privada.
           </p>
-        )}
-        {tab === 'catalog' && (
-          <CatalogDiscovery
-            counts={facets}
-            region={region}
-            specialty={specialty}
-            onRegionChange={(next) => {
-              selectRegion(next);
-              goToFilters();
-            }}
-            onSpecialtyChange={(next) => {
-              selectSpecialty(next);
-              goToFilters();
-            }}
-          />
         )}
         <section
           ref={filtersRef}
           tabIndex={-1}
           aria-label="Filtros de libros"
-          className="scroll-mt-4 space-y-3 rounded-2xl border border-bistro-border bg-white p-4"
+          className="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] space-y-3 rounded-2xl border border-bistro-border bg-white p-3 sm:p-4 md:scroll-mt-4"
         >
           <label className="grid gap-1 text-sm font-semibold">
             Buscar libro
@@ -309,69 +299,95 @@ export function LibraryClient({
               ))}
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
-                Región culinaria
-                <select
-                  value={region}
-                  onChange={(e) => {
-                    const next = REGIONS.find((option) => option.id === e.target.value)?.id ?? '';
-                    selectRegion(next);
-                  }}
-                  className={inputClass}
+            <>
+              <div className="flex flex-wrap items-center gap-2 sm:hidden">
+                <button
+                  type="button"
+                  aria-expanded={advancedFiltersOpen}
+                  aria-controls="catalog-advanced-filters"
+                  onClick={() => setAdvancedFiltersOpen((open) => !open)}
+                  className={outline + ' flex-1'}
                 >
-                  <option value="">Todas las regiones ({facets.allRegions})</option>
-                  {facets.regions.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.label} ({option.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm font-semibold">
-                País
-                <select
-                  value={country}
-                  onChange={(e) => {
-                    setCountry(e.target.value);
-                    setLimit(BOOK_PAGE_SIZE);
-                  }}
-                  className={inputClass}
-                  disabled={!country && !facets.countries.some((option) => option.count > 0)}
-                >
-                  <option value="">Todos los países ({facets.allCountries})</option>
-                  {facets.countries.map(({ id, label, count }) => (
-                    <option key={id} value={id} disabled={count === 0 && id !== country}>
-                      {label} ({count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm font-semibold">
-                Especialidad
-                <select
-                  value={specialty}
-                  onChange={(e) => {
-                    selectSpecialty(
-                      SPECIALTIES.find((option) => option.id === e.target.value)?.id ?? ''
-                    );
-                  }}
-                  className={inputClass}
-                  disabled={!specialty && !facets.specialties.some((option) => option.count > 0)}
-                >
-                  <option value="">Todas las especialidades ({facets.allSpecialties})</option>
-                  {facets.specialties.map((option) => (
-                    <option
-                      key={option.id}
-                      value={option.id}
-                      disabled={option.count === 0 && option.id !== specialty}
-                    >
-                      {option.label} ({option.count})
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
+                  {advancedFiltersOpen ? 'Ocultar filtros' : 'Mostrar filtros'}
+                  <ChevronDown
+                    size={16}
+                    aria-hidden="true"
+                    className={advancedFiltersOpen ? 'rotate-180' : ''}
+                  />
+                </button>
+                <button type="button" onClick={goToResults} className={outline + ' flex-1'}>
+                  Ver resultados ({catalogMatches.length})
+                </button>
+              </div>
+              <div
+                id="catalog-advanced-filters"
+                className={
+                  (advancedFiltersOpen ? 'grid' : 'hidden sm:grid') + ' gap-3 sm:grid-cols-2'
+                }
+              >
+                <label className="grid gap-1 text-sm font-semibold sm:col-span-2">
+                  Región culinaria
+                  <select
+                    value={region}
+                    onChange={(e) => {
+                      const next = REGIONS.find((option) => option.id === e.target.value)?.id ?? '';
+                      selectRegion(next);
+                    }}
+                    className={inputClass}
+                  >
+                    <option value="">Todas las regiones ({facets.allRegions})</option>
+                    {facets.regions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label} ({option.count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm font-semibold">
+                  País
+                  <select
+                    value={country}
+                    onChange={(e) => {
+                      setCountry(e.target.value);
+                      setLimit(BOOK_PAGE_SIZE);
+                    }}
+                    className={inputClass}
+                    disabled={!country && !facets.countries.some((option) => option.count > 0)}
+                  >
+                    <option value="">Todos los países ({facets.allCountries})</option>
+                    {facets.countries.map(({ id, label, count }) => (
+                      <option key={id} value={id} disabled={count === 0 && id !== country}>
+                        {label} ({count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="grid gap-1 text-sm font-semibold">
+                  Especialidad
+                  <select
+                    value={specialty}
+                    onChange={(e) => {
+                      selectSpecialty(
+                        SPECIALTIES.find((option) => option.id === e.target.value)?.id ?? ''
+                      );
+                    }}
+                    className={inputClass}
+                    disabled={!specialty && !facets.specialties.some((option) => option.count > 0)}
+                  >
+                    <option value="">Todas las especialidades ({facets.allSpecialties})</option>
+                    {facets.specialties.map((option) => (
+                      <option
+                        key={option.id}
+                        value={option.id}
+                        disabled={option.count === 0 && option.id !== specialty}
+                      >
+                        {option.label} ({option.count})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            </>
           )}
           {tab === 'catalog' && activeFilters.length > 0 && (
             <div role="group" aria-label="Filtros activos" className="flex flex-wrap gap-2">
@@ -403,8 +419,27 @@ export function LibraryClient({
             </button>
           )}
         </section>
+        {tab === 'catalog' && (
+          <CatalogDiscovery
+            counts={facets}
+            region={region}
+            specialty={specialty}
+            onRegionChange={(next) => {
+              selectRegion(next);
+              goToResults();
+            }}
+            onSpecialtyChange={(next) => {
+              selectSpecialty(next);
+              goToResults();
+            }}
+          />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bistro-heading text-xl font-semibold">
+          <h2
+            ref={resultsRef}
+            tabIndex={-1}
+            className="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] font-bistro-heading text-xl font-semibold md:scroll-mt-4"
+          >
             {tab === 'mine' ? 'Mis libros' : 'Catálogo CocinaCore'}
           </h2>
           <p role="status" className="text-sm text-bistro-text-secondary">

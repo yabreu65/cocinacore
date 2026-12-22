@@ -44,12 +44,12 @@ export default async function OwnerGlobalBooksPage({
 
   return (
     <section className="space-y-5">
-      <header className="grid gap-5 rounded-[26px] bg-bistro-inverse px-6 py-7 text-white shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:px-8">
+      <header className="grid gap-3 rounded-2xl bg-bistro-inverse px-4 py-4 text-white shadow-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-5 sm:rounded-[26px] sm:px-8 sm:py-7">
         <div>
           <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em] text-bistro-champagne">
             <BookOpenText size={16} aria-hidden="true" /> Colección compartida
           </p>
-          <h2 className="mt-3 font-bistro-heading text-3xl font-semibold sm:text-4xl">
+          <h2 className="mt-1 font-bistro-heading text-2xl font-semibold sm:mt-3 sm:text-4xl">
             Biblioteca global
           </h2>
           <p className="mt-2 max-w-lg text-sm leading-relaxed text-bistro-cream">

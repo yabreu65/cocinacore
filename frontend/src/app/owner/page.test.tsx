@@ -120,7 +120,10 @@ describe('owner dashboard presentation', () => {
     mocks.pathname.mockReturnValue('/owner/global-pdfs/upload');
     const markup = renderToStaticMarkup(<OwnerShell><p>Contenido</p></OwnerShell>);
     expect(markup).toContain('aria-label="Administración"');
-    expect(markup).toContain('aria-label="Administración móvil"');
+    expect(markup).toContain('aria-label="Abrir menú de administración"');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).toContain('aria-label="Navegación rápida de administración"');
+    expect(markup).not.toContain('aria-label="Administración móvil"');
     expect(markup).toContain('Cerrar sesión');
     expect(markup).not.toContain('href="/app"');
     const uploadLinks = (markup.match(/<a\b[^>]*>/g) ?? []).filter(
