@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 import { PRIVATE_PDF_REQUEST_MAX_BYTES } from './src/lib/private-pdf/validation';
-import { withSentryConfig } from '@sentry/nextjs';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import bundleAnalyzer from '@next/bundle-analyzer';
 
 const e2eDistDir = process.env.COCINACORE_E2E_NEXT_DIST_DIR;
