@@ -13,3 +13,12 @@ Paths permitidos: frontend/src/app/components/HouseholdShell.tsx, household-nav.
 - E2E: PostgreSQL pgvector 16 y Redis aislados en loopback, ledger canónico 001–036, proveedor simulado, correo en captura local. Build standalone exitoso; todos los casos seleccionados aprobados.
 - 27 passed (2.2m)
 - Revisión exacta del diff: presentación, navegación y pruebas; sin cambios de DB, APIs, proveedores, dependencias ni permisos. Staging y producción permanecen sin cambios. Aceptación visual del propietario pendiente.
+
+## UX04.1 — Homogeneización del administrador móvil (observación del propietario)
+Base: ab5f8c5dad76b2070bd58eb3ebdf493dbd04dad5. Alcance: OwnerShell, su E2E, prueba de presentación SSR owner/page.test.tsx y este registro. Menú lateral verde oscuro, selección champagne igual al cliente, barra inferior móvil verde con cinco accesos existentes (Resumen, Biblioteca, PDF, Cargar, Estado); desktop sin cambios. Mantener cierre de sesión y permisos, foco, Escape, fondo inerte, scroll bloqueado, áreas seguras; verificar 320/390/430 y desktop, colores del menú/barra, destinos y contenido no cubierto. Sin IA, email real, datos, dependencias, staging ni producción.
+
+### Evidencia UX04.1
+- TypeScript, ESLint y Vitest completos correctos. E2E con PostgreSQL/Redis desechables, correo capturado, proveedor simulado. Sin escrituras a datos reales.
+- Tests  3124 passed | 139 skipped (3263)
+- 5 passed (2.5m)
+- Diff revisado: solo presentación/navegación de administración y su prueba; no se modifican permisos, APIs, dependencias ni esquema. Aceptación visual local pendiente.
