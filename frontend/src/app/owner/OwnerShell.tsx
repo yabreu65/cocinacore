@@ -23,7 +23,6 @@ type OwnerNavItem = {
   href: string;
   label: string;
   icon: ReactNode;
-  pending?: boolean;
 };
 
 const navItems: OwnerNavItem[] = [
@@ -38,7 +37,6 @@ const navItems: OwnerNavItem[] = [
     href: '/owner/premium-moderation',
     label: 'Moderación Premium',
     icon: <Flag size={18} />,
-    pending: true,
   },
 ];
 
@@ -145,15 +143,10 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
             Herramientas
           </p>
           <nav aria-label="Administración" className="space-y-1">
-            {navItems.map((item, index) => {
+            {navItems.map((item) => {
               const active = item.href === pathname;
               return (
                 <div key={item.href}>
-                  {index === 7 ? (
-                    <p className="mt-5 px-3 pb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-bistro-cream/65">
-                      En preparación
-                    </p>
-                  ) : null}
                   <Link
                     href={item.href}
                     aria-current={active ? 'page' : undefined}
@@ -168,13 +161,7 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
                       {item.icon}
                     </span>
                     <span className="min-w-0 flex-1 font-medium">{item.label}</span>
-                    {item.pending ? (
-                      <span className="rounded-md border border-white/20 px-1.5 py-0.5 text-[10px] text-bistro-cream">
-                        Pendiente
-                      </span>
-                    ) : active ? (
-                      <ChevronRight size={15} aria-hidden="true" />
-                    ) : null}
+                    {active ? <ChevronRight size={15} aria-hidden="true" /> : null}
                   </Link>
                 </div>
               );
@@ -273,13 +260,6 @@ export default function OwnerShell({ children }: { children: ReactNode }) {
                       {item.icon}
                     </span>
                     <span className="min-w-0 flex-1">{item.label}</span>
-                    {item.pending ? (
-                      <span
-                        className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] ${active ? 'border-current' : 'border-white/20 text-bistro-cream'}`}
-                      >
-                        Pendiente
-                      </span>
-                    ) : null}
                   </Link>
                 );
               })}

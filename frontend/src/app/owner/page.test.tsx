@@ -66,7 +66,7 @@ describe('owner dashboard presentation', () => {
     mocks.pathname.mockReturnValue('/owner');
   });
 
-  it('shows available tools and distinguishes the pending modules', async () => {
+  it('shows available administration tools', async () => {
     mocks.user.mockResolvedValue({ id: 'owner-1' });
     mocks.owner.mockResolvedValue(true);
     mocks.metrics.mockResolvedValue({
@@ -82,10 +82,10 @@ describe('owner dashboard presentation', () => {
     for (const route of ['/owner/global-books', '/owner/global-pdfs', '/owner/global-pdfs/upload', '/owner/system-health']) {
       expect(markup).toContain(`href="${route}"`);
     }
-    expect(markup).toContain('Módulos pendientes');
+    expect(markup).not.toContain('Módulos pendientes');
     expect(markup).toContain('href="/owner/indexing"');
     expect(markup).toContain('href="/owner/tenants"');
-    expect(markup).not.toContain('href="/owner/premium-moderation"');
+    expect(markup).toContain('href="/owner/premium-moderation"');
   });
 
   it('keeps the dashboard usable when the protected metrics read fails', async () => {
@@ -131,7 +131,7 @@ describe('owner dashboard presentation', () => {
     );
     expect(uploadLinks).toHaveLength(2);
     expect(uploadLinks.every((tag) => tag.includes('aria-current="page"'))).toBe(true);
-    expect(markup).toContain('Pendiente');
+    expect(markup).not.toContain('Pendiente');
     expect(markup).not.toContain('Owner Console');
     expect(markup).toContain('Contenido');
   });
