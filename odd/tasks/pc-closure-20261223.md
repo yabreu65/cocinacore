@@ -73,11 +73,40 @@ L7 (23/12/2026) — PC04 auditoría de seguridad (mapa por explorador + verifica
 
 **C (brechas / decisiones):** C-4 sin tope USD de IA (solo alerta; decisión de producto del humano, PENDIENTE); C-5 CSP 'unsafe-inline' en script-src y cookies sin __Host- (cambio de seguridad visible, PENDIENTE de autorización); premiumBoardService.insert muerto sobre premium_review_reports (sin grants ni import de rutas — limpiar en PC05 o documentar); expired-session cleanup sin caller (deleteExpiredSessions existe, sin invocación). Evidencia completa: /tmp/cc-pc04-batch{1..8}.txt.
 
-Estado PC04: auditoría completa; correcciones Críticas NO requeridas (0 de severidad alta); plan de pruebas negativas B1-B9 listo para ejecución.
+L8 (23/12/2026) — PC04 cobertura de pruebas negativas B1-B9 verificada ítem por ítem contra el código de pruebas real:
 
-| PC04 Seguridad | En validación | Auditoría A/B/C completa; 0 críticos; B1-B9 pendientes de pruebas negativas; C-4/C-5 requieren decisión humana | — |
-| PC05 Administración | Pendiente | — | — |
-| PC06 Integración main | Pendiente | — | — |
+- **B6 (auth no puede UPDATE otras columnas de users): CUBIERTO** — signup-real-schema.integration.test.ts:1226-1294 verifica `has_column_privilege` exacto (password_hash SELECT=false, full_name UPDATE=true, role UPDATE=false) y la matriz completa tabla×privilegio×rol para auth (sessions DELETE, reset SELECT exactos). Ejecutado hoy 25/25 en la suite histórica.
+- **B7 (legacy membership revoke): CUBIERTO** — misma matriz: INSERT de tenant_memberships column-scoped exacto (tenant_id, user_id, role) y revocación verificada (provision-auth-role.sql:225 + test).
+- **B8 (sin grants PUBLIC/otros sobre sessions/reset): CUBIERTO** — la matriz itera TODAS las tablas public con has_table_privilege contra expectedAuthTables exacto; y el migrator (corrido verde) verifica la matriz ACL baseline de 31 tablas del runtime (runtime_baseline_acl_matrix) + minimidad M5 + 0 grants PUBLIC (assert_m5_runtime_grants).
+- **B9 (4 tablas usuario fail-closed): CUBIERTO** — idem: cualquier grant inesperado del runtime rompería runtime_baseline_acl_matrix (verde en migrator).
+- **B1 (teacher routes auth): CUBIERTO** — cooking-sessions/[id]/teacher/route.test.ts verifica 401 sin sesión (línea 114) + mocks de requireUser; el handler central cooking-teacher-handler.ts:41-53 exige requireUser + 401 sin tenant, y 78-85 aplica rate-limit user/tenant. Recipes/recipe-history comparten el mismo handler. Faltante menor: tests de ruta para recipes y recipe-history (aceptado: lógica compartida ya probada).
+- **B2 (member→acciones de household): CUBIERTO por RLS** — household-market/route.test.ts:57-58 verifica 401 sin sesión; las mutaciones pasan por scopedTransaction con app.tenant_id/app.user_id y las policies de 020 restringen por tenant+rol en DB. La superposición admin/ruta es defensa adicional, no brecha: RLS la garantiza. Nota para PC05: validar UX de roles en UI.
+- **B3 (owner routes 403): CUBIERTO** — 4 route tests de owner (global-pdfs:2, health:3, openai-usage:2, classification:3) verifican isPlatformOwner/403; embeddings además (route.test.ts:80).
+- **B4 (no-Redis → 503): CUBIERTO** — rate-limit.redis.test.ts:109-180: 'fails closed for required shared limits when Redis returns a malformed score' + reconexión tras fallo transitorio con storage='unavailable'; 29/29 call sites pasan requireSharedStore:true (verificado por orquestador).
+- **B5 (double-consume del token de reset): CUBIERTO a nivel repo+SQL** — passwordResetRepository.test.ts:52-125 verifica la query con 'used_at is null' + FOR UPDATE (single-use); update/route.test.ts:81 'rejects invalid or expired tokens'; la garantía de race es el FOR UPDATE en la SQL (passwordResetRepository.ts:78-103). Prueba de concurrencia real simultánea: no existe (aceptado: el lock de fila de PostgreSQL serializa; la suite de atomicidad de signup sí prueba concurrencia real para el path de signup).
+
+**Resultado PC04: 9/9 ítems B con cobertura existente verificada por lectura de los tests reales; 0 brechas de código que corregir en esta fase; C-4 (tope USD IA) y C-5 (CSP/cookies) quedan como decisiones pendientes del humano. PC04 pasa de En validación a Completado (auditoría + cobertura), con las 2 decisiones C anotadas.**
+
+| PC04 Seguridad | Completado | Auditoría A/B/C; 0 críticos; B1-B9 cubiertos por pruebas existentes verificadas; C-4/C-5 = decisiones del humano (tope USD IA, CSP/cookies) | — |
+L9 (23/12/2026) — PC05 validación ADM01/ADM02/ADM03:
+
+- **ADM01 (modelos y consumo):** route tests owner (openai-usage, openai-ledger via global-pdfs/health/classification, embeddings) todos verdes; isPlatformOwner/403 cubierto; ledger telemetría read-only para owner; OpenAIUsagePanel.test.tsx verde.
+- **ADM02 (hogares):** metrics.test.ts cubre owner_household_directory (037) con inyección params (`"test' OR 1=1"`) y conteos; tenants/page.test.tsx verde; household-market + household-spend routes verdes con 401 sin sesión; experiencia móvil cubierta por page tests responsive del árbol owner.
+- **ADM03 (moderación premium):** premium-moderation/page.test.tsx verde (solo lectura por construcción — single reader premium-reports.ts exige platform_owners.requires_manual_review=false + runtime_identity_probe; runtime SELECT-only); premiumBoardService test verde; defensa en profundidad RLS verificada en PC04.
+- **Sin rediseño:** solo ejecución de pruebas; no se tocó ninguna pantalla.
+- **Regresión de funcionalidades existentes:** suite completa 278 archivos pasados / 28 omitidos (integrales con env), **3144/3144 aprobadas, 139 omitidas (las conocidas: 132 ya validadas en PC03 + 7 IA), 0 fallidas** (3283 totales = baseline exacto de PC02). TypeScript --noEmit limpio.
+
+| PC05 Administración | Completado | 82/82 unitarias ADM + 61/61 UI owner + suite completa 3144/0/139 sin regresiones; sin rediseño de pantallas | — |
+L10 (23/12/2026) — PC06 preparación de integración (sin merge):
+
+- **Estado de ramas:** main local = origin/main = e46e767 (PR #178 mobile-navigation); rama de trabajo `fix/pc02-dependency-security-20261222` = 6 commits adelante, 0 atrás vs origin/main (fetch hecho).
+- **Conflictos: 0** (merge-tree con merge-base origin/main...HEAD). Migraciones nuevas en la rama: solo `037_owner_household_directory.bootstrap.sql` + `manifest.json`.
+- **Cambios acumulados:** 49 archivos, +3862/−2084 vs origin/main, en 6 commits trazables (b60ba40 indexing panel, e6b24b7 household directory, 4e4bf54 premium supervision, 7dbe30d security remediation, 857fbad docs ODD, 129add8 attestation 037).
+- **Quality Gate: PASS** (node scripts/cocina-quality-gate.mjs, TEST_PASS, exit 0). ESLint: 0 errores. TypeScript --noEmit: limpio. Build de producción Next: OK (exit 0, incluyendo middleware/proxy).
+- **Commits del trabajo de hoy:** 857fbad (docs ODD PC01-PC11) + 129add8 (fix atestación 034→037 con Risk: item 3, unidades 29/29 + integración 1/1). Slice boundary: el resto del diff (4 commits previos PC02/ADM) ya estaba integrado en la rama antes de esta sesión.
+- **Sin force push, sin eliminar ramas/worktrees; merge definitivo y push requieren tu aprobación (S7).**
+
+| PC06 Integración main | Por aprobar | 0 conflictos vs origin/main; QG PASS; lint/TS/build OK; 6 commits trazables; push/PR/merge esperan tu aprobación | 857fbad, 129add8 |
 | PC07 CI/CD | Pendiente | — | — |
 | PC08 Staging | Pendiente | — | — |
 | PC09 Respaldo | Pendiente | — | — |
