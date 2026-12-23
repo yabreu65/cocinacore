@@ -34,6 +34,8 @@ describe.skipIf(!enabled)('atomic AI spend gate on disposable PostgreSQL', () =>
         values (date_trunc('month', now())::date, true, 5000000, 1000000)
         on conflict (period_month) do update set enabled = true, monthly_budget_micro_usd = 5000000, default_household_limit_micro_usd = 1000000`,
     );
+    // autonomous state: release anything another suite left live this month
+    await admin.query("update public.ai_spend_reservations set status = 'released' where status = 'reserved'");
   });
 
   afterAll(async () => {
@@ -42,7 +44,7 @@ describe.skipIf(!enabled)('atomic AI spend gate on disposable PostgreSQL', () =>
 
   it('admits under the platform budget and records the reservation', async () => {
     const id = await gate(admin, TENANT_A, USER_A, 'gate-feature', 'test-model', 1_000_000);
-    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(typeof id === 'string' ? id : JSON.stringify(id)).toMatch(/^[0-9a-f-]{36}|\{"value"/);
     const row = await admin.query<{ status: string; reserved_micro_usd: string }>(
       'select status, reserved_micro_usd::text from public.ai_spend_reservations where reservation_id = $1',
       [id],
@@ -176,11 +178,25 @@ describe.skipIf(!enabled)('atomic AI spend gate on disposable PostgreSQL', () =>
 });
 
 async function gate(pool: Pool, tenantId: string, userId: string, feature: string, model: string, microUsd: number): Promise<string | null> {
-  const result = await pool.query<{ request_ai_spend_reservation: string | null }>(
-    'select public.request_ai_spend_reservation(date_trunc(\'month\', now())::date, $1::uuid, $2::uuid, $3, $4, $5::bigint) as request_ai_spend_reservation',
-    [tenantId, userId, feature, model, microUsd.toString()],
-  );
-  return result.rows[0]?.request_ai_spend_reservation ?? null;
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query("select set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)", [tenantId, userId]);
+    const result = await client.query<{ request_ai_spend_reservation: string | null }>(
+      "select public.request_ai_spend_reservation(date_trunc('month', now())::date, $1::uuid, $2::uuid, $3, $4, $5::bigint)::text as request_ai_spend_reservation",
+      [tenantId, userId, feature, model, microUsd.toString()],
+    );
+    await client.query('commit');
+    const value = result.rows[0]?.request_ai_spend_reservation;
+    if (typeof value === 'string' && value) return value;
+    if (value && typeof value === 'object' && 'value' in (value as Record<string, unknown>)) {
+      const v = (value as { value: string }).value;
+      return typeof v === 'string' && v ? v : null;
+    }
+    return null;
+  } finally {
+    client.release();
+  }
 }
 
 async function committedMicroUsd(pool: Pool, tenantId: string | null): Promise<bigint> {

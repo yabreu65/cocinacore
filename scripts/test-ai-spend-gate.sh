@@ -65,14 +65,21 @@ COCINACORE_SKIP_DOTENV=1 COCINACORE_SEPARATED_DB_LANES_ENABLED=false \
 # 020-derived fixtures the 034/038 policies reference (034/038 are post-020):
 docker exec -i "$CONTAINER" psql -X -U postgres -d "$DB" -v ON_ERROR_STOP=1 <<'SQL' >/dev/null
 create role cocinacore_schema_owner nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
-create role cocinacore_runtime_rls login password 'runtime_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
-create role cocinacore_auth login password 'auth_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
+create role cocinacore_runtime_rls login password 'runtime_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls inherit;
+create role cocinacore_auth login password 'auth_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls inherit;
 create role cocinacore_identity_probe nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
 create role cocinacore_metrics_view_owner nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
 create role cocinacore_global_writer_view_owner nologin nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
 create role cocinacore_owner_metrics login password 'metrics_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
 create role cocinacore_global_writer login password 'writer_gate_only' nosuperuser nocreatedb nocreaterole noreplication nobypassrls noinherit;
 grant cocinacore_identity_probe, cocinacore_metrics_view_owner, cocinacore_global_writer_view_owner to cocinacore_runtime_rls;
+-- membership inheritance gives the runtime role SELECT on owner-owned relations
+-- (the real 020 attestation relies on this same mechanism)
+grant usage on schema public to cocinacore_runtime_rls, cocinacore_auth;
+-- 020 already created platform_owners/premium_review_reports (migrations 001-019
+-- include the pre-020 schema); add only the metrics-owner grants the runtime inherits
+grant select (user_id, requires_manual_review) on public.platform_owners to cocinacore_metrics_view_owner;
+grant select on public.premium_review_reports to cocinacore_metrics_view_owner;
 create view public.runtime_identity_probe as select 1 as available;
 alter view public.runtime_identity_probe owner to cocinacore_identity_probe;
 create view public.owner_metrics_rls_guard as select true as available where false;
@@ -92,5 +99,7 @@ COCINACORE_SKIP_DOTENV=1 \
   COCINACORE_AI_SPEND_GATE_TEST=1 \
   AI_SPEND_ADMIN_URL="$ADMIN_URL" \
   AI_SPEND_RUNTIME_URL="postgresql://cocinacore_runtime_rls:runtime_gate_only@127.0.0.1:$PORT/$DB" \
-  node node_modules/vitest/vitest.mjs run src/lib/ai/spend-gate.integration.test.ts \
+  node node_modules/vitest/vitest.mjs run \
+  src/lib/ai/spend-gate.integration.test.ts \
+  src/lib/ai/spend-security.integration.test.ts \
   --maxWorkers=1 --reporter=verbose

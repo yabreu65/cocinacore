@@ -1667,8 +1667,8 @@
       "id": "038",
       "filename": "038_ai_spend_control.sql",
       "lane": "migration",
-      "sha256": "218186c8e01c5c1a5ac3234f825e5377873510cb2d5f62f5ab8d252d55d6c248",
-      "byteLength": 15045,
+      "sha256": "021090f4715ea1a3d098a75dc59fdb5e9be46ccda3fd04eb0b35769396110228",
+      "byteLength": 15521,
       "transactional": "required",
       "legacyChecksumBackfillAllowed": false,
       "catalogAdditions": [

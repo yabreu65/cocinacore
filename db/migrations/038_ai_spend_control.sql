@@ -111,6 +111,13 @@ BEGIN
   IF p_estimated_micro_usd < 0 THEN
     RAISE EXCEPTION 'AI_SPEND_ESTIMATE_INVALID';
   END IF;
+  -- Anti-spoof: the caller's row-level identity (GUCs set by scopedTransaction)
+  -- must match the requested tenant, so one household can never reserve or
+  -- reject budget for another. Platform-owner consoles operate out-of-band.
+  IF p_tenant_id IS DISTINCT FROM NULLIF(current_setting('app.tenant_id',true),'')::uuid
+     OR p_user_id IS DISTINCT FROM NULLIF(current_setting('app.user_id',true),'')::uuid THEN
+    RAISE EXCEPTION 'AI_SPEND_IDENTITY_MISMATCH';
+  END IF;
   SELECT * INTO budget FROM public.ai_spend_budget
    WHERE period_month = p_period_month
    FOR UPDATE;
