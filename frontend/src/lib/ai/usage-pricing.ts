@@ -13,3 +13,10 @@ const isTariffMap = (value: unknown): value is Record<string, Tariff> => value !
 export function configuredTariffs():Record<string,Tariff>{
   try {const v: unknown=JSON.parse(process.env.OPENAI_USAGE_TARIFFS_JSON??'{}');return isTariffMap(v)?v:{};}catch{return {};}
 }
+
+/** Tariff lookup for the embedding model (PC04.1 conservative estimate). */
+export function getOpenAIEmbeddingTariff(model: string): Tariff | null {
+  const tariffs = configuredTariffs();
+  const t = tariffs[model];
+  return t && typeof t.version === 'string' && t.version.trim() ? t : null;
+}

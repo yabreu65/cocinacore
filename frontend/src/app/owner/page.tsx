@@ -17,6 +17,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/server';
 import { getOwnerMetrics, type OwnerMetrics } from '@/lib/owner/metrics';
 import OpenAIUsagePanel from './OpenAIUsagePanel';
+import AiSpendPanel from './AiSpendPanel';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 
 export const dynamic = 'force-dynamic';
@@ -153,6 +154,8 @@ export default async function OwnerOverviewPage() {
       </section>
 
       <OpenAIUsagePanel />
+
+      <AiSpendPanel />
 
       <div className="grid gap-4">
         <section

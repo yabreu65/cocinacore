@@ -1,5 +1,13 @@
 import { recordUsageAttempt } from './usage-ledger';
 import { getOpenAIApiKey, getOpenAIModel } from './openai-config';
+import {
+  type AiSpendContext,
+  AiSpendDeniedError,
+  estimateMicroUsd,
+  requestAiSpendReservation,
+  releaseAiSpendReservation,
+  settleAiSpendReservation,
+} from './spend-control';
 
 export type OpenAIJsonFormat =
   | { type: 'json_object' }
@@ -15,6 +23,12 @@ export interface OpenAIGenerationRequest {
   signal?: AbortSignal;
   timeoutMs?: number;
   format?: OpenAIJsonFormat;
+  /**
+   * PC04.1 spend gate: when provided, an atomic budget reservation is taken
+   * before the call and reconciled after it; when the budget denies the call,
+   * this throws AiSpendDeniedError before any OpenAI request is made.
+   */
+  spend?: AiSpendContext;
 }
 
 export interface OpenAIUsage {
@@ -87,6 +101,18 @@ export async function generateOpenAIResponse(request: OpenAIGenerationRequest): 
   let body: unknown;
   let outcome: 'completed' | 'incomplete' | 'failed' | 'unknown' = 'unknown';
   const model = request.model ?? getOpenAIModel();
+  // PC04.1: atomic pre-call budget reservation (conservative estimate), then
+  // exact reconciliation in finally. Never fires an OpenAI request when denied.
+  let reservationId: string | null = null;
+  let spendContext: AiSpendContext | null = null;
+  if (request.spend) {
+    const { configuredTariffs } = await import('./usage-pricing');
+    const estimate = estimateMicroUsd(configuredTariffs()[model] ?? null, request.max_output_tokens, request.spend.maxInputTokens);
+    const decision = await requestAiSpendReservation(request.spend, estimate);
+    if (!decision.allowed) throw new AiSpendDeniedError(decision.reason);
+    reservationId = decision.reservationId;
+    spendContext = request.spend;
+  }
   try {
     let response: Response;
     try {
@@ -118,5 +144,37 @@ export async function generateOpenAIResponse(request: OpenAIGenerationRequest): 
     clearTimeout(timeout);
     request.signal?.removeEventListener('abort', cancel);
     await recordUsageAttempt('responses', model, body, outcome, request.feature ?? 'generation');
+    if (spendContext && reservationId) {
+      await settleFromLedger(spendContext, reservationId, model);
+    }
   }
+}
+
+/**
+ * Reconcile the reservation against the ledger row this attempt just wrote.
+ * The ledger is best-effort; when no priced row exists yet (unattributed or
+ * unpriced), release the estimate so the caller only paid for what provably
+ * ran, keeping the platform count conservative on the next reservation.
+ */
+async function settleFromLedger(spend: AiSpendContext, reservationId: string, model: string): Promise<void> {
+  try {
+    const { query } = await import('@/lib/db');
+    const row = await query<{ attempt_id: string | null; estimated_usd: string | null }>(
+      `select attempt_id, estimated_usd from public.openai_usage_ledger
+        where tenant_id = $1::uuid and user_id = $2::uuid and feature = $3 and requested_model = $4
+        order by occurred_at desc limit 1`,
+      [spend.tenantId, spend.userId, spend.feature, model],
+    );
+    const ledger = row.rows[0];
+    const actual = ledger?.estimated_usd != null ? microUsdFromLedger(ledger.estimated_usd) : null;
+    await settleAiSpendReservation(reservationId, actual, ledger?.attempt_id ?? null);
+  } catch {
+    try { await releaseAiSpendReservation(reservationId); } catch { /* reservation sweeps as abandoned */ }
+  }
+}
+
+/** Ledger stores numeric USD with 10 decimals: convert to integer micro-USD, rounding up. */
+function microUsdFromLedger(estimatedUsd: string): bigint {
+  const scaled = BigInt(Math.round(Number(estimatedUsd) * 1e10));
+  return (scaled + BigInt(9_999)) / BigInt(10_000); // ceil to micro-USD (1e6), conservative
 }
