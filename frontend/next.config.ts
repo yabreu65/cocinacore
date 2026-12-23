@@ -52,6 +52,14 @@ const nextConfig: NextConfig = {
         value:
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';",
       });
+      // PC04.2: Report-Only measurement of a stricter script policy without
+      // 'unsafe-inline'. Violations are advisory; nothing is blocked. Remove
+      // after validating no reports in production and enforce it.
+      headers.push({
+        key: 'Content-Security-Policy-Report-Only',
+        value:
+          "default-src 'self'; script-src 'self' 'strict-dynamic' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';",
+      });
     }
 
     return [
