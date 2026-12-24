@@ -342,6 +342,7 @@ jobs:
           MIGRATION_EXPECTED_PENDING=035_owner_customer_metrics.bootstrap.sql,036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql,038_ai_spend_control.sql npm run db:migrate:bootstrap
           MIGRATION_EXPECTED_PENDING=036_global_book_editorial_classifications.sql,037_owner_household_directory.bootstrap.sql,038_ai_spend_control.sql npm run db:migrate
           MIGRATION_EXPECTED_PENDING=037_owner_household_directory.bootstrap.sql,038_ai_spend_control.sql npm run db:migrate:bootstrap
+          MIGRATION_EXPECTED_PENDING=038_ai_spend_control.sql npm run db:migrate
           npm run db:migrate:verify
           psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-inventory-021-constraints.sql
           psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-household-budget-030.sql

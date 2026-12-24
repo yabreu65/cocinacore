@@ -85,7 +85,8 @@ export async function installResponseCookies(
   page: Page,
   response: Awaited<ReturnType<typeof loginWithCredentials>>
 ): Promise<void> {
-  const header = response.headers()['set-cookie'];
+  const headers = response.headersArray().filter(({ name }) => name.toLowerCase() === 'set-cookie');
+  const header = headers.find(({ value }) => value.startsWith(`${process.env.AUTH_COOKIE_NAME?.trim() || 'cocinacore_session'}=`))?.value ?? headers.find(({ value }) => value.startsWith('__Host-cocinacore_session='))?.value;
   if (!header) {
     throw new Error('E2E auth response did not include a session cookie.');
   }
