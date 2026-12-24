@@ -69,8 +69,8 @@ function alertsFor(usedPercent: number | null, enabled: boolean): AiSpendConsole
 }
 
 /** Owner console read: budget state, per-household/model/feature consumption, history. */
-export async function getAiSpendConsole(): Promise<AiSpendConsoleData> {
-  const { query } = await import('@/lib/db');
+export async function getAiSpendConsole(client: PoolClient): Promise<AiSpendConsoleData> {
+  const query = client.query.bind(client);
   const periodMonth = currentPeriodMonth();
   const budget = await query<AiSpendBudgetRow>(
     `select period_month::text, enabled, monthly_budget_micro_usd::text, default_household_limit_micro_usd::text

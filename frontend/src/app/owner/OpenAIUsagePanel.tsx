@@ -51,7 +51,7 @@ export default function OpenAIUsagePanel() {
       if(active.current===controller){active.current=null;setLoading(false);}
     }
   },[]);
-  useEffect(()=>{void refresh();return()=>{active.current?.abort();active.current=null;};},[refresh]);
+  useEffect(()=>{void refresh();const update=()=>void refresh();window.addEventListener('cocinacore-budget-updated',update);return()=>{window.removeEventListener('cocinacore-budget-updated',update);active.current?.abort();active.current=null;};},[refresh]);
   return <section aria-labelledby="openai-consumption-title" className="grid gap-3 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 id="openai-consumption-title" className="font-bistro-heading text-xl font-semibold">Consumo OpenAI</h3><button type="button" disabled={loading} onClick={()=>void refresh()} className="min-h-11 rounded-lg border border-bistro-border px-3 text-sm font-semibold disabled:opacity-50">{loading?'Consultando…':'Actualizar consumo'}</button></div>
     {loading && <p role="status" className="text-sm">Consultando costos y uso del proyecto…</p>}

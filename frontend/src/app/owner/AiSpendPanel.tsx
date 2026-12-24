@@ -42,6 +42,7 @@ export default function AiSpendPanel() {
   const [data, setData] = useState<AiSpendConsoleData | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
   const [budgetInput, setBudgetInput] = useState('');
   const [limitInput, setLimitInput] = useState('');
   const [limitTenant, setLimitTenant] = useState('');
@@ -64,17 +65,23 @@ export default function AiSpendPanel() {
   const act = useCallback(
     async (payload: Record<string, unknown>) => {
       setBusy(true);
+      setMessage('');
       try {
         const response = await fetch('/api/owner/ai-spend', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
         });
+        if (!response.ok) throw new Error(String(response.status));
         if (response.ok) {
           const body = (await response.json()) as unknown;
           if (body && typeof body === 'object' && 'periodMonth' in body) setData(body as AiSpendConsoleData);
-          else void refresh();
+          else await refresh();
+          setMessage('Cambios guardados correctamente.');
+          window.dispatchEvent(new Event('cocinacore-budget-updated'));
         }
+      } catch {
+        setMessage('No se pudieron guardar los cambios. Intentá nuevamente.');
       } finally {
         setBusy(false);
       }
@@ -115,6 +122,7 @@ export default function AiSpendPanel() {
             Estado: {data.enabled ? 'Control activo' : 'Control desactivado'} · Período {data.periodMonth}
           </p>
 
+          {message && <p role="status" className="text-sm">{message}</p>}
           {data.alerts.map((alert) => (
             <p key={alert.threshold} role="status" className="rounded-lg border border-bistro-warning p-3 text-sm">
               {alert.level === 'exceeded' ? 'Presupuesto alcanzado' : `Aviso: ${alert.threshold} % del presupuesto`} consumido este mes UTC.

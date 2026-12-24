@@ -115,7 +115,7 @@ describe('platform-owner AI spend console', () => {
   it('applies administrative mutations in one scoped transaction and returns the refreshed console', async () => {
     const response = await POST(postRequest({ action: 'set_enabled', enabled: false }));
     expect(response.status).toBe(200);
-    expect(mocks.scopedTransaction).toHaveBeenCalledOnce();
+    expect(mocks.scopedTransaction).toHaveBeenCalledTimes(2);
     expect(mocks.scopedTransaction.mock.calls[0]?.[0]).toEqual({ tenantId: 'tenant-1', userId: 'owner-1' });
     expect(mocks.setAiSpendEnabled).toHaveBeenCalledWith({}, 'owner-1', false);
     expect(mocks.getAiSpendConsole).toHaveBeenCalledOnce();

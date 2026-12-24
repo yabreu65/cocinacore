@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
   const access = await requirePlatformOwner(request);
   if ('response' in access) return access.response;
   try {
-    const data = await getAiSpendConsole();
+    const data = await scopedTransaction({ tenantId: access.tenantId, userId: access.user.id }, getAiSpendConsole);
     return NextResponse.json(data, { headers });
   } catch {
     return NextResponse.json({ error: 'Consulta no disponible' }, { status: 503, headers });
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
     if (result === null) {
       return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400, headers });
     }
-    const data: AiSpendConsoleData = await getAiSpendConsole();
+    const data: AiSpendConsoleData = await scopedTransaction({ tenantId: access.tenantId, userId: access.user.id }, getAiSpendConsole);
     return NextResponse.json({ ok: true, ...data }, { headers });
   } catch (error) {
     serverLogger.error('ai_spend.console_action_failed', {
