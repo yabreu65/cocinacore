@@ -50,7 +50,7 @@ export default function AiSpendPanel() {
     try {
       const response = await fetch('/api/owner/ai-spend', { cache: 'no-store' });
       if (!response.ok) throw new Error(String(response.status));
-      setData(await response.json());
+      setData((await response.json()) as AiSpendConsoleData);
       setError(false);
     } catch {
       setError(true);
@@ -71,7 +71,7 @@ export default function AiSpendPanel() {
           body: JSON.stringify(payload),
         });
         if (response.ok) {
-          const body = await response.json();
+          const body = (await response.json()) as unknown;
           if (body && typeof body === 'object' && 'periodMonth' in body) setData(body as AiSpendConsoleData);
           else void refresh();
         }

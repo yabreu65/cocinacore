@@ -12,6 +12,8 @@ import type { AuthUser } from '@/lib/auth/types';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse, type OpenAIUsage } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { serverLogger } from '@/lib/serverLogger';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { getRetryAfterSeconds } from '@/lib/rate-limit-identity';
@@ -314,7 +316,8 @@ async function loadProviderOptions(
   tenantId: string,
   userId: string,
   configuredModel: string,
-  provider: 'openai' | 'gemini'
+  provider: 'openai' | 'gemini',
+  spendUser: AuthUser | null = null
 ): Promise<ProviderLoadResult> {
   let ragText = '';
   const ragApiKey = process.env.EMBEDDING_PROVIDER !== undefined ? getEmbeddingApiKey() : apiKey;
@@ -330,6 +333,7 @@ async function loadProviderOptions(
           mealType: context.slot,
           restrictions: { allergies: context.allergies, dietaryRules: context.hardAvoid },
           signal,
+          embeddingSpend: { tenantId, userId },
         })
       );
       ragText =
@@ -357,6 +361,7 @@ async function loadProviderOptions(
           max_output_tokens: 2048,
           format: { type: 'json_object' },
           signal,
+          spend: buildAiSpendContext(spendUser, 'today', configuredModel, 2048),
         })
       );
       const usage =
@@ -382,6 +387,7 @@ async function loadProviderOptions(
         ...(usage ? { usage } : {}),
       };
     } catch (error) {
+      if (error instanceof AiSpendDeniedError) throw error;
       return {
         options: null,
         outcome: error instanceof ProviderTimeoutError ? 'timeout' : 'network_error',
@@ -569,12 +575,21 @@ export async function POST(request: NextRequest) {
     provider === 'openai' ? getOpenAIModel() : provider === 'gemini' ? getGeminiModel() : 'none';
   const model = safeModelIdentifier(configuredModel);
   const apiKey = getGeminiApiKey();
-  const providerLoad: ProviderLoadResult =
-    provider === 'invalid'
-      ? { options: null, outcome: 'invalid_provider', ragOutcome: 'not_attempted' }
-      : (provider === 'openai' ? getOpenAIApiKey() : apiKey)
-        ? await loadProviderOptions(context, apiKey, tenantId, user.id, configuredModel, provider)
-        : { options: null, outcome: 'not_configured', ragOutcome: 'not_attempted' };
+  let providerLoad: ProviderLoadResult;
+  try {
+    providerLoad =
+      provider === 'invalid'
+        ? { options: null, outcome: 'invalid_provider', ragOutcome: 'not_attempted' }
+        : (provider === 'openai' ? getOpenAIApiKey() : apiKey)
+          ? await loadProviderOptions(context, apiKey, tenantId, user.id, configuredModel, provider, user)
+          : { options: null, outcome: 'not_configured', ragOutcome: 'not_attempted' };
+  } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('today.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
+    throw error;
+  }
   const providerOptions = providerLoad.options;
   const rankedProvider = rankOneSlotOptions(providerOptions ?? [], {
     asOf,

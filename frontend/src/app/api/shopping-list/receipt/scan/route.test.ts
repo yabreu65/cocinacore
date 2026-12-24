@@ -9,7 +9,7 @@ import { isReceiptImported } from '@/lib/db/repositories/receiptRepository';
 
 vi.mock('@/lib/auth/server', () => ({ requireUser: vi.fn() }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn() }));
-vi.mock('@/lib/ai/openai-config', () => ({ getOpenAIApiKey: vi.fn() }));
+vi.mock('@/lib/ai/openai-config', () => ({ getOpenAIApiKey: vi.fn(), getOpenAIModel: vi.fn(() => 'gpt-6-luna') }));
 vi.mock('@/lib/db/repositories/receiptRepository', () => ({ isReceiptImported: vi.fn() }));
 vi.mock('@/lib/inventory/receipt-scan', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/inventory/receipt-scan')>()),

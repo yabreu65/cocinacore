@@ -45,7 +45,6 @@ export interface AiSpendConsoleData {
   monthHistory: Array<{ period_month: string; settled_usd: string | null }>;
 }
 
-const isMicro = (value: unknown): value is string => typeof value === 'string' && /^\d+$/.test(value);
 const usd = (micro: string | number | null | undefined): number | null => {
   if (micro === null || micro === undefined) return null;
   const value = typeof micro === 'string' ? Number(micro) : micro;

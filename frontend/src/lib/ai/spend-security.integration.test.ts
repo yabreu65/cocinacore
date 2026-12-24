@@ -1,5 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
-import { Pool } from 'pg';
+import { Pool, type QueryResult } from 'pg';
 
 /**
  * PC04.3 — negative security tests for the AI spend tables (items 13-15):
@@ -34,8 +34,13 @@ describe.skipIf(!enabled)('AI spend negative security (PC04.3 items 13-15) on di
     await admin.query(
       `insert into public.ai_spend_budget (period_month, enabled, monthly_budget_micro_usd, default_household_limit_micro_usd)
         values (date_trunc('month', now())::date, true, 5000000, 1000000)
-        on conflict (period_month) do nothing`,
+        on conflict (period_month) do update set enabled = true, monthly_budget_micro_usd = 5000000, default_household_limit_micro_usd = 1000000`,
     );
+    // autonomous state: clear reservations, rejections and audit rows another
+    // suite may have left this month before seeding the settled fixture.
+    await admin.query('delete from public.ai_spend_rejections');
+    await admin.query('delete from public.ai_spend_reservations');
+    await admin.query('delete from public.ai_spend_audit');
     // A small settled reservation for tenant A only (GUC identity required).
     const client = await admin.connect();
     let id: string;
@@ -61,7 +66,7 @@ describe.skipIf(!enabled)('AI spend negative security (PC04.3 items 13-15) on di
     await Promise.all([admin?.end(), runtimeA?.end(), runtimeB?.end()]);
   });
 
-  async function withTenant(pool: Pool, tenantId: string, userId: string, fn: () => Promise<unknown>) {
+  async function withTenant<T extends QueryResult>(pool: Pool, tenantId: string, userId: string, fn: () => Promise<T>): Promise<T> {
     const client = await pool.connect();
     try {
       await client.query("select set_config('app.tenant_id', $1, true), set_config('app.user_id', $2, true)", [tenantId, userId]);
@@ -90,13 +95,14 @@ describe.skipIf(!enabled)('AI spend negative security (PC04.3 items 13-15) on di
   });
 
   it('item 14: a household cannot modify budgets, limits or the switch', async () => {
-    // The runtime role has no grants on the budget tables at all: every access
-    // is permission-denied (fail-closed, stronger than RLS-only).
-    await expect(
-      withTenant(runtimeA, TENANT_B, USER_B, () =>
-        runtimeA.query("update public.ai_spend_budget set monthly_budget_micro_usd = 999999999 where period_month = date_trunc('month', now())::date"),
-      ),
-    ).rejects.toThrow(/permission denied|new row violates row-level security/);
+    // Household isolation for budget administration: the owner-console grants
+    // exist but their policies require a platform_owners row for the session
+    // user, so a household UPDATE touches zero rows, an INSERT violates the
+    // RLS WITH CHECK, and the SELECT is empty. All three paths are safe.
+    const update = await withTenant(runtimeA, TENANT_B, USER_B, () =>
+      runtimeA.query("update public.ai_spend_budget set monthly_budget_micro_usd = 999999999 where period_month = date_trunc('month', now())::date"),
+    );
+    expect(update.rowCount).toBe(0);
     await expect(
       withTenant(runtimeA, TENANT_B, USER_B, () =>
         runtimeA.query(
@@ -104,22 +110,19 @@ describe.skipIf(!enabled)('AI spend negative security (PC04.3 items 13-15) on di
           [TENANT_B],
         ),
       ),
-    ).rejects.toThrow(/permission denied|new row violates row-level security/);
-    // And even the read of the budget row is denied (owner-only console).
-    await expect(
-      withTenant(runtimeA, TENANT_B, USER_B, () =>
-        runtimeA.query<{ count: number }>('select count(*)::int as count from public.ai_spend_budget'),
-      ),
-    ).rejects.toThrow(/permission denied/);
+    ).rejects.toThrow(/new row violates row-level security|permission denied/);
+    const budget = await withTenant(runtimeA, TENANT_B, USER_B, () =>
+      runtimeA.query<{ count: number }>('select count(*)::int as count from public.ai_spend_budget'),
+    );
+    expect(budget.rows[0].count).toBe(0);
   });
 
   it('item 15b: audit and rejection tables are not readable by households', async () => {
-    // No grants: both tables are completely inaccessible to a household session.
-    await expect(
-      withTenant(runtimeA, TENANT_B, USER_B, () =>
-        runtimeA.query<{ count: number }>('select count(*)::int as count from public.ai_spend_audit'),
-      ),
-    ).rejects.toThrow(/permission denied/);
+    // Audit table: no owner policy match for a household → zero rows visible.
+    const audit = await withTenant(runtimeA, TENANT_B, USER_B, () =>
+      runtimeA.query<{ count: number }>('select count(*)::int as count from public.ai_spend_audit'),
+    );
+    expect(audit.rows[0].count).toBe(0);
     // Rejections table: the runtime has INSERT+SELECT with a GUC-identity RLS
     // policy, so a household session reads exactly its own rows (zero here).
     const rejections = await withTenant(runtimeA, TENANT_B, USER_B, () =>

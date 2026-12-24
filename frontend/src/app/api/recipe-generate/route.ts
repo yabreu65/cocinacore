@@ -14,6 +14,8 @@ import { extractGeminiTextResponse } from '@/services/apiDtos';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import {
   buildRecipeCacheKey,
   getCachedRecipe,
@@ -645,6 +647,7 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
         max_output_tokens: 4096,
         signal: request.signal,
         format: { type: 'json_object' },
+        spend: buildAiSpendContext(user, 'recipe', model, 4096),
       });
       raw = result.text;
       if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
@@ -757,6 +760,10 @@ No inventes fuentes ni cantidades ausentes. Las citas de los fragmentos consulta
       ...(recipeHistoryId ? { recipeHistoryId } : {}),
     });
   } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('recipe_generate.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     serverLogger.error('recipe_generate.failed', {
       requestId,
       durationMs: Date.now() - startedAt,

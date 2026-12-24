@@ -6,6 +6,10 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import { getGeminiApiKey, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
+import { requireUser } from '@/lib/auth/server';
+import type { AuthUser } from '@/lib/auth/types';
 import { getRetryAfterSeconds, getTrustedClientIdentity } from '@/lib/rate-limit-identity';
 
 const TIMEOUT_MS = 30_000;
@@ -49,6 +53,8 @@ const SuggestionSchema = z.object({
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   const requestId = crypto.randomUUID();
+  let spendUser: AuthUser | null = null;
+  try { spendUser = await requireUser(request); } catch { spendUser = null; }
   const selectedProvider = process.env.AI_PROVIDER ?? 'gemini';
   const apiKey = selectedProvider === 'openai' ? getOpenAIApiKey() : selectedProvider === 'gemini' ? getGeminiApiKey() : null;
   const model = selectedProvider === 'openai' ? getOpenAIModel() : getGeminiModel();
@@ -199,6 +205,7 @@ Reglas:
           prompt, model, max_output_tokens: 8192,
           signal: controller.signal, timeoutMs: TIMEOUT_MS,
           format: { type: 'json_object' },
+          spend: buildAiSpendContext(spendUser, 'inventory-suggestion', model, 8192),
         });
         if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
           serverLogger.info('inventory_suggestion.provider_usage', {
@@ -238,7 +245,11 @@ Reglas:
       itemsCount: items.length,
     });
     return NextResponse.json({ items, peopleCount });
-  } catch {
+  } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('inventory_suggestion.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     serverLogger.warn('inventory_suggestion.provider_error', {
       requestId,
       durationMs: Date.now() - startedAt,

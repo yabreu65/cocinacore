@@ -9,7 +9,7 @@ import { extractFoodPhoto } from '@/lib/inventory/food-photo-scan';
 
 vi.mock('@/lib/auth/server', () => ({ requireUser: vi.fn() }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: vi.fn() }));
-vi.mock('@/lib/ai/openai-config', () => ({ getOpenAIApiKey: vi.fn() }));
+vi.mock('@/lib/ai/openai-config', () => ({ getOpenAIApiKey: vi.fn(), getOpenAIModel: vi.fn(() => 'gpt-6-luna') }));
 vi.mock('@/lib/inventory/food-photo-scan', () => ({ extractFoodPhoto: vi.fn() }));
 const user = { id: 'user', tenant: { tenantId: 'family' } } as Awaited<
   ReturnType<typeof requireUser>

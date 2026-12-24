@@ -1,18 +1,29 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PoolClient } from 'pg';
 
-const { authQueryMock, queryMock, mapMock } = vi.hoisted(() => ({
+const { authQueryMock, authTransactionMock, authClientQueryMock, queryMock, mapMock } = vi.hoisted(() => ({
   authQueryMock: vi.fn(),
+  authTransactionMock: vi.fn(),
+  authClientQueryMock: vi.fn(),
   queryMock: vi.fn(),
   mapMock: vi.fn((result: { rows: unknown[] }) => result.rows[0] ?? null),
 }));
-vi.mock('@/lib/db', () => ({ authQuery: authQueryMock, query: queryMock, mapSingleRow: mapMock }));
+vi.mock('@/lib/db', () => ({
+  authQuery: authQueryMock,
+  authTransaction: authTransactionMock,
+  query: queryMock,
+  mapSingleRow: mapMock,
+}));
 const repo = await import('./sessionRepository');
 
 describe('auth session repository', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authQueryMock.mockResolvedValue({ rows: [{ id: 'session-1' }] });
+    authClientQueryMock.mockResolvedValue({ rows: [] });
+    authTransactionMock.mockImplementation(async (callback: (client: { query: typeof authClientQueryMock }) => Promise<unknown>) =>
+      callback({ query: authClientQueryMock })
+    );
   });
 
   it('uses auth SQL for session lifecycle and forwards cancellation options', async () => {
@@ -24,7 +35,7 @@ describe('auth session repository', () => {
     await repo.deleteSessionByTokenHash('hash');
     await repo.deleteSessionsByUserId('user-1');
     await repo.deleteExpiredSessions();
-    expect(authQueryMock).toHaveBeenCalledTimes(6);
+    expect(authQueryMock).toHaveBeenCalledTimes(5);
     expect(authQueryMock).toHaveBeenNthCalledWith(
       1,
       expect.stringContaining('insert into public.sessions'),
@@ -52,11 +63,25 @@ describe('auth session repository', () => {
       expect.stringContaining('delete from public.sessions where user_id'),
       ['user-1']
     );
-    expect(authQueryMock).toHaveBeenNthCalledWith(
-      6,
+    expect(queryMock).not.toHaveBeenCalled();
+  });
+
+  it('bounds expired-session cleanup with local statement and lock timeouts on the auth pool', async () => {
+    await repo.deleteExpiredSessions();
+    expect(authTransactionMock).toHaveBeenCalledOnce();
+    expect(authQueryMock).not.toHaveBeenCalled();
+    expect(authClientQueryMock).toHaveBeenNthCalledWith(
+      1,
+      "select set_config('statement_timeout', '2000ms', true)"
+    );
+    expect(authClientQueryMock).toHaveBeenNthCalledWith(
+      2,
+      "select set_config('lock_timeout', '1000ms', true)"
+    );
+    expect(authClientQueryMock).toHaveBeenNthCalledWith(
+      3,
       expect.stringContaining('delete from public.sessions where expires_at')
     );
-    expect(queryMock).not.toHaveBeenCalled();
   });
 
   it('uses the supplied transaction client without a second connection', async () => {

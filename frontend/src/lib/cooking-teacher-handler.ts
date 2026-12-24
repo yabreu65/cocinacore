@@ -2,10 +2,14 @@ import { getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getGeminiApiKey } from '@/lib/ai/gemini-config';
+import { getOpenAIModel } from '@/lib/ai/openai-config';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { loadCookingTeacherContext, loadStandaloneCookingTeacherContext, loadGeneratedCookingTeacherContext } from '@/lib/cooking-teacher-context';
 import {
   CookingTeacherQuestionSchema,
   createCookingTeacherProvider,
+  maxOutputTokens,
   toCookingTeacherKnowledgeReference,
   type CookingTeacherResponse,
 } from '@/lib/cooking-teacher';
@@ -158,11 +162,15 @@ export async function handleCookingTeacherRequest(request: NextRequest, context:
       },
       signal: budget.controller.signal,
       deadlineAt: budget.deadlineAt,
+      embeddingSpend: { tenantId: user.tenant.tenantId, userId: user.id },
     }) : { context: '', citations: [], ragContextUsed: false };
     const authorizedCitations = rag.citations
       .map(toCookingTeacherKnowledgeReference)
       .filter((citation): citation is NonNullable<typeof citation> => citation !== null)
       .slice(0, 8);
+    const spend = (process.env.AI_PROVIDER ?? 'gemini') === 'openai'
+      ? buildAiSpendContext(user, 'teacher', getOpenAIModel(), maxOutputTokens())
+      : undefined;
     const response = await provider.answer({
       context: {
         ...teacherContext,
@@ -173,6 +181,7 @@ export async function handleCookingTeacherRequest(request: NextRequest, context:
       citations: authorizedCitations,
       signal: budget.controller.signal,
       deadlineAt: budget.deadlineAt,
+      ...(spend ? { spend } : {}),
     });
     if (response.kind === 'provider_unavailable') {
       return NextResponse.json(
@@ -182,6 +191,10 @@ export async function handleCookingTeacherRequest(request: NextRequest, context:
     }
     return NextResponse.json({ response });
   } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('cooking_teacher.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     serverLogger.warn('cooking_teacher.request_failed', {
       requestId,
       reason: error instanceof Error ? error.name : 'unknown',

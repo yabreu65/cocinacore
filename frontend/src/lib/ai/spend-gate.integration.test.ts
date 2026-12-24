@@ -1,6 +1,5 @@
 import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { Pool } from 'pg';
-import { randomUUID } from 'node:crypto';
 
 /**
  * PC04.1 — real-PostgreSQL integration for the atomic AI spend gate.
@@ -18,10 +17,8 @@ const USER_B = '22222222-2222-4222-8222-222222222212';
 describe.skipIf(!enabled)('atomic AI spend gate on disposable PostgreSQL', () => {
   let admin: Pool;
   let runtime: Pool;
-  let runtimePassword: string;
 
   beforeAll(async () => {
-    runtimePassword = process.env.AI_SPEND_RUNTIME_PASSWORD ?? '';
     admin = new Pool({ connectionString: process.env.AI_SPEND_ADMIN_URL });
     runtime = new Pool({ connectionString: process.env.AI_SPEND_RUNTIME_URL });
     // fixture: tenants + users
@@ -34,8 +31,11 @@ describe.skipIf(!enabled)('atomic AI spend gate on disposable PostgreSQL', () =>
         values (date_trunc('month', now())::date, true, 5000000, 1000000)
         on conflict (period_month) do update set enabled = true, monthly_budget_micro_usd = 5000000, default_household_limit_micro_usd = 1000000`,
     );
-    // autonomous state: release anything another suite left live this month
-    await admin.query("update public.ai_spend_reservations set status = 'released' where status = 'reserved'");
+    // autonomous state: clear reservations, rejections and audit rows another
+    // suite may have left this month so cumulative expectations are stable.
+    await admin.query('delete from public.ai_spend_rejections');
+    await admin.query('delete from public.ai_spend_reservations');
+    await admin.query('delete from public.ai_spend_audit');
   });
 
   afterAll(async () => {

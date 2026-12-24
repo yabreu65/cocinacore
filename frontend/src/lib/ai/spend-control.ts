@@ -1,5 +1,3 @@
-import { randomUUID } from 'node:crypto';
-
 /**
  * PC04.1 — centralized AI spend control (backend).
  *
@@ -42,7 +40,7 @@ export interface AiSpendSettlement {
   attemptId: string | null;
 }
 
-const DEFAULT_INPUT_TOKEN_CEILING = 200_000;
+const DEFAULT_INPUT_TOKEN_CEILING = 32_000;
 const ABANDONMENT_GRACE_MS = 5 * 60_000;
 
 function periodMonthFor(date = new Date()): string {
@@ -91,31 +89,37 @@ export async function requestAiSpendReservation(
   ctx: AiSpendContext,
   estimatedMicroUsd: bigint,
 ): Promise<AiSpendDecision> {
-  const { query } = await import('@/lib/db');
+  const { scopedTransaction } = await import('@/lib/db');
   const periodMonth = periodMonthFor();
-  const reservationId = randomUUID();
   try {
-    const result = await query<{ request_ai_spend_reservation: string | null }>(
-      'select public.request_ai_spend_reservation($1::date, $2::uuid, $3::uuid, $4, $5, $6::bigint) as request_ai_spend_reservation',
-      [periodMonth, ctx.tenantId, ctx.userId, ctx.feature, ctx.requestedModel, estimatedMicroUsd.toString()],
+    // scopedTransaction sets app.tenant_id/app.user_id row-security GUCs for
+    // the whole transaction: the gate's anti-spoof identity check matches the
+    // caller's real session identity, and the rejection readback below only
+    // ever sees this session's own rows.
+    const decision = await scopedTransaction<AiSpendDecision>(
+      { tenantId: ctx.tenantId, userId: ctx.userId },
+      async (client) => {
+        const result = await client.query<{ request_ai_spend_reservation: string | null }>(
+          'select public.request_ai_spend_reservation($1::date, $2::uuid, $3::uuid, $4, $5, $6::bigint)::text as request_ai_spend_reservation',
+          [periodMonth, ctx.tenantId, ctx.userId, ctx.feature, ctx.requestedModel, estimatedMicroUsd.toString()],
+        );
+        const value = result.rows[0]?.request_ai_spend_reservation ?? null;
+        if (value !== null) return { allowed: true, reservationId: value, periodMonth } as AiSpendDecision;
+        const reason = await client.query<{ reason: string }>(
+          'select reason from public.ai_spend_rejections where period_month = $1::date order by created_at desc limit 1',
+          [periodMonth],
+        );
+        const mapped = reason.rows[0]?.reason;
+        return {
+          allowed: false,
+          reason: mapped === 'disabled' || mapped === 'platform_budget_exhausted' || mapped === 'household_budget_exhausted' ? mapped : 'unavailable',
+        } as AiSpendDecision;
+      },
+      { deadlineAt: Date.now() + 2000 },
     );
-    const value = result.rows[0]?.request_ai_spend_reservation ?? null;
-    if (value === null) {
-      // The gate returned NULL: consult the rejection row it just wrote so the
-      // route can map the right status. The row carries the reason; read it.
-      const reason = await query<{ reason: string }>(
-        "select reason from public.ai_spend_rejections where period_month = $1::date and rejection_id = (select rejection_id from public.ai_spend_rejections where period_month = $1::date order by created_at desc limit 1)",
-        [periodMonth],
-      ).catch(() => null);
-      const mapped = reason?.rows[0]?.reason;
-      return {
-        allowed: false,
-        reason: mapped === 'disabled' || mapped === 'platform_budget_exhausted' || mapped === 'household_budget_exhausted' ? mapped : 'unavailable',
-      };
-    }
-    return { allowed: true, reservationId: value, periodMonth };
+    return decision;
   } catch (error) {
-    if (error instanceof Error && error.message.includes('AI_SPEND_BUDGET_UNAVAILABLE')) {
+    if (error instanceof Error && (error.message.includes('AI_SPEND_BUDGET_UNAVAILABLE') || error.message.includes('AI_SPEND_IDENTITY_MISMATCH'))) {
       // Fail closed: no configured budget row means AI features are not enabled.
       return { allowed: false, reason: 'unavailable' };
     }
@@ -155,13 +159,33 @@ export async function releaseAiSpendReservation(reservationId: string): Promise<
  * release their conservative estimate. Called opportunistically by the gate
  * path so no separate scheduler is required; rate is bounded by route limits.
  */
-export async function sweepAbandonedAiSpendReservations(): Promise<number> {
-  const { query } = await import('@/lib/db');
-  const result = await query<{ reservation_id: string }>(
-    `update public.ai_spend_reservations set status = 'abandoned'
-      where status = 'reserved' and created_at < now() - ($1::bigint * interval '1 millisecond')
-      returning reservation_id`,
-    [ABANDONMENT_GRACE_MS.toString()],
+export async function sweepAbandonedAiSpendReservations(actor: string): Promise<number> {
+  const { scopedTransaction } = await import('@/lib/db');
+  return scopedTransaction<number>(
+    { tenantId: await platformTenantForSweep(), userId: actor },
+    async (client) => {
+      const result = await client.query<{ reservation_id: string }>(
+        `update public.ai_spend_reservations set status = 'abandoned'
+          where status = 'reserved' and created_at < now() - ($1::bigint * interval '1 millisecond')
+          returning reservation_id`,
+        [ABANDONMENT_GRACE_MS.toString()],
+      );
+      if (result.rows.length > 0) {
+        await client.query(
+          "insert into public.ai_spend_audit (audit_id, period_month, action, actor, details) values (gen_random_uuid(), date_trunc('month', now())::date, 'sweep_abandoned', $2::uuid, $3)",
+          [actor, JSON.stringify({ previous: null, new: { swept: result.rows.length } })],
+        );
+      }
+      return result.rows.length;
+    },
+    { deadlineAt: Date.now() + 3000 },
   );
-  return result.rows.length;
+}
+
+/** The console runs on the owner's session; the sweep uses the owner's tenant GUC. */
+async function platformTenantForSweep(): Promise<string> {
+  const { getCurrentUser } = await import('@/lib/auth/server');
+  const user = await getCurrentUser();
+  if (!user?.tenant) throw new Error('AI_SPEND_SWEEP_UNATTRIBUTED');
+  return user.tenant.tenantId;
 }

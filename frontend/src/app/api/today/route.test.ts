@@ -40,6 +40,20 @@ vi.mock('@/lib/ai/gemini-config', () => ({
   getGeminiModel: geminiModelMock,
 }));
 
+// PC04.1: allow-list the spend gate in tests without changing any expectation.
+// Keeps the real AiSpendDeniedError, estimateMicroUsd and the rest of the module.
+vi.mock('@/lib/ai/spend-control', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/spend-control')>()),
+  requestAiSpendReservation: async () => ({
+    allowed: true as const,
+    reservationId: 'test-reservation',
+    periodMonth: '2026-01-01',
+  }),
+  settleAiSpendReservation: async () => {},
+  releaseAiSpendReservation: async () => {},
+  sweepAbandonedAiSpendReservations: async () => 0,
+}));
+
 const profile = {
   user_id: 'user-1',
   tenant_id: 'tenant-1',

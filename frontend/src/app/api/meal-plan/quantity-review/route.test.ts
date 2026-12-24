@@ -10,6 +10,20 @@ vi.mock('@/lib/auth/server', () => ({ requireUser: mocks.requireUser }));
 vi.mock('@/lib/db/repositories/mealPlanRepository', () => ({ withQuantityReviewSource: mocks.source }));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.limit }));
 vi.mock('@/lib/ai/gemini-config', () => ({ getGeminiApiKey: () => 'test', getGeminiModel: () => 'model', getGeminiBaseUrl: () => 'https://example.test' }));
+
+// PC04.1: allow-list the spend gate in tests without changing any expectation.
+// Keeps the real AiSpendDeniedError, estimateMicroUsd and the rest of the module.
+vi.mock('@/lib/ai/spend-control', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/ai/spend-control')>()),
+  requestAiSpendReservation: async () => ({
+    allowed: true as const,
+    reservationId: 'test-reservation',
+    periodMonth: '2026-01-01',
+  }),
+  settleAiSpendReservation: async () => {},
+  releaseAiSpendReservation: async () => {},
+  sweepAbandonedAiSpendReservations: async () => 0,
+}));
 const id = '11111111-1111-4111-8111-111111111111';
 const calendar = () => ({ period: 'week', dayCount: 7, schedule: { startDate: '2026-11-21', timeZone: 'UTC', confirmedAt: '2026-11-20T00:00:00.000Z', portionConfirmation: { peopleCount: 4, confirmedAt: '2026-11-20T00:00:00.000Z' } }, days: Array.from({ length: 7 }, (_, i) => ({ dayIndex: i + 1, meals: ['breakfast', 'lunch', 'dinner'].map(mealType => ({ mealType, title: 'Dish', description: null, prepMinutes: 10, ingredients: [{ name: 'Rice', quantity: null as number | null, unit: null as string | null }] })) })) });
 const request = (method: string, body: unknown) => new NextRequest('http://localhost/api/meal-plan/quantity-review', { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

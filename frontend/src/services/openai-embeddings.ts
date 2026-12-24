@@ -57,7 +57,7 @@ export class OpenAIEmbeddingService implements EmbeddingService {
     if (spend) {
       const { estimateMicroUsd, requestAiSpendReservation } = await import('@/lib/ai/spend-control');
       const { getOpenAIEmbeddingTariff } = await import('@/lib/ai/usage-pricing');
-      const estimate = estimateMicroUsd(getOpenAIEmbeddingTariff(model), EMBEDDING_TOKEN_CEILING * texts.length);
+      const estimate = estimateMicroUsd(getOpenAIEmbeddingTariff(model), 0, EMBEDDING_TOKEN_CEILING * texts.length);
       const decision = await requestAiSpendReservation(
         { tenantId: spend.tenantId, userId: spend.userId, feature: 'embeddings', requestedModel: model, maxOutputTokens: 0 },
         estimate,

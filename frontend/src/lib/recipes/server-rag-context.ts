@@ -31,6 +31,11 @@ export interface ServerRagContextInput {
   restrictions: RestrictionProfile;
   signal?: AbortSignal;
   deadlineAt?: number;
+  /**
+   * PC04.1 spend scope for paid OpenAI embeddings. Only threaded into the
+   * OpenAI embedder; the Gemini provider path is unaffected.
+   */
+  embeddingSpend?: { tenantId: string; userId: string };
 }
 
 export interface ServerRagContext {
@@ -178,14 +183,18 @@ export async function retrieveServerRagContext(
     catalogTitles = new Map(available.map(book=>[book.id,book.title]));
     assertCookingTeacherBudget(input.deadlineAt,input.signal);
   }
-  const embedder = embeddingModel === 'text-embedding-3-small'
-    ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(input.apiKey);
+  const openAIEmbedder = embeddingModel === 'text-embedding-3-small'
+    ? new OpenAIEmbeddingService() : null;
+  const embedder: EmbeddingService = openAIEmbedder ?? new GeminiEmbeddingService(input.apiKey);
   const cancellableEmbedder: EmbeddingService = {
     generateEmbedding: (text) =>
       input.signal === undefined
         ? embedder.generateEmbedding(text)
         : embedder.generateEmbedding(text, input.signal),
-    generateEmbeddings: (texts, signal) => embedder.generateEmbeddings(texts, signal),
+    generateEmbeddings: (texts, signal) =>
+      openAIEmbedder && input.embeddingSpend
+        ? openAIEmbedder.generateEmbeddings(texts, signal, input.embeddingSpend)
+        : embedder.generateEmbeddings(texts, signal),
   };
   const retrievedContext = await retrieveRecipeContext(
     searchInput,
