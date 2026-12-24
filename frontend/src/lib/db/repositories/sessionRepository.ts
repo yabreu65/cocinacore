@@ -73,5 +73,16 @@ export async function deleteSessionsByUserId(userId: string): Promise<void> {
 }
 
 export async function deleteExpiredSessions(): Promise<void> {
-  await authQuery('delete from public.sessions where expires_at <= now()');
+  // Statement-timeout bounded (PC04.2): the opportunistic cleanup must never
+  // hold an auth-path connection on a large expired backlog.
+  await authQueryWithStatementTimeout('delete from public.sessions where expires_at <= now()');
+}
+
+async function authQueryWithStatementTimeout(sql: string): Promise<void> {
+  const { authTransaction } = await import('@/lib/db');
+  await authTransaction(async (client) => {
+    await client.query("select set_config('statement_timeout', '2000ms', true)");
+    await client.query("select set_config('lock_timeout', '1000ms', true)");
+    await client.query(sql);
+  });
 }

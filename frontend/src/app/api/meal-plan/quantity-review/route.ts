@@ -5,6 +5,8 @@ import { requireUser } from '@/lib/auth/server';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { serverLogger } from '@/lib/serverLogger';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { normalizeExplicitUnit } from '@/lib/inventory/quantity-normalization';
@@ -71,7 +73,7 @@ async function readBody(request: NextRequest): Promise<unknown> {
 async function identity(request: NextRequest) {
   try {
     const user = await requireUser(request);
-    return user.tenant ? { userId: user.id, tenantId: user.tenant.tenantId } : null;
+    return user.tenant ? { userId: user.id, tenantId: user.tenant.tenantId, user } : null;
   } catch { return null; }
 }
 const invalid = () => NextResponse.json({ error: 'Solicitud inválida.' }, { status: 400 });
@@ -100,8 +102,10 @@ function recordEstimateFailure(error: EstimateFailure, batch: number, elapsedMs:
 
 
 export async function POST(request: NextRequest) {
-  const scope = await identity(request);
-  if (!scope) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const requestId = crypto.randomUUID();
+  const identityResult = await identity(request);
+  if (!identityResult) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { user, ...scope } = identityResult;
   let body: unknown;
   try { body = await readBody(request); } catch { return invalid(); }
   const input = requestSchema.safeParse(body);
@@ -159,10 +163,12 @@ export async function POST(request: NextRequest) {
         const provider = async () => {
           let text: string;
           if (selectedProvider === 'openai') {
+            const model = getOpenAIModel();
             const result = await generateOpenAIResponse({ feature: 'quantity-review',
-              prompt, model: getOpenAIModel(), max_output_tokens: 8192,
+              prompt, model, max_output_tokens: 8192,
               signal: controller.signal, timeoutMs: 45_000,
               format: { type: 'json_object' },
+              spend: buildAiSpendContext(user, 'quantity-review', model, 8192),
             });
             if (result.usage && Object.values(result.usage).every(n => Number.isSafeInteger(n) && n >= 0)) {
               serverLogger.info('quantity_review.provider_usage', {
@@ -198,6 +204,7 @@ export async function POST(request: NextRequest) {
         };
         return await Promise.race([provider(), aborted]);
       } catch (error) {
+        if (error instanceof AiSpendDeniedError) throw error;
         const classified = error instanceof EstimateFailure ? error :
           error instanceof OpenAIHttpError ?
             new EstimateFailure(error.status === 429 || error.status === 503 ? error.status : 502, 'provider_http', error.status) :
@@ -222,6 +229,7 @@ export async function POST(request: NextRequest) {
             chunks[index] = await estimateDay(index);
             completedDays++;
           } catch (error) {
+            if (error instanceof AiSpendDeniedError) throw error;
             const estimateError = error as EstimateFailure;
             if (!request.signal.aborted && recoverableDayFailure(estimateError)) {
               if (unavailableDays.length === 0) firstRecoverableStatus = estimateError.status;
@@ -246,7 +254,13 @@ export async function POST(request: NextRequest) {
       if (!stillCurrent) return conflict();
       return NextResponse.json({ mealPlanId: input.data.mealPlanId, expectedUpdatedAt: source.updatedAt, fingerprint: source.fingerprint,
         items, unavailableDays: unavailableDays.sort((a, b) => a - b) });
-    } catch { return unavailable(503); }
+    } catch (error) {
+      if (error instanceof AiSpendDeniedError) {
+        serverLogger.info('quantity_review.spend_denied', { requestId, reason: error.reason });
+        return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+      }
+      return unavailable(503);
+    }
     finally { request.signal.removeEventListener('abort', abort); }
   } catch { return unavailable(503); }
 }

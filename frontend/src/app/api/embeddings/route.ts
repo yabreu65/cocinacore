@@ -9,6 +9,8 @@ import type { AuthUser } from '@/lib/auth/types';
 import { getSelectedEmbeddingModel, getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { attestEmbedding } from '@/lib/ai/embedding-provenance';
 import { OpenAIEmbeddingService, OpenAIEmbeddingHttpError } from '@/services/openai-embeddings';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 
 const EMBEDDINGS_TIMEOUT_MS = 15_000;
@@ -192,13 +194,20 @@ export async function POST(request: NextRequest) {
   try {
     if (request.signal.aborted) controller.abort();
     const result = selectedModel === 'text-embedding-3-small'
-      ? await new OpenAIEmbeddingService().generateEmbeddings(texts, controller.signal)
+      ? await new OpenAIEmbeddingService().generateEmbeddings(
+          texts,
+          controller.signal,
+          user.tenant ? { tenantId: user.tenant.tenantId, userId: user.id } : undefined,
+        )
           .then(embeddings => ({ ok: true as const, embeddings }))
-          .catch((error: unknown) => ({
-            ok: false as const,
-            status: error instanceof OpenAIEmbeddingHttpError ? error.status : 502,
-            retryAfter: error instanceof OpenAIEmbeddingHttpError ? error.retryAfterSeconds : null,
-          }))
+          .catch((error: unknown) => {
+            if (error instanceof AiSpendDeniedError) throw error;
+            return {
+              ok: false as const,
+              status: error instanceof OpenAIEmbeddingHttpError ? error.status : 502,
+              retryAfter: error instanceof OpenAIEmbeddingHttpError ? error.retryAfterSeconds : null,
+            };
+          })
       : await requestEmbeddings(apiKey, model, texts, controller.signal);
     if (result.ok) {
       serverLogger.info('embeddings.success', {
@@ -219,7 +228,11 @@ export async function POST(request: NextRequest) {
         { status: 429, headers: retryAfter ? { 'Retry-After': String(retryAfter) } : {} },
       );
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('embeddings.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     serverLogger.warn('embeddings.attestation_failed', { requestId });
   } finally {
     clearTimeout(timeout);

@@ -8,6 +8,7 @@ import {
   hashSessionToken,
   deleteSessionByTokenHash,
   touchSessionLastSeen,
+  deleteExpiredSessions,
 } from '@/lib/db/repositories/sessionRepository';
 import { findUserByIdForAuth } from '@/lib/db/repositories/userRepository';
 import { findTenantByIdForAuth } from '@/lib/db/repositories/tenantRepository';
@@ -17,8 +18,35 @@ import type { DbOperationOptions } from '@/lib/db';
 
 const DEFAULT_SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
-function getCookieName(): string {
-  return process.env.AUTH_COOKIE_NAME?.trim() || 'cocinacore_session';
+const LEGACY_COOKIE_NAME = process.env.AUTH_COOKIE_NAME?.trim() || 'cocinacore_session';
+const HOST_COOKIE_NAME = '__Host-cocinacore_session';
+
+/**
+ * PC04.2 cookie transition: when AUTH_COOKIE_HOST_PREFIX_ENABLED=true, read the
+ * hardened __Host- cookie first, falling back to the legacy name (existing
+ * sessions keep working), and write both names so migrated browsers keep the
+ * hardened cookie. The legacy write is dropped once rollout completes (set
+ * AUTH_COOKIE_LEGACY_WRITE=false). __Host- requires Secure, no Domain attribute
+ * and Path=/ — enforced by the options below.
+ */
+function isHostPrefixEnabled(): boolean {
+  return process.env.AUTH_COOKIE_HOST_PREFIX_ENABLED === 'true';
+}
+
+function isLegacyWriteEnabled(): boolean {
+  return process.env.AUTH_COOKIE_LEGACY_WRITE !== 'false';
+}
+
+interface CookieReader {
+  get(name: string): { value: string } | undefined;
+}
+
+function readCookie(reader: CookieReader): string | undefined {
+  if (isHostPrefixEnabled()) {
+    const hardened = reader.get(HOST_COOKIE_NAME)?.value;
+    if (hardened) return hardened;
+  }
+  return reader.get(LEGACY_COOKIE_NAME)?.value;
 }
 
 function getSecret(): Uint8Array {
@@ -201,6 +229,13 @@ export async function resolveSessionToken(
   if (!user) return null;
 
   await touchSessionLastSeen(tokenHash, options);
+  // PC04.2: opportunistic expired-session cleanup (best-effort, bounded by a
+  // statement timeout, never blocks the login path on failure).
+  void (async () => {
+    try {
+      await deleteExpiredSessions();
+    } catch { /* cleanup is opportunistic */ }
+  })();
 
   return {
     token,
@@ -213,14 +248,14 @@ export async function getSessionFromRequest(
   request: NextRequest,
   options?: DbOperationOptions
 ): Promise<AuthSession | null> {
-  const cookieValue = request.cookies.get(getCookieName())?.value;
+  const cookieValue = readCookie(request.cookies);
   if (!cookieValue) return null;
   return resolveSessionToken(cookieValue, options);
 }
 
 export async function getSessionFromCookies(): Promise<AuthSession | null> {
   const cookieStore = await cookies();
-  const cookieValue = cookieStore.get(getCookieName())?.value;
+  const cookieValue = readCookie(cookieStore);
   if (!cookieValue) return null;
   return resolveSessionToken(cookieValue);
 }
@@ -229,21 +264,29 @@ export async function setSessionCookie(
   response: NextResponse,
   session: AuthSession
 ): Promise<void> {
-  response.cookies.set(getCookieName(), session.token, buildCookieOptions());
+  response.cookies.set(HOST_COOKIE_NAME, session.token, {
+    ...buildCookieOptions(),
+    secure: true,
+  });
+  if (!isHostPrefixEnabled() || isLegacyWriteEnabled()) {
+    response.cookies.set(LEGACY_COOKIE_NAME, session.token, buildCookieOptions());
+  }
 }
 
 export async function clearSessionCookie(response: NextResponse): Promise<void> {
-  response.cookies.set(getCookieName(), '', {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax',
-    path: '/',
+  response.cookies.set(HOST_COOKIE_NAME, '', {
+    ...buildCookieOptions(),
+    secure: true,
+    maxAge: 0,
+  });
+  response.cookies.set(LEGACY_COOKIE_NAME, '', {
+    ...buildCookieOptions(),
     maxAge: 0,
   });
 }
 
 export async function revokeSession(request: NextRequest, response: NextResponse): Promise<void> {
-  const token = request.cookies.get(getCookieName())?.value;
+  const token = readCookie(request.cookies);
   if (token) {
     await deleteSessionByTokenHash(await hashSessionToken(token));
   }

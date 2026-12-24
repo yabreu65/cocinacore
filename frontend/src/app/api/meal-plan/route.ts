@@ -6,6 +6,8 @@ import { checkRateLimit } from '@/lib/rate-limit';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
 import { listInventoryItemsByTenant } from '@/lib/db/repositories/inventoryRepository';
@@ -383,6 +385,7 @@ ${mode === 'menu_to_shopping' ? '- Propón las comidas según el perfil sin prio
             prompt: prompt + "\nEsquema JSON de respuesta:\n" + JSON.stringify(structuredMealPlanResponseJsonSchema), model, max_output_tokens: OPENAI_OUTPUT_TOKENS[period],
             signal: controller.signal, timeoutMs: AI_REQUEST_TIMEOUT_MS[period],
             format: { type: 'json_object' },
+            spend: buildAiSpendContext(user, 'weekly-menu', model, OPENAI_OUTPUT_TOKENS[period]),
           });
           if (result.usage && Object.values(result.usage).every((n) => Number.isSafeInteger(n) && n >= 0)) {
             serverLogger.info('meal_plan.provider_usage', {
@@ -531,6 +534,10 @@ ${mode === 'menu_to_shopping' ? '- Propón las comidas según el perfil sin prio
     });
     return NextResponse.json({ id: persistedPlan.id, content, plan: parsedPlan.plan });
   } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('meal_plan.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     const providerBusy = (error instanceof MealPlanProviderError || error instanceof OpenAIHttpError) && (error.status === 429 || error.status === 503);
     const timedOut = error instanceof Error && ['provider_request_timeout', 'OpenAI request timed out'].includes(error.message);
     serverLogger.warn('meal_plan.failed', {

@@ -4,6 +4,7 @@ import {
   Building2,
   Database,
   FileText,
+  Flag,
   Library,
   Sparkles,
   Users,
@@ -16,6 +17,7 @@ import { redirect } from 'next/navigation';
 import { getCurrentUser } from '@/lib/auth/server';
 import { getOwnerMetrics, type OwnerMetrics } from '@/lib/owner/metrics';
 import OpenAIUsagePanel from './OpenAIUsagePanel';
+import AiSpendPanel from './AiSpendPanel';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
 
 export const dynamic = 'force-dynamic';
@@ -153,7 +155,9 @@ export default async function OwnerOverviewPage() {
 
       <OpenAIUsagePanel />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(230px,1fr)]">
+      <AiSpendPanel />
+
+      <div className="grid gap-4">
         <section
           aria-labelledby="owner-tools"
           className="rounded-[26px] border border-bistro-border bg-white p-5 shadow-sm sm:p-6"
@@ -183,6 +187,24 @@ export default async function OwnerOverviewPage() {
                 title: 'Cargar PDF',
                 description: 'Agregar un documento al catálogo.',
                 icon: <Upload size={19} />,
+              },
+              {
+                href: '/owner/indexing',
+                title: 'Indexación',
+                description: 'Consultar fragmentos y cobertura global.',
+                icon: <Database size={19} />,
+              },
+              {
+                href: '/owner/tenants',
+                title: 'Hogares',
+                description: 'Consultar hogares y períodos de prueba.',
+                icon: <Building2 size={19} />,
+              },
+              {
+                href: '/owner/premium-moderation',
+                title: 'Moderación Premium',
+                description: 'Consultar reportes y estados.',
+                icon: <Flag size={19} />,
               },
               {
                 href: '/owner/system-health',
@@ -219,27 +241,6 @@ export default async function OwnerOverviewPage() {
             ))}
           </div>
         </section>
-        <aside className="rounded-[26px] border border-bistro-border bg-bistro-surface-warm p-5 sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-[0.12em] text-bistro-text-secondary">
-            Próximas herramientas
-          </p>
-          <h3 className="mt-2 font-bistro-heading text-xl font-semibold">Módulos pendientes</h3>
-          <p className="mt-2 text-sm leading-relaxed text-bistro-text-secondary">
-            La gestión de hogares, la consola de indexación y la moderación Premium aún no están
-            disponibles como herramientas administrativas completas.
-          </p>
-          <div className="mt-5 space-y-3 border-t border-bistro-border pt-4 text-sm text-bistro-text-secondary">
-            <p>
-              Indexación <span className="float-right text-xs">Pendiente</span>
-            </p>
-            <p>
-              Moderación Premium <span className="float-right text-xs">Pendiente</span>
-            </p>
-            <p>
-              Hogares <span className="float-right text-xs">Pendiente</span>
-            </p>
-          </div>
-        </aside>
       </div>
     </section>
   );

@@ -119,7 +119,7 @@ if (/(?:^|;)\s*(?:DROP|TRUNCATE|INSERT|UPDATE|DELETE)\b/i.test(topLevel)) {
 const runner = read('frontend/scripts/run-migrations.js');
 const provisioner = read('frontend/scripts/provision-database.js');
 for (const [source, label] of [[runner, 'migration runner'], [provisioner, 'database provisioner']]) {
-  if (!/!\['constraint',\s*'function',\s*'trigger'\]\.includes\(addition\.kind\)[\s\S]*?!\['table',\s*'index'\]\.includes\(addition\.kind\)/.test(source)) {
+  if (!/!\['constraint',\s*'function',\s*'trigger'\]\.includes\(addition\.kind\)[\s\S]*?!\['table',\s*'index'(?:,\s*'view')?\]\.includes\(addition\.kind\)/.test(source)) {
     fail(`${label} must accept table and index catalog additions`);
   }
 }

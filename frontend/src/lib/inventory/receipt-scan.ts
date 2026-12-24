@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
+import type { AiSpendContext } from '@/lib/ai/spend-control';
 import {
   receiptDraftSchema,
   RECEIPT_MAX_BYTES,
@@ -70,7 +71,12 @@ const extractionSchema = z
   })
   .strict();
 
-export async function extractReceipt(bytes: Buffer, mime: string, signal?: AbortSignal) {
+export async function extractReceipt(
+  bytes: Buffer,
+  mime: string,
+  signal?: AbortSignal,
+  spend?: AiSpendContext
+) {
   const nullable = (type: string) => ({ type: [type, 'null'] });
   let result: Awaited<ReturnType<typeof generateOpenAIResponse>>;
   try {
@@ -81,6 +87,7 @@ export async function extractReceipt(bytes: Buffer, mime: string, signal?: Abort
       max_output_tokens: 4000,
       timeoutMs: 90000,
       signal,
+      spend,
       format: {
         type: 'json_schema',
         name: 'receipt_v2',

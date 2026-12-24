@@ -14,6 +14,8 @@ import {
   parseEventMenu,
 } from '@/lib/recipes/event-menu';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { extractGeminiTextResponse } from '@/services/apiDtos';
@@ -24,6 +26,7 @@ import { retrieveServerRagContext } from '@/lib/recipes/server-rag-context';
 const json = (value: unknown, status = 200) =>
   NextResponse.json(value, { status, headers: { 'Cache-Control': 'private, no-store' } });
 export async function POST(request: NextRequest) {
+  const requestId = crypto.randomUUID();
   let user;
   try {
     user = await requireUser(request);
@@ -84,6 +87,7 @@ export async function POST(request: NextRequest) {
           ingredients: [], recipeName: `Menú para ${option.label}: ${option.courses.join(', ')}`,
           restrictions: { allergies: restrictions, dietaryRules: [] },
           libraryScope: input.libraryScope, signal: request.signal,
+          embeddingSpend: { tenantId: user.tenant.tenantId, userId: user.id },
         });
       } catch {
         return json({ error: 'No se pudieron consultar los libros. Intentá nuevamente.' }, 503);
@@ -113,12 +117,14 @@ export async function POST(request: NextRequest) {
     ].join('\n');
     let raw: string;
     if (provider === 'openai') {
+      const model = getOpenAIModel();
       const result = await generateOpenAIResponse({ feature: 'event-menu',
-        model: getOpenAIModel(),
+        model,
         prompt,
         max_output_tokens: 8192,
         format: { type: 'json_object' },
         signal: request.signal,
+        spend: buildAiSpendContext(user, 'event-menu', model, 8192),
       });
       raw = result.text;
       if (result.usage)
@@ -175,7 +181,11 @@ export async function POST(request: NextRequest) {
         422
       );
     return json({ menu, ...(sources.length ? { sources } : {}) });
-  } catch {
+  } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('event_menu.spend_denied', { requestId, reason: error.reason });
+      return json(aiSpendDeniedResponse(error.reason), 503);
+    }
     serverLogger.warn('event_menu.failed', { provider });
     return json({ error: 'No pudimos preparar el menú ahora. Intenta nuevamente.' }, 503);
   }

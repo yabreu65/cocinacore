@@ -849,3 +849,69 @@ test('provisioner resolves 035 after the owner customer metrics migration', () =
 test('provisioner resolves 036 after editorial classification', () => {
   assert.equal(resolveCapabilityAttestationVersion(new Set(['035_owner_customer_metrics.bootstrap.sql', '036_global_book_editorial_classifications.sql'])), '036');
 });
+
+test('provisioner resolves 037 after the household directory bootstrap', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['036_global_book_editorial_classifications.sql', '037_owner_household_directory.bootstrap.sql'])), '037');
+});
+
+test('provisioner resolves 038 after the AI spend control migration', () => {
+  assert.equal(resolveCapabilityAttestationVersion(new Set(['037_owner_household_directory.bootstrap.sql', '038_ai_spend_control.sql'])), '038');
+});
+
+test('admits only the exact 038 spend gate function as SECURITY DEFINER under the schema owner', async () => {
+  const migration = {
+    filename: '038_ai_spend_control.sql',
+    catalogAdditions: [
+      {
+        kind: 'function',
+        schema: 'public',
+        identity: 'public.request_ai_spend_reservation',
+      },
+    ],
+  };
+  const build = (owner, securityDefiner = true) =>
+    fixture({
+      schemas: [{ identity: 'public', owner: 'cocinacore_schema_owner' }],
+      functions: [
+        {
+          identity: 'public.request_ai_spend_reservation(date,uuid,uuid,text,text,bigint)',
+          owner,
+          security_definer: securityDefiner,
+        },
+      ],
+      migrations: [migration],
+      transferable: [
+        {
+          kind: 'schema',
+          schema: 'public',
+          expectedLegacyOwner: 'cocinacore',
+          targetOwner: 'cocinacore_schema_owner',
+        },
+      ],
+    });
+
+  const admitted = build('cocinacore_schema_owner');
+  await assert.doesNotReject(
+    attestBaselineCatalog(
+      admitted.client,
+      admitted.manifest,
+      'target',
+      new Set([migration.filename]),
+      undefined,
+      'checksummed'
+    )
+  );
+
+  const wrongOwner = build('cocinacore_first_admin_function_owner');
+  await assert.rejects(
+    attestBaselineCatalog(
+      wrongOwner.client,
+      wrongOwner.manifest,
+      'target',
+      new Set([migration.filename]),
+      undefined,
+      'checksummed'
+    ),
+    /Managed function security mode differs from the trusted baseline/
+  );
+});

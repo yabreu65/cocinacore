@@ -1,14 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireUser } from '@/lib/auth/server';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { getOpenAIApiKey } from '@/lib/ai/openai-config';
+import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { readReceiptImage, ReceiptScanError } from '@/lib/inventory/receipt-scan';
 import { extractFoodPhoto } from '@/lib/inventory/food-photo-scan';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { aiSpendDeniedResponse, buildAiSpendContext } from '@/lib/ai/spend-context';
 
 import { serverLogger } from '@/lib/serverLogger';
 
 const headers = { 'Cache-Control': 'private, no-store' };
+// Hard output ceiling declared by extractFoodPhoto's generateOpenAIResponse call.
+const FOOD_PHOTO_MAX_OUTPUT_TOKENS = 3000;
 export async function POST(request: NextRequest) {
+  const requestId = crypto.randomUUID();
   let user;
   try {
     user = await requireUser(request, 'Unauthorized');
@@ -57,12 +62,21 @@ export async function POST(request: NextRequest) {
       );
     return NextResponse.json(
       {
-        draft: await extractFoodPhoto(image.bytes, image.mime, request.signal),
+        draft: await extractFoodPhoto(
+          image.bytes,
+          image.mime,
+          request.signal,
+          buildAiSpendContext(user, 'food-photo', getOpenAIModel(), FOOD_PHOTO_MAX_OUTPUT_TOKENS)
+        ),
         imageHash: image.imageHash,
       },
       { headers }
     );
   } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('food_photo_scan.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503, headers });
+    }
     const code = error instanceof ReceiptScanError ? error.code : 'internal_error';
     const failures = {
       invalid_document: {

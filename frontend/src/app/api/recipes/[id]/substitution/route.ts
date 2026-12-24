@@ -10,6 +10,8 @@ import {
 import { listInventoryItemsByTenant } from '@/lib/db/repositories/inventoryRepository';
 import { loadPersistedRecipeContext } from '@/lib/recipes/persisted-context';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { buildAiSpendContext, aiSpendDeniedResponse } from '@/lib/ai/spend-context';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { checkRateLimit } from '@/lib/rate-limit';
 import {
@@ -29,6 +31,7 @@ import { serverLogger } from '@/lib/serverLogger';
 const json = (data: unknown, status = 200) =>
   NextResponse.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } });
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const requestId = crypto.randomUUID();
   let user;
   try {
     user = await requireUser(request);
@@ -130,12 +133,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ].join('\n');
     let raw: string;
     if (provider === 'openai') {
+      const model = getOpenAIModel();
       const result = await generateOpenAIResponse({ feature: 'substitution',
-        model: getOpenAIModel(),
+        model,
         prompt,
         max_output_tokens: 4096,
         format: { type: 'json_object' },
         signal: request.signal,
+        spend: buildAiSpendContext(user, 'substitution', model, 4096),
       });
       raw = result.text;
       if (result.usage)
@@ -195,6 +200,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       token,
     });
   } catch (e) {
+    if (e instanceof AiSpendDeniedError) {
+      serverLogger.info('recipe_substitution.spend_denied', { requestId, reason: e.reason });
+      return json(aiSpendDeniedResponse(e.reason), 503);
+    }
     if (e instanceof RecipeRepositoryError && e.code === 'conflict')
       return json(
         { error: 'La receta, tu perfil o la propuesta cambiaron. Busca una nueva alternativa.' },

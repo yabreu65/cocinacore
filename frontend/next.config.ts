@@ -1,6 +1,6 @@
 import type { NextConfig } from 'next';
 import { PRIVATE_PDF_REQUEST_MAX_BYTES } from './src/lib/private-pdf/validation';
-import { withSentryConfig } from '@sentry/nextjs';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import bundleAnalyzer from '@next/bundle-analyzer';
 
 const e2eDistDir = process.env.COCINACORE_E2E_NEXT_DIST_DIR;
@@ -51,6 +51,14 @@ const nextConfig: NextConfig = {
         key: 'Content-Security-Policy',
         value:
           "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';",
+      });
+      // PC04.2: Report-Only measurement of a stricter script policy without
+      // 'unsafe-inline'. Violations are advisory; nothing is blocked. Remove
+      // after validating no reports in production and enforce it.
+      headers.push({
+        key: 'Content-Security-Policy-Report-Only',
+        value:
+          "default-src 'self'; script-src 'self' 'strict-dynamic' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';",
       });
     }
 

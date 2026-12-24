@@ -4,11 +4,15 @@ import { getGeminiApiKey, isConfiguredEmbedding } from '@/lib/ai/gemini-config';
 import { getSelectedEmbeddingModel, getEmbeddingApiKey } from '@/lib/ai/embedding-config';
 import { attestEmbedding } from '@/lib/ai/embedding-provenance';
 import { OpenAIEmbeddingService, OpenAIEmbeddingHttpError } from '@/services/openai-embeddings';
+import { AiSpendDeniedError } from '@/lib/ai/spend-control';
+import { aiSpendDeniedResponse } from '@/lib/ai/spend-context';
+import { serverLogger } from '@/lib/serverLogger';
 import { checkRateLimit } from '@/lib/rate-limit';
 import { GeminiBatchRateLimitError, GeminiEmbeddingService } from '@/services/gemini';
 
 export const runtime = 'nodejs';
 export async function POST(request: NextRequest) {
+  const requestId = crypto.randomUUID();
   let user;
   try { user = await requireUser(request, 'Unauthorized'); }
   catch { return NextResponse.json({ error: 'Unauthorized' }, { status: 401 }); }
@@ -44,13 +48,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
   }
   try {
-    const embedder = selectedModel === 'text-embedding-3-small' ? new OpenAIEmbeddingService() : new GeminiEmbeddingService(key);
-    const embeddings = await embedder.generateEmbeddings(texts as string[], request.signal);
+    const embeddings = selectedModel === 'text-embedding-3-small'
+      ? await new OpenAIEmbeddingService().generateEmbeddings(texts as string[], request.signal, { tenantId: user.tenant.tenantId, userId: user.id })
+      : await new GeminiEmbeddingService(key).generateEmbeddings(texts as string[], request.signal);
     if (embeddings.length !== texts.length || !embeddings.every(isConfiguredEmbedding)) throw new Error('Invalid embeddings');
     const scope = { userId: user.id, tenantId: user.tenant.tenantId, library: 'private' as const };
     const proofs = selectedModel ? embeddings.map((vector, index) => attestEmbedding(scope, selectedModel, (texts as string[])[index], vector)) : undefined;
     return NextResponse.json({ embeddings, ...(proofs ? { proofs, modelUsed: selectedModel } : {}) });
   } catch (error) {
+    if (error instanceof AiSpendDeniedError) {
+      serverLogger.info('private_pdf_embeddings.spend_denied', { requestId, reason: error.reason });
+      return NextResponse.json(aiSpendDeniedResponse(error.reason), { status: 503 });
+    }
     if (error instanceof GeminiBatchRateLimitError || (error instanceof OpenAIEmbeddingHttpError && error.status === 429)) {
       const seconds = error.retryAfterSeconds;
       return NextResponse.json(

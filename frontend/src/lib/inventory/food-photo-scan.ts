@@ -1,12 +1,18 @@
 import { z } from 'zod';
 import { generateOpenAIResponse, OpenAIHttpError } from '@/lib/ai/openai-generation';
+import type { AiSpendContext } from '@/lib/ai/spend-control';
 import { foodPhotoDraft, PHOTO_UNITS, FOOD_PHOTO_MAX_LINES } from './food-photo';
 import { ReceiptScanError } from './receipt-scan';
 
 const output = z
   .object({ status: z.enum(['foods', 'no_food', 'unreadable']), draft: foodPhotoDraft.nullable() })
   .strict();
-export async function extractFoodPhoto(bytes: Buffer, mime: string, signal?: AbortSignal) {
+export async function extractFoodPhoto(
+  bytes: Buffer,
+  mime: string,
+  signal?: AbortSignal,
+  spend?: AiSpendContext
+) {
   let result;
   try {
     result = await generateOpenAIResponse({ feature: 'food-photo',
@@ -16,6 +22,7 @@ export async function extractFoodPhoto(bytes: Buffer, mime: string, signal?: Abo
       max_output_tokens: 3000,
       timeoutMs: 90000,
       signal,
+      spend,
       format: {
         type: 'json_schema',
         name: 'food_photo_v1',

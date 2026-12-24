@@ -51,7 +51,7 @@ test.describe('Owner mobile navigation', () => {
       ).toBeFocused();
       await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('hidden');
       await expect(
-        page.locator('nav[aria-label="Navegación rápida de administración"]')
+        page.locator('nav[aria-label="Navegación rápida de administración"]').filter({ visible: true })
       ).toHaveAttribute('inert', '');
       await page.keyboard.press('Shift+Tab');
       await expect(dialog.getByRole('button', { name: 'Cerrar sesión' })).toBeFocused();
@@ -60,7 +60,7 @@ test.describe('Owner mobile navigation', () => {
       await expect(menu).toBeFocused();
       await expect.poll(() => page.evaluate(() => document.body.style.overflow)).toBe('');
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      const content = page.locator('main > div').first();
+      const content = page.getByRole('main').locator(':scope > div').filter({ visible: true });
       const contentBottom = await content.evaluate(
         (node) =>
           node.getBoundingClientRect().bottom - parseFloat(getComputedStyle(node).paddingBottom)

@@ -24,6 +24,7 @@ const MIGRATION_ROLE = 'migration_admin';
 const SCHEMA_OWNER = 'cocinacore_schema_owner';
 const FIRST_ADMIN_MIGRATION = '024_first_platform_admin_bootstrap.sql';
 const PREPARED_CAPABILITIES_MIGRATION = '020_tenant_rls_hardening.sql';
+const AI_SPEND_MIGRATION = '038_ai_spend_control.sql';
 const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['020_tenant_rls_hardening.sql', '020'],
   ['021_inventory_price_reference.sql', '021'],
@@ -42,6 +43,8 @@ const CAPABILITY_ATTESTATION_MIGRATIONS = [
   ['034_openai_usage_ledger.sql', '034'],
   ['035_owner_customer_metrics.bootstrap.sql', '035'],
   ['036_global_book_editorial_classifications.sql', '036'],
+  ['037_owner_household_directory.bootstrap.sql', '037'],
+  ['038_ai_spend_control.sql', '038'],
 ];
 
 // Resolve the highest applied capability-attestation contract so that
@@ -57,6 +60,7 @@ function resolveCapabilityAttestationVersion(appliedMigrations) {
 const FIRST_ADMIN_FUNCTION_OWNER = 'cocinacore_first_admin_function_owner';
 const FIRST_ADMIN_PROVISIONER = 'cocinacore_first_admin_provisioner';
 const FIRST_ADMIN_FUNCTION_IDENTITY = 'public.provision_first_platform_administrator';
+const AI_SPEND_FUNCTION_IDENTITY = 'public.request_ai_spend_reservation';
 const RUNTIME_ROLE = 'cocinacore_user';
 const PRODUCTION_017_OWNER_PROFILE = Object.freeze({
   objectOwner: 'cocinacore_user',
@@ -233,7 +237,7 @@ function loadTrustedManifest() {
           Array.isArray(addition) ||
           Object.keys(addition).sort().join(',') !== 'identity,kind,schema' ||
           (!['constraint', 'function', 'trigger'].includes(addition.kind) &&
-            !['table', 'index'].includes(addition.kind)) ||
+            !['table', 'index', 'view'].includes(addition.kind)) ||
           !['internal', 'public'].includes(addition.schema) ||
           !/^[a-z_][a-z0-9_]*\.[a-z_][a-z0-9_]*$/.test(addition.identity)
         ) {
@@ -1331,6 +1335,10 @@ function expectedCatalog(manifest, appliedMigrations, catalogFunctions) {
         const [schema, tableName] = addition.identity.split('.');
         expected.types.push(`${schema}.${tableName}`);
         expected.types.push(`${schema}._${tableName}`);
+      } else if (addition.kind === 'view') {
+        const [schema, name] = addition.identity.split('.');
+        expected.otherRelations.push(addition.identity);
+        expected.types.push(`${schema}.${name}`, `${schema}._${name}`);
       } else if (addition.kind === 'index') {
         expected.indexes.push(qualifyRelationObjectIdentity(addition));
       } else if (addition.kind === 'constraint') {
@@ -1553,6 +1561,13 @@ async function attestBaselineCatalog(
         appliedMigrations.has(FIRST_ADMIN_MIGRATION) &&
         row.identity.startsWith(`${FIRST_ADMIN_FUNCTION_IDENTITY}(`) &&
         row.owner === FIRST_ADMIN_FUNCTION_OWNER
+      ) return false;
+      // PC04.1: the authoritative spend gate is SECURITY DEFINER under the
+      // schema owner so it can lock the budget row; callers only hold EXECUTE.
+      if (
+        appliedMigrations.has(AI_SPEND_MIGRATION) &&
+        row.identity.startsWith(`${AI_SPEND_FUNCTION_IDENTITY}(`) &&
+        row.owner === SCHEMA_OWNER
       ) return false;
       const preparedFunction = appliedMigrations.has(PREPARED_CAPABILITIES_MIGRATION)
         ? manifest.preparedCapabilities?.objects?.find(

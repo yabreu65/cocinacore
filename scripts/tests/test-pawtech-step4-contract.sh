@@ -168,6 +168,7 @@ if (manifest.baselineObjects.transferable.length !== 38) {
   throw new Error('trusted baseline must contain exactly 38 transferable targets');
 }
 const ownerFunctions = [
+  { schema: 'public', name: 'request_ai_spend_reservation', arguments: 'date, uuid, uuid, text, text, bigint' },
   { schema: 'public', name: 'is_valid_culinary_profile_text_list', arguments: 'text[], integer' },
   { schema: 'public', name: 'is_valid_culinary_household_members', arguments: 'jsonb' },
   { schema: 'public', name: 'enforce_culinary_profile_term_group_limit', arguments: '' },

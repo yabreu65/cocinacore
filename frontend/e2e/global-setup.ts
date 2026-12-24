@@ -13,6 +13,12 @@ function requiredEnvironment(name: string): string {
   return value;
 }
 
+// Select the legacy session during transition, independent of Set-Cookie order.
+function sessionCookieHeader(response: Response): string | undefined {
+  const cookies = response.headers.getSetCookie().map((value) => value.split(';', 1)[0]);
+  return cookies.find((value) => value.startsWith(`${process.env.AUTH_COOKIE_NAME?.trim() || 'cocinacore_session'}=`)) ?? cookies.find((value) => value.startsWith('__Host-cocinacore_session='));
+}
+
 async function postJson(url: string, payload: Record<string, unknown>): Promise<Response> {
   return fetch(url, {
     method: 'POST',
@@ -74,7 +80,7 @@ export default async function globalSetup(): Promise<void> {
       fullName: 'CI E2E Owner',
       termsAccepted: true,
     });
-    const sessionCookie = signup.headers.get('set-cookie')?.split(';', 1)[0];
+    const sessionCookie = sessionCookieHeader(signup);
     if (!signup.ok || !sessionCookie) {
       throw new Error(`HTTP signup bootstrap failed (${signup.status}).`);
     }
@@ -105,7 +111,7 @@ export default async function globalSetup(): Promise<void> {
     }
 
     const login = await postJson(`${baseUrl}/api/auth/login`, { email, password });
-    const loginSessionCookie = login.headers.get('set-cookie')?.split(';', 1)[0];
+    const loginSessionCookie = sessionCookieHeader(login);
     if (!login.ok || !loginSessionCookie || ((await login.json()) as { redirectTo?: unknown }).redirectTo !== '/app') {
       throw new Error(`HTTP household login validation failed (${login.status}).`);
     }
@@ -132,7 +138,7 @@ export default async function globalSetup(): Promise<void> {
       [ownerId]
     );
     const ownerLogin = await postJson(`${baseUrl}/api/auth/login`, { email: ownerEmail, password: ownerPassword });
-    const ownerCookie = ownerLogin.headers.get('set-cookie')?.split(';', 1)[0];
+    const ownerCookie = sessionCookieHeader(ownerLogin);
     if (!ownerLogin.ok || !ownerCookie || ((await ownerLogin.json()) as { redirectTo?: unknown }).redirectTo !== '/owner') {
       throw new Error(`HTTP platform login validation failed (${ownerLogin.status}).`);
     }

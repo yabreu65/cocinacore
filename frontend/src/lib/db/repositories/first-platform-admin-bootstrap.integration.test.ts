@@ -44,11 +44,11 @@ describe.skipIf(!enabled)('first platform administrator bootstrap on disposable 
     if (marker.rows[0]?.marker !== 'cocinacore-first-admin-disposable') {
       throw new Error('Disposable database marker required');
     }
-    await expect(attestActivatedCapabilities(provisioner, '024')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OBJECT_MISMATCH/);
-    await expect(attestActivatedCapabilities(provisioner, '028')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OBJECT_MISMATCH/);
-    await expect(attestActivatedCapabilities(provisioner, '029')).rejects.toThrow(/ACTIVATED_CAPABILITIES_RLS_MISMATCH/);
-    await expect(attestActivatedCapabilities(provisioner, '030')).rejects.toThrow(/ACTIVATED_CAPABILITIES_RLS_MISMATCH/);
-    await expect(attestActivatedCapabilities(provisioner, '033')).rejects.toThrow(/ACTIVATED_CAPABILITIES_RLS_MISMATCH/);
+    await expect(attestActivatedCapabilities(provisioner, '024')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OWNER_MISMATCH/);
+    await expect(attestActivatedCapabilities(provisioner, '028')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OWNER_MISMATCH/);
+    await expect(attestActivatedCapabilities(provisioner, '029')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OWNER_MISMATCH/);
+    await expect(attestActivatedCapabilities(provisioner, '030')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OWNER_MISMATCH/);
+    await expect(attestActivatedCapabilities(provisioner, '033')).rejects.toThrow(/ACTIVATED_CAPABILITIES_OWNER_MISMATCH/);
     await expect(verifyReleaseAttestation(provisioner)).resolves.toBeUndefined();
   });
 

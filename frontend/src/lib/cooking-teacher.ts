@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { getGeminiApiKey, getGeminiBaseUrl, getGeminiModel } from '@/lib/ai/gemini-config';
 import { getOpenAIApiKey, getOpenAIModel } from '@/lib/ai/openai-config';
 import { generateOpenAIResponse } from '@/lib/ai/openai-generation';
+import { AiSpendDeniedError, type AiSpendContext } from '@/lib/ai/spend-control';
 import { serverLogger } from '@/lib/serverLogger';
 import {
   assertCookingTeacherBudget,
@@ -68,6 +69,7 @@ export interface CookingTeacherProviderInput {
   citations: CookingTeacherKnowledgeReference[];
   signal?: AbortSignal;
   deadlineAt?: number;
+  spend?: AiSpendContext;
 }
 
 export interface CookingTeacherProvider {
@@ -438,7 +440,7 @@ function shouldRetryCitation(
     semanticValidationFailure({ ...parsed, citationIndexes: [] }, references, input.context) === null;
 }
 
-function maxOutputTokens(): number {
+export function maxOutputTokens(): number {
   const value = Number(process.env.COOKING_TEACHER_MAX_OUTPUT_TOKENS ?? 700);
   return Number.isInteger(value) && value >= 128 && value <= 2_000 ? value : 700;
 }
@@ -580,6 +582,7 @@ export class OpenAICookingTeacherProvider implements CookingTeacherProvider {
           signal: input.signal,
           timeoutMs: Math.min(remaining, getCookingTeacherTimeoutMs()),
           format: { type: 'json_object' },
+          spend: input.spend,
         });
         if (result.usage && Object.values(result.usage).every((n) => Number.isSafeInteger(n) && n >= 0)) {
           serverLogger.info('cooking_teacher.provider_usage', {
@@ -597,7 +600,8 @@ export class OpenAICookingTeacherProvider implements CookingTeacherProvider {
         return toPublicResponse(parsed.data, input.citations, input.context);
       }
       return safeRefusalResponse();
-    } catch {
+    } catch (error) {
+      if (error instanceof AiSpendDeniedError) throw error;
       serverLogger.warn('cooking_teacher.provider_unavailable', {
         provider: 'openai', latencyMs: Date.now() - startedAt,
       });
