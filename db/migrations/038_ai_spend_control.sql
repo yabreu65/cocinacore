@@ -129,7 +129,7 @@ BEGIN
       VALUES (gen_random_uuid(), p_period_month, p_tenant_id, p_user_id, p_feature, p_requested_model, p_estimated_micro_usd, 'disabled', 'platform');
     RETURN NULL;
   END IF;
-  SELECT coalesce(sum(CASE status WHEN 'settled' THEN settled_micro_usd ELSE reserved_micro_usd END), 0)
+  SELECT coalesce(sum(CASE status WHEN 'settled' THEN coalesce(settled_micro_usd, reserved_micro_usd) ELSE reserved_micro_usd END), 0)
     INTO platform_committed
     FROM public.ai_spend_reservations
    WHERE period_month = p_period_month AND status IN ('reserved','settled');
@@ -145,7 +145,7 @@ BEGIN
     RETURN NULL;
   END IF;
   IF household_limit IS NOT NULL THEN
-    SELECT coalesce(sum(CASE status WHEN 'settled' THEN settled_micro_usd ELSE reserved_micro_usd END), 0)
+    SELECT coalesce(sum(CASE status WHEN 'settled' THEN coalesce(settled_micro_usd, reserved_micro_usd) ELSE reserved_micro_usd END), 0)
       INTO household_committed
       FROM public.ai_spend_reservations
      WHERE period_month = p_period_month AND tenant_id = p_tenant_id AND status IN ('reserved','settled');
@@ -211,7 +211,11 @@ CREATE POLICY ai_spend_rejections_gate ON public.ai_spend_rejections FOR ALL TO 
 -- Reservations/rejections: runtime writes rows that carry its own GUC identity,
 -- exactly like the 034 ledger; SELECT is owner-only.
 GRANT INSERT, SELECT ON public.ai_spend_reservations TO cocinacore_runtime_rls;
+GRANT UPDATE ON public.ai_spend_reservations TO cocinacore_runtime_rls;
 GRANT INSERT, SELECT ON public.ai_spend_rejections TO cocinacore_runtime_rls;
+GRANT SELECT, INSERT, UPDATE ON public.ai_spend_budget TO cocinacore_runtime_rls;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.ai_spend_household_limits TO cocinacore_runtime_rls;
+GRANT SELECT, INSERT ON public.ai_spend_audit TO cocinacore_runtime_rls;
 CREATE POLICY ai_spend_reservations_insert ON public.ai_spend_reservations FOR INSERT TO cocinacore_runtime_rls
  WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid
  AND user_id = NULLIF(current_setting('app.user_id',true),'')::uuid
@@ -226,6 +230,27 @@ CREATE POLICY ai_spend_rejections_insert ON public.ai_spend_rejections FOR INSER
 CREATE POLICY ai_spend_rejections_owner_read ON public.ai_spend_rejections FOR SELECT TO cocinacore_runtime_rls
  USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid)
  AND EXISTS (SELECT 1 FROM public.runtime_identity_probe));
+-- Households read exactly their own rejection rows (denial-reason readback is
+-- session-scoped, never cross-tenant).
+CREATE POLICY ai_spend_rejections_self_read ON public.ai_spend_rejections FOR SELECT TO cocinacore_runtime_rls
+ USING (tenant_id = NULLIF(current_setting('app.tenant_id',true),'')::uuid
+ AND user_id = NULLIF(current_setting('app.user_id',true),'')::uuid
+ AND EXISTS (SELECT 1 FROM public.runtime_identity_probe));
+-- Owner console (JD-A-003): platform owners need to administer the budget
+-- through the app. Every mutation policy requires a live platform_owners row
+-- for the session user, so a household session can never match it.
+CREATE POLICY ai_spend_budget_owner_admin ON public.ai_spend_budget FOR ALL TO cocinacore_runtime_rls
+ USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid))
+ WITH CHECK (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid));
+CREATE POLICY ai_spend_household_limits_owner_admin ON public.ai_spend_household_limits FOR ALL TO cocinacore_runtime_rls
+ USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid))
+ WITH CHECK (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid));
+CREATE POLICY ai_spend_audit_owner_admin ON public.ai_spend_audit FOR ALL TO cocinacore_runtime_rls
+ USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid))
+ WITH CHECK (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid));
+CREATE POLICY ai_spend_reservations_owner_admin ON public.ai_spend_reservations FOR UPDATE TO cocinacore_runtime_rls
+ USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid))
+ WITH CHECK (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid));
 
 -- Budget + household limits + audit: read owner-only; writes via the same
 -- capability pattern as 024 (provisioner/admin capability), not from the app runtime.
@@ -238,19 +263,3 @@ CREATE POLICY ai_spend_household_limits_owner_read ON public.ai_spend_household_
 CREATE POLICY ai_spend_audit_owner_read ON public.ai_spend_audit FOR SELECT TO cocinacore_runtime_rls
  USING (EXISTS (SELECT 1 FROM public.platform_owners p WHERE p.user_id = NULLIF(current_setting('app.user_id',true),'')::uuid)
  AND EXISTS (SELECT 1 FROM public.runtime_identity_probe));
-
--- Owner-visible console view (read-only for the panel; reuse metrics guard).
-CREATE VIEW public.owner_ai_spend_month WITH (security_barrier=true) AS
-SELECT b.period_month, b.enabled, b.monthly_budget_micro_usd,
-       b.default_household_limit_micro_usd,
-       coalesce((SELECT sum(r.settled_micro_usd) FROM public.ai_spend_reservations r
-                  WHERE r.period_month=b.period_month AND r.status='settled'), 0) AS settled_micro_usd,
-       coalesce((SELECT sum(r.reserved_micro_usd) FROM public.ai_spend_reservations r
-                  WHERE r.period_month=b.period_month AND r.status='reserved'), 0) AS reserved_micro_usd,
-       (SELECT count(*)::int FROM public.ai_spend_rejections j WHERE j.period_month=b.period_month) AS rejections
-  FROM public.ai_spend_budget b
- CROSS JOIN public.owner_metrics_rls_guard guard
- WHERE guard.available;
-ALTER VIEW public.owner_ai_spend_month OWNER TO cocinacore_metrics_view_owner;
-REVOKE ALL ON public.owner_ai_spend_month FROM PUBLIC;
-GRANT SELECT ON public.owner_ai_spend_month TO cocinacore_owner_metrics;

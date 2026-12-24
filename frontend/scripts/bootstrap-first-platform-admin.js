@@ -25,7 +25,7 @@ const PROVISIONER_ROLE = 'cocinacore_first_admin_provisioner';
 const FUNCTION_OWNER_ROLE = 'cocinacore_first_admin_function_owner';
 const FUNCTION_SIGNATURE = 'public.provision_first_platform_administrator(text,text,text,text)';
 const BCRYPT_COST = 12;
-const FIRST_ADMIN_RELEASE_CAPABILITY_VERSION = '037';
+const FIRST_ADMIN_RELEASE_CAPABILITY_VERSION = '038';
 
 function fail(message) {
   throw new Error(message);

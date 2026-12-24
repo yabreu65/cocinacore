@@ -195,25 +195,26 @@ function checkCandidate({ candidateRoot, releaseSha }) {
   const entries = manifest.migrations;
   // Historical release authorization remains bound to exactly 001–020.
   // CI may validate separately pinned successor artifacts through 033.
-  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const archiveSuccessor = !releaseSha && [28, 29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const metricsGuardSuccessor = !releaseSha && [29, 30, 31, 32, 33, 34,35,36,37].includes(entries.length);
-  const budgetSuccessor = !releaseSha && [30,31,32,33,34,35,36,37].includes(entries.length);
-  const leftoversSuccessor = !releaseSha && [31,32,33,34,35,36,37].includes(entries.length);
-  const fortnightSuccessor = !releaseSha && [32,33,34,35,36,37].includes(entries.length);
-  const householdMarketSuccessor = !releaseSha && [33, 34,35,36,37].includes(entries.length);
-  const openaiUsageSuccessor = !releaseSha && [34,35,36,37].includes(entries.length);
-  const ownerCustomerMetricsSuccessor = !releaseSha && [35,36,37].includes(entries.length);
-  const editorialClassificationSuccessor = !releaseSha && [36,37].includes(entries.length);
-  const householdsSuccessor = !releaseSha && entries.length === 37;
+  const successor = !releaseSha && [21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const occurrenceSuccessor = !releaseSha && [22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const retentionSuccessor = !releaseSha && [23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const firstAdminSuccessor = !releaseSha && [24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const privatePdfSuccessor = !releaseSha && [25, 26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const equipmentSuccessor = !releaseSha && [26, 27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const mobileProfileSuccessor = !releaseSha && [27, 28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const archiveSuccessor = !releaseSha && [28, 29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const metricsGuardSuccessor = !releaseSha && [29, 30, 31, 32, 33, 34,35,36,37,38].includes(entries.length);
+  const budgetSuccessor = !releaseSha && [30,31,32,33,34,35,36,37,38].includes(entries.length);
+  const leftoversSuccessor = !releaseSha && [31,32,33,34,35,36,37,38].includes(entries.length);
+  const fortnightSuccessor = !releaseSha && [32,33,34,35,36,37,38].includes(entries.length);
+  const householdMarketSuccessor = !releaseSha && [33, 34,35,36,37,38].includes(entries.length);
+  const openaiUsageSuccessor = !releaseSha && [34,35,36,37,38].includes(entries.length);
+  const ownerCustomerMetricsSuccessor = !releaseSha && [35,36,37,38].includes(entries.length);
+  const editorialClassificationSuccessor = !releaseSha && [36,37,38].includes(entries.length);
+  const householdsSuccessor = !releaseSha && [37,38].includes(entries.length);
+  const aiSpendSuccessor = !releaseSha && entries.length === 38;
   if (
-    entries.length !== (householdsSuccessor ? 37 : editorialClassificationSuccessor ? 36 : ownerCustomerMetricsSuccessor ? 35 : openaiUsageSuccessor ? 34 : householdMarketSuccessor ? 33 : fortnightSuccessor ? 32 : leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
+    entries.length !== (aiSpendSuccessor ? 38 : householdsSuccessor ? 37 : editorialClassificationSuccessor ? 36 : ownerCustomerMetricsSuccessor ? 35 : openaiUsageSuccessor ? 34 : householdMarketSuccessor ? 33 : fortnightSuccessor ? 32 : leftoversSuccessor ? 31 : budgetSuccessor ? 30 : metricsGuardSuccessor ? 29 : archiveSuccessor ? 28 : mobileProfileSuccessor ? 27 : equipmentSuccessor ? 26 : privatePdfSuccessor ? 25 : firstAdminSuccessor ? 24 : retentionSuccessor ? 23 : occurrenceSuccessor ? 22 : successor ? 21 : expectedIds.length) ||
     entries.slice(0, 20).some((entry, index) => entry.id !== expectedIds[index])
   )
     fail("manifest migration sequence must contain the exact 001 through 020 prefix");
@@ -416,6 +417,13 @@ function checkCandidate({ candidateRoot, releaseSha }) {
     const inventory = readCandidate("frontend/scripts/activated-capabilities-037-inventory.sql", candidateRoot, releaseSha);
     if (JSON.stringify(entries[36]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(inventory) !== "e7d2b022ab90d1caec60ed04557218fa5b5697246e4791ae261e074bbf3675aa") fail("unreviewed migration 037 successor");
     console.log("PASS exact 037 successor in working-tree artifact check only");
+  }
+  if (aiSpendSuccessor) {
+    const expected = {"id":"038","filename":"038_ai_spend_control.sql","lane":"migration","sha256":"49d008dbde7a0ba9cea2f04a6a183a25f22a54a91f3b5fdf2d5b6b21ac0216ab","byteLength":16987,"transactional":"required","legacyChecksumBackfillAllowed":false,"catalogAdditions":[{"kind":"table","schema":"public","identity":"public.ai_spend_budget"},{"kind":"index","schema":"public","identity":"ai_spend_budget.ai_spend_budget_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_budget.ai_spend_budget_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_budget.ai_spend_budget_period_month_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_budget.ai_spend_budget_monthly_budget_micro_usd_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_budget.ai_spend_budget_updated_by_fkey"},{"kind":"table","schema":"public","identity":"public.ai_spend_household_limits"},{"kind":"index","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_pkey"},{"kind":"index","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_tenant_idx"},{"kind":"constraint","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_limit_micro_usd_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_period_month_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_tenant_id_fkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_household_limits.ai_spend_household_limits_updated_by_fkey"},{"kind":"table","schema":"public","identity":"public.ai_spend_reservations"},{"kind":"index","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_pkey"},{"kind":"index","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_period_idx"},{"kind":"index","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_active_idx"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_feature_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_period_month_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_status_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_reserved_micro_usd_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_settled_micro_usd_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_attempt_id_fkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_tenant_id_fkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_reservations.ai_spend_reservations_user_id_fkey"},{"kind":"table","schema":"public","identity":"public.ai_spend_audit"},{"kind":"index","schema":"public","identity":"ai_spend_audit.ai_spend_audit_pkey"},{"kind":"index","schema":"public","identity":"ai_spend_audit.ai_spend_audit_period_idx"},{"kind":"constraint","schema":"public","identity":"ai_spend_audit.ai_spend_audit_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_audit.ai_spend_audit_action_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_audit.ai_spend_audit_details_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_audit.ai_spend_audit_actor_fkey"},{"kind":"table","schema":"public","identity":"public.ai_spend_rejections"},{"kind":"index","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_pkey"},{"kind":"index","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_period_idx"},{"kind":"constraint","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_pkey"},{"kind":"constraint","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_reason_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_scope_check"},{"kind":"constraint","schema":"public","identity":"ai_spend_rejections.ai_spend_rejections_estimated_micro_usd_check"},{"kind":"function","schema":"public","identity":"public.request_ai_spend_reservation"}]};
+    const file = readCandidate("db/migrations/038_ai_spend_control.sql", candidateRoot, releaseSha);
+    const inventory = readCandidate("frontend/scripts/activated-capabilities-038-inventory.sql", candidateRoot, releaseSha);
+    if (JSON.stringify(entries[37]) !== JSON.stringify(expected) || file.length !== expected.byteLength || sha256(file) !== expected.sha256 || sha256(inventory) !== "a330a29b9c936405615d0ab503a668e4376311b1d9e76749259650cd778a1ebd") fail("unreviewed migration 038 successor");
+    console.log("PASS exact 038 successor in working-tree artifact check only");
   }
   for (const id of expectedIds.slice(0, 19)) {
     const entry = entries.find((candidate) => candidate.id === id);

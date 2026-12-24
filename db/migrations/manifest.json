@@ -1667,8 +1667,8 @@
       "id": "038",
       "filename": "038_ai_spend_control.sql",
       "lane": "migration",
-      "sha256": "021090f4715ea1a3d098a75dc59fdb5e9be46ccda3fd04eb0b35769396110228",
-      "byteLength": 15521,
+      "sha256": "49d008dbde7a0ba9cea2f04a6a183a25f22a54a91f3b5fdf2d5b6b21ac0216ab",
+      "byteLength": 16987,
       "transactional": "required",
       "legacyChecksumBackfillAllowed": false,
       "catalogAdditions": [
@@ -1698,6 +1698,11 @@
           "identity": "ai_spend_budget.ai_spend_budget_monthly_budget_micro_usd_check"
         },
         {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_budget.ai_spend_budget_updated_by_fkey"
+        },
+        {
           "kind": "table",
           "schema": "public",
           "identity": "public.ai_spend_household_limits"
@@ -1716,6 +1721,26 @@
           "kind": "constraint",
           "schema": "public",
           "identity": "ai_spend_household_limits.ai_spend_household_limits_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_household_limits.ai_spend_household_limits_limit_micro_usd_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_household_limits.ai_spend_household_limits_period_month_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_household_limits.ai_spend_household_limits_tenant_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_household_limits.ai_spend_household_limits_updated_by_fkey"
         },
         {
           "kind": "table",
@@ -1745,6 +1770,16 @@
         {
           "kind": "constraint",
           "schema": "public",
+          "identity": "ai_spend_reservations.ai_spend_reservations_feature_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_reservations.ai_spend_reservations_period_month_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
           "identity": "ai_spend_reservations.ai_spend_reservations_status_check"
         },
         {
@@ -1756,6 +1791,21 @@
           "kind": "constraint",
           "schema": "public",
           "identity": "ai_spend_reservations.ai_spend_reservations_settled_micro_usd_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_reservations.ai_spend_reservations_attempt_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_reservations.ai_spend_reservations_tenant_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_reservations.ai_spend_reservations_user_id_fkey"
         },
         {
           "kind": "table",
@@ -1783,6 +1833,16 @@
           "identity": "ai_spend_audit.ai_spend_audit_action_check"
         },
         {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_audit.ai_spend_audit_details_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_audit.ai_spend_audit_actor_fkey"
+        },
+        {
           "kind": "table",
           "schema": "public",
           "identity": "public.ai_spend_rejections"
@@ -1808,9 +1868,19 @@
           "identity": "ai_spend_rejections.ai_spend_rejections_reason_check"
         },
         {
-          "kind": "view",
+          "kind": "constraint",
           "schema": "public",
-          "identity": "public.owner_ai_spend_month"
+          "identity": "ai_spend_rejections.ai_spend_rejections_scope_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "ai_spend_rejections.ai_spend_rejections_estimated_micro_usd_check"
+        },
+        {
+          "kind": "function",
+          "schema": "public",
+          "identity": "public.request_ai_spend_reservation"
         }
       ]
     }

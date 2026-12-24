@@ -63,7 +63,7 @@ describe('activated PostgreSQL state attestation', () => {
 
     await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '024'), /ACTIVATION_PENDING/);
     const unsupportedClient = mockClient('active');
-    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '038'), /unsupported catalog version/);
+    await assert.rejects(attestActivatedCapabilities(unsupportedClient, '999'), /unsupported catalog version/);
     assert.equal(unsupportedClient.queries.length, 0);
   });
 
@@ -284,6 +284,20 @@ it('pins 036 inventory, retains the 034 ledger and rejects pending activation or
   } finally {
     fs.readFileSync = original;
   }
+});
+
+it('pins 038 inventory, retains the 037 contract and rejects pending activation or tampering', async () => {
+  const inventory = readFileSync(new URL('./activated-capabilities-038-inventory.sql', import.meta.url));
+  assert.equal(createHash('sha256').update(inventory).digest('hex'),
+    'a330a29b9c936405615d0ab503a668e4376311b1d9e76749259650cd778a1ebd');
+  const sql = loadActivationAttestation('038');
+  assert.ok(sql.endsWith(inventory.toString()));
+  assert.ok(!sql.includes(readFileSync(new URL('./activated-capabilities-037-inventory.sql', import.meta.url), 'utf8')));
+  assert.match(sql, /AI_SPEND_038_FUNCTION_ACL_MISMATCH/);
+  assert.match(sql, /AI_SPEND_038_TABLE_ACL_MISMATCH/);
+  assert.doesNotMatch(sql, /owner_ai_spend_month/);
+  assert.equal(await attestActivatedCapabilities(mockClient('active'), '038'), 'active');
+  await assert.rejects(attestActivatedCapabilities(mockClient('pending'), '038'), /ACTIVATION_PENDING/);
 });
 
 it('pins 037 inventory, retains the 034 ledger and rejects pending activation or tampering', async () => {
