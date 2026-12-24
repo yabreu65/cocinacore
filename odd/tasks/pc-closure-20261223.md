@@ -18,6 +18,11 @@ S11: PC10: despliegue en Truobox — procedimiento controlado preparado; "No eje
 S12: PC11: aceptación final con informe (usuarios/adm, móvil, servicios críticos, integridad, errores/rendimiento, costos/alertas).
 S13: Tablero PC01–PC11 con estados (Pendiente/En ejecución/Bloqueado/En validación/Por aprobar/Completado) y por punto: actividades, archivos, pruebas, resultados, riesgos, costos, evidencias, pendientes, commit. "No inventes resultados ni declares completado un punto sin evidencias."
 S14: Stop solo ante: pérdida de datos, cambios de arquitectura, operaciones destructivas, consumo facturable externo, merge definitivo, actualización de producción, bloqueos fuera de alcance. Registro persistente del avance para futuras sesiones.
+S15 (PC04.1, textual): "Implementar un sistema centralizado, seguro, configurable y verificable que permita controlar el gasto de IA de CocinaCore y prevenir consumos superiores al presupuesto establecido." Presupuesto mensual global configurable; presupuesto inicial propuesto US$5; límites opcionales por hogar; registro de consumo por hogar y usuario; alertas 70% y 90%; bloqueo preventivo al 100%; activación/desactivación desde superadministrador; reinicio lógico mensual conservando historial; visualización del presupuesto disponible; registro de solicitudes rechazadas; auditoría de modificaciones; identificación por modelo y funcionalidad. Reserva previa atómica + conciliación + liberación de reservas no utilizadas + recuperación de abandonadas + idempotencia + anti doble contabilización + reintentos + trabajos asíncronos. "No utilices números de punto flotante para representar importes monetarios"; "No inventes precios de modelos. Utiliza una configuración verificable, versionada y actualizable"; política conservadora documentada cuando no se pueda determinar el costo; "No prometas un límite absoluto si técnicamente no puedes garantizarlo". Reutilizar la arquitectura existente (openai_usage_ledger), no segundo ledger. Panel superadministrador con diseño aprobado (menú y footer verdes, mobile-first); mensaje usuario: "Esta función de CocinaCore no está disponible temporalmente. Puedes continuar utilizando las demás funciones de la aplicación." Sin exponer claves/presupuesto global/detalles financieros.
+S16 (PC04.2, textual): "Reducir la superficie de ataque sin romper las funcionalidades existentes." CSP (evaluar nonces/hashes, Report-Only cuando sea necesario), cookies (HttpOnly/Secure/SameSite/__Host-, diferencias dev HTTP vs staging/prod HTTPS, transición sin romper sesiones), CSRF, recuperación de contraseñas, invalidación de sesiones, headers, Nginx, HTTPS staging/prod. También: limpieza de sesiones expiradas, código muerto de premiumBoardService (eliminar solo sin consumidores demostrado), permisos administrativos, exposición accidental.
+S17 (PC04.3, textual): "Demostrar mediante pruebas ejecutables que los mecanismos de seguridad funcionan, sin depender exclusivamente de la lectura del código." 16 ítems listados (rutas tutor sin auth, cross-hogar, acciones admin por members, rutas owner por usuarios normales, documentos privados, doble consumo de token, Redis caído, 401/403/503, escalamiento, manipulación de IDs/parámetros, ledger, presupuestos, RLS en esquema actualizado). PostgreSQL real aislado para concurrencia/transacciones/permisos/RLS; "No sustituyas estas comprobaciones por mocks cuando sea necesario validar el comportamiento real de PostgreSQL".
+S18 (migraciones): respetar numeración/arquitectura, manifest, inventarios de atestación, provisioning, RLS, roles; instalación desde cero + actualización + conservación de datos + reversión; "No permitas que una nueva migración vuelva a romper la compuerta de aprovisionamiento del primer administrador".
+S19 (validación integral + commits separados por PC04.x + tablero + aceptación visual local con enlaces exactos verificados, sin datos reales de clientes, informe ejecutivo final en español). "No declare una prueba aprobada si no se ha ejecutado."
 
 ## Tasks
 
@@ -31,6 +36,11 @@ S14: Stop solo ante: pérdida de datos, cambios de arquitectura, operaciones des
 | T6 | S6 | PC05 validación ADM01/ADM02/ADM03 | — |
 | T7 | S7 | PC06 preparación de integración (sin merge) | — |
 | T8 | S8-S12 | PC07–PC11 (gated por autorización) | — |
+| T9 | S15 | PC04.1: control de gasto IA (presupuesto, reservas atómicas, panel) | — |
+| T10 | S16 | PC04.2: CSP/cookies/sesiones + código muerto | — |
+| T11 | S17 | PC04.3: pruebas negativas de seguridad ejecutables | — |
+| T12 | S18 | Migración 038 (presupuestos) + atestación/provisioning | — |
+| T13 | S19 | Validación integral + informe ejecutivo + aceptación visual | — |
 
 ## Log
 
@@ -59,6 +69,8 @@ L6 (23/12/2026) — T4 análisis de las 7 pruebas de IA real (SIN llamadas factu
 - **BLOQUEO registrado (S4):** requieren OPENAI_API_KEY + fixtures + autorización expresa del humano para consumo facturable. No se sustituye OpenAI por NaN (prohibido). Continúan las actividades independientes.
 
 ## Tablero (S13)
+
+L11 (23/12/2026, misión de cierre integral de seguridad): Nuevo pedido con PC04.1 (control de gasto IA), PC04.2 (CSP/cookies), PC04.3 (pruebas negativas ejecutables), specs S15-S19. Docker optimizado: 4GB RAM / 4 CPU / 18 contenedores de otros proyectos — no tocarlos, adaptar paralelismo. 7 pruebas OpenAI siguen bloqueadas.
 
 | Punto | Estado | Actividades / Evidencias | Commit |
 |---|---|---|---|
@@ -112,3 +124,36 @@ L10 (23/12/2026) — PC06 preparación de integración (sin merge):
 | PC09 Respaldo | Pendiente | — | — |
 | PC10 Producción | Pendiente | Requiere autorización expresa | — |
 | PC11 Aceptación | Pendiente | — | — |
+| PC04.1 Gasto IA | Completado | 5a5ed2f + 6239815: vista owner_ai_spend_month eliminada de 038 (owner transfer inviable en lane migration); manifest completo (5 tablas/10 índices/26 constraints/función), inventario 038 completo y atestación verde en PG16; consola owner 401/403 + 6 tests; wiring 038 en runner/provisioner/harnesses/CI.  Migración 038 (presupuesto UTC mensual en micro-USD enteros BIGINT + límites por hogar + reservas + auditoría + rechazos + vista owner) con gate atómico SECURITY DEFINER y anti-spoof AI_SPEND_IDENTITY_MISMATCH; manifest+inventario atestación 038+release pin 037→038 wired antes de mover el pin; estimación entera conservadora (techo plano documentado para modelos sin precio); conciliación post-call contra el ledger; wiring en TODOS los puntos OpenAI (10 generación, 2 visión, 3 embeddings incl. RAG, warmup con atribución por capability); consola /api/owner/ai-spend con auditoría + AiSpendPanel (tokens bistro, mobile-first); 4 bugs reales corregidos por las pruebas (COALESCE NOT FOUND, grants del definer, spoof cross-tenant, firma ALTER FUNCTION); 5 unitarias + 13 integración PG real + suites de rutas intactas; sin llamadas facturables | 49c0632, e4ba4e4 |
+
+Ajustes del mapa completo (explorador my0j2hcn): (a) los 2 funnels confirmados — /v1/responses (openai-generation.ts:93, 10 features + visión SIEMPRE OpenAI) y /v1/embeddings (openai-embeddings.ts:62, batch ≤60, modelo fijo); org usage no facturable; (b) **BYPASS detectado y corregido en diseño:** el worker warmup llama /api/recipe-generate server-to-server con capability HMAC sin cookie (recipe-warmup.ts:145-156, hasta 9 slots/generación) → recordUsageAttempt no escribe (getCurrentUser null). El gate de presupuesto debe aceptar atribución de actor explícita (tenant/user pasados por el capability), no solo cookie; (c) AI_PROVIDER default 'gemini': Gemini no está ledgerizado (fuera de alcance, nota); (d) embeddings client-driven sin worker (global-pdfs/upload/pdf-embeddings.ts:112); (e) patterns de tests a reutilizar: usage-pricing/usage-alerts/openai-generation/openai-usage tests + metrics.integration; sin test de usage-ledger/openai-ledger/OpenAIInternalUsage — crearlos; (f) diseño tokens bistro (border-bistro-border, text-bistro-warning/danger, mobile-first min-h-11). | — |
+| PC04.2 CSP/cookies | Completado | 6239815: deleteExpiredSessions acotada (statement_timeout 2s/lock_timeout 1s en authTransaction) + test;  __Host- cookie con transición dual (AUTH_COOKIE_HOST_PREFIX_ENABLED + AUTH_COOKIE_LEGACY_WRITE), CSP Report-Only strict-dynamic en prod, cleanup oportunista de sesiones expiradas (deleteExpiredSessions tenía 0 callers), PremiumBoardService muerto eliminado (197 líneas, 0 consumidores verificados); 40 tests auth verdes, lint 0 errores | 10ed38e |
+| PC04.3 Negativas | Completado | 5a5ed2f: 13/13 gate+seguridad financiera re-ejecutadas en PG16 tras completar 038;  16 ítems: 13 integración PG real nuevas (gate + seguridad financiera) + 67 negativas existentes verificadas verdes (tutor 401, RLS cross-tenant, documentos privados, doble consumo de token, Redis 503 fail-closed, owner 403, ownership de PDFs) | e4ba4e4 |
+
+L12 (24/12/2026) — Cierre y validación real PC04.1–PC04.3 (consolidación del diff pendiente de 36 entradas):
+
+**Correcciones reales de esta sesión**
+- PC04.1 wiring: gate de gasto en TODAS las rutas OpenAI con `buildAiSpendContext` (generación: meal-plan, event-menu, recipe-generate, substitution, quantity-review, today, inventory-suggestion, cooking teacher; visión: receipt/food-photo; embeddings: RAG, private-pdfs, embeddings global) y propago `embeddingSpend` para RAG. `requestAiSpendReservation` pasa por `scopedTransaction` (GUC anti-spoof + lectura de rechazo por sesión); `sweepAbandonedAiSpendReservations(actor)` atribuido al owner y auditado.
+- PC04.1 consola owner `/api/owner/ai-spend`: antes devolvía **503** sin sesión (catch único); ahora **401** sin sesión, **403** a no-owner, 503 en fallo interno. 6 pruebas de ruta nuevas (`route.test.ts`).
+- S18 migración 038: la vista `owner_ai_spend_month` con `ALTER VIEW ... OWNER TO cocinacore_metrics_view_owner` es imposible en lane migration (se ejecuta como `cocinacore_schema_owner` sin membresía en el rol de métricas) y no tenía consumidores (la consola usa runtime role + policies RLS owner). Se elimina la vista; manifest 038 con catálogo completo (5 tablas, 10 índices, **26 constraints incl. 7 FKs**, función `request_ai_spend_reservation`) y sha/byteLength actualizados; inventario de atestación 038 completado (35 tablas FORCE RLS, 16 policies, ACL runtime exacta, función SECURITY DEFINER bajo schema owner); pins actualizados en `activated-capabilities-attestation.js`, su test, `check-020-release-candidate.mjs`; `provision-database.js` admite la función 038 como SECURITY DEFINER del schema owner (+ test unitario, 32/32).
+- Wiring 038: `run-migrations.js` (gate 037→038, boundary 038, reviewedSuccessors), `provision-database.js` (versión 038), harnesses (`test-bootstrap-migrator-integration.sh`, `test-first-platform-admin-bootstrap.sh`, `standalone-bootstrap-db.sh`), contratos (`scripts/tests/*`), `.github/workflows/ci.yml` (019–038 + loop de atestaciones), `Dockerfile.standalone` / `.dockerignore` y `scripts/tests/test-standalone-image-contract.sh`.
+- PC04.2: `deleteExpiredSessions` dentro de `authTransaction` con `statement_timeout=2000ms` y `lock_timeout=1000ms` locales; test del repositorio actualizado (5 llamadas authQuery + transacción acotada).
+- Lint: eliminados 3 warnings (`isMicro`, `randomUUID`, `runtimePassword`).
+
+**Validación ejecutada (evidencia)**
+- `scripts/test-bootstrap-migrator-integration.sh` (PG16 disposable): **EXIT 0** — `PASS: current application fixture migrated and attested through 038` + `bootstrap/migrator integration passed`.
+- `scripts/test-ai-spend-gate.sh`: **13/13** (gate atómico + seguridad negativa ítems 13-15), contenedor eliminado.
+- `scripts/test-first-platform-admin-bootstrap.sh`: **EXIT 0** (6/6) — compuerta del primer administrador intacta con 038 aplicada y `verify-complete` OK.
+- `scripts/test-first-platform-admin-bootstrap.sh --release-acceptance`: **EXIT 0**.
+- `node --test scripts/activated-capabilities-attestation.test.mjs`: **24/24**; `node --test scripts/provision-database.test.js`: **32/32**.
+- Contratos: `test-bootstrap-migrator-config.sh` PASS, `test-ci-e2e-runner-contract.sh` PASS, `test-standalone-image-contract.sh` PASS.
+- Suite unitaria completa (frontend): **3308 tests, 3156 pass, 0 fail, 152 skipped** (139 baseline PC03 + 13 integraciones PG de gasto ejecutadas aparte en su harness). `tsc --noEmit` limpio; `eslint .` 0 errores / 0 warnings; `node scripts/cocina-quality-gate.mjs` (Node 22.22.3): `TEST: TEST_PASS`.
+- PC05 (ADM01/ADM02/ADM03): `src/app/owner` + `src/lib/owner` **95 pass / 9 skipped** (integraciones DB-gated), sin cambios de UI.
+- PC06: `origin/main` e46e767 es ancestro del HEAD; `git merge-tree` **0 conflictos**; 12 commits adelante; push/PR/merge siguen pendientes de aprobación.
+- 7 pruebas OpenAI real siguen **skipped** (requieren autorización expresa): openai-live (3), budget-live (1), receipt-live (1), receipt-classification-live (1), food-photo-live (1).
+
+**Commits de esta sesión**
+- `5a5ed2f` fix(db): wire migration 038 AI spend control and complete 038 attestation — Risk: item 3.
+- `6239815` fix(ai): consolidate AI spend gate wiring and owner console guards (PC04.1/PC04.2) — Risk: item 3 + item 2.
+
+**Slice boundary (aviso de tamaño):** la rama acumula >400 líneas autoradas en 12 commits vs `origin/main`; slice boundary registrado aquí para PC06 (posible PR encadenado / revisión por slices al publicar).
