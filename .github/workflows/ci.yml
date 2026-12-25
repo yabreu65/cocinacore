@@ -391,11 +391,19 @@ jobs:
           path: frontend/playwright-report/
           retention-days: 7
 
-  publish-staging:
-    name: Publish staging images
+  build-staging-native:
+    name: Build staging images (${{ matrix.arch }})
     needs: [frontend-quality, e2e-tests]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     permissions:
       contents: read
@@ -406,8 +414,6 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4
       - name: Set up Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
       - name: Authenticate to GHCR
@@ -423,14 +429,14 @@ jobs:
           context: .
           file: Dockerfile.standalone
           target: runtime
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: true
-          tags: ghcr.io/${{ github.repository }}-runtime:${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}-runtime:${{ github.sha }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=standalone-runtime
-          cache-to: type=gha,mode=max,scope=standalone-runtime
+          cache-from: type=gha,scope=standalone-runtime-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=standalone-runtime-${{ matrix.arch }}
       - name: Publish standalone operations
         id: operations
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -438,20 +444,75 @@ jobs:
           context: .
           file: Dockerfile.standalone
           target: operations
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/${{ matrix.arch }}
           push: true
-          tags: ghcr.io/${{ github.repository }}-operations:${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}-operations:${{ github.sha }}-${{ matrix.arch }}
           labels: |
             org.opencontainers.image.revision=${{ github.sha }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=standalone-operations
-          cache-to: type=gha,mode=max,scope=standalone-operations
+          cache-from: type=gha,scope=standalone-operations-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=standalone-operations-${{ matrix.arch }}
+
+      - name: Verify native images
+        env:
+          IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
+          OPERATIONS_DIGEST: ${{ steps.operations.outputs.digest }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          for target in runtime operations; do
+            if [ "$target" = runtime ]; then digest="$RUNTIME_DIGEST"; else digest="$OPERATIONS_DIGEST"; fi
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            image="$IMAGE_PREFIX-$target@$digest"
+            docker pull "$image"
+            test "$(docker image inspect --format '{{.Architecture}}' "$image")" = "$EXPECTED_ARCH"
+            docker run --rm --network none --entrypoint node "$image" -e 'console.log(process.arch)'
+          done
+
+  publish-staging:
+    name: Publish staging images
+    needs: [build-staging-native]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout accepted release
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - name: Authenticate to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Assemble multi-architecture manifests
+        id: manifests
+        env:
+          IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for target in runtime operations; do
+            image="$IMAGE_PREFIX-$target"
+            docker buildx imagetools create -t "$image:$RELEASE_SHA" "$image:$RELEASE_SHA-amd64" "$image:$RELEASE_SHA-arm64"
+            digest="$(docker buildx imagetools inspect "$image:$RELEASE_SHA" --format '{{json .Manifest}}' | jq -er '.digest')"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "$target=$digest" >> "$GITHUB_OUTPUT"
+          done
       - name: Verify published manifests and record release
         env:
           RELEASE_SHA: ${{ github.sha }}
           IMAGE_PREFIX: ghcr.io/${{ github.repository }}
-          RUNTIME_DIGEST: ${{ steps.runtime.outputs.digest }}
-          OPERATIONS_DIGEST: ${{ steps.operations.outputs.digest }}
+          RUNTIME_DIGEST: ${{ steps.manifests.outputs.runtime }}
+          OPERATIONS_DIGEST: ${{ steps.manifests.outputs.operations }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
