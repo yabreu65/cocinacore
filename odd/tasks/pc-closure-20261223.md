@@ -239,3 +239,26 @@ L15 (25/12/2026) — T03 PM-CC-001: validación real del presupuesto IA con Post
 - **Limpieza**: contenedores `pmcc001-*`, red, perfiles Chrome y temporales eliminados; sin residuos.
 - **Reproducible**: `scripts/pm-cc-001/validate-owner-budget.sh` (+ `.cjs`) y evidencia `docs/evidence/pm-cc-001-budget-validation.json`.
 
+
+L16 (25/12/2026) — PM-CC-002: ejecución de las dos pruebas E2E de infraestructura pendientes (entorno aislado).
+
+**Defecto de infraestructura diagnosticado y corregido (solo harness, sin tocar app/migraciones)**
+- `scripts/test-culinary-profile-connected-e2e.sh` estaba desactualizado respecto del stack E2E vigente:
+  1. parcheaba literales ya inexistentes en `frontend/playwright.config.ts` (`PORT=3000 HOSTNAME=0.0.0.0`) → fallaba antes de iniciar contenedores;
+  2. migraba en modo legacy (`COCINACORE_SEPARATED_DB_LANES_ENABLED=false`) con un único rol → fallaba en `018_cooking_sessions.sql` (`role "cocinacore_user" does not exist`) y no satisfacía `playwright.config.ts`/`global-setup.ts` actuales (URLs separadas `E2E_*`, `AUTH_DATABASE_URL`, métricas/global-writer, roles restringidos y credenciales sintéticas);
+  3. usaba puertos aleatorios incompatibles con `frontend/e2e/database-target.ts` (fija loopback 5435/6381 y base `cocinacore_local_db`).
+- Corrección acotada al corredor: provisión canónica 001..038 sobre PostgreSQL desechable (nuevo helper `scripts/lib/provision-isolated-e2e-db.sh` con roles sintéticos, activación 020, atestaciones y `verify-complete`), PostgreSQL/Redis en `tmpfs` sobre `127.0.0.1:5435` y `127.0.0.1:6381` con guarda de puertos libres, variables E2E separadas con credenciales sintéticas únicas, proveedor local simulado (`e2e/provider-server.mjs`) y **claves de proveedores despojadas** (`unset OPENAI_* GEMINI_*`), copia temporal saneada + `node_modules` APFS COW verificada por hashes/realpath, limpieza por etiqueta exacta con verificación de ausencia y salida saneada. Contrato estático `scripts/tests/test-culinary-profile-connected-e2e-contract.sh` actualizado a los invariantes nuevos.
+
+**Resultados exactos**
+- `bash scripts/test-culinary-profile-connected-e2e.sh` (target `profile`, spec `e2e/specs/culinary-profile-connected.spec.ts`): **1 passed (1.2m)**, exit 0 → `CULINARY_PROFILE_E2E_RESULT target=profile spec=e2e/specs/culinary-profile-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES`; `CLEANUP_OK=YES`. Log: `docs/evidence/pm-cc-002-profile.txt`.
+- `bash scripts/test-culinary-profile-today-connected-e2e.sh` (target `today`, spec `e2e/specs/today-recommendations-connected.spec.ts`): **1 passed (1.1m)**, exit 0 → `CULINARY_PROFILE_E2E_RESULT target=today spec=e2e/specs/today-recommendations-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES`; `CLEANUP_OK=YES`. Log: `docs/evidence/pm-cc-002-today.txt`.
+- Contrato estático: `bash scripts/tests/test-culinary-profile-connected-e2e-contract.sh` → `culinary profile connected E2E contract passed`.
+- Evidencia consolidada: `docs/evidence/pm-cc-002-infrastructure-e2e.json`.
+
+**Restricciones verificadas**
+- Sin llamadas OpenAI (proveedor local simulado; claves reales despojadas); sin cambios en staging/producción; rama CI/CD del PM (`8355620`) intacta; sin push ni merge; presupuesto local US$15 re-verificado (`2026-12-01|t|15000000`); evidencias PM-CC-001 del commit `d471350` preservadas sin modificar; no se ejecutaron `meal-planner` ni las 24 pruebas del presupuesto; contenedores, red temporal, perfiles y workspaces eliminados sin residuos (sin contenedores `profile-e2e`/`pmcc002`, puertos 5435/6381 libres, 0 procesos de navegador de prueba).
+
+**Revisión independiente JD (ciega, 2 jueces read-only sobre el diff PM-CC-002)**
+- `jd-judge-a`: **APPROVE** sin hallazgos bloqueantes. Sugerencias no bloqueantes: `mark()` usa `date -u +%3NZ` y en macOS/BSD `%N` no existe (muestra `3NZ` literal en los timestamps de evidencia); si el daemon Docker cayera a mitad de corrida la verificación de ausencia podría no detectar contenedores etiquetados huérfanos; el corredor fija rutas/versiones locales del propietario (socket Docker, Node 22.22.3, npm 12.2.0) por ser harness local de evidencia. Verificó sintaxis, contrato estático, autenticidad de logs, manejo de contraseñas sintéticas, exclusiones `.env`, binds loopback, `--pull=never`, limpieza por etiqueta y ausencia de secretos.
+- `jd-judge-b`: sin hallazgos (`rows: []`).
+- Las sugerencias no bloqueantes no alteran el artefacto ya ejecutado; se registran como pendientes menores del harness (formato de timestamp y detección de huérfanos ante caída del daemon).
