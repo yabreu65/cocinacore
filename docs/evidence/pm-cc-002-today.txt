@@ -1,0 +1,93 @@
+PMCC002_RUN=pmcc002-91095-b9b46b777720 target=today spec=e2e/specs/today-recommendations-connected.spec.ts
+2026-12-25T19:47:32.3NZ HARNESS_START
+2026-12-25T19:47:42.3NZ SOURCE_SANITIZED=YES PACKAGE_JSON_MATCH=YES PACKAGE_LOCK_MATCH=YES NODE_MODULES_INSIDE_WORKSPACE=YES
+2026-12-25T19:47:43.3NZ CONTAINERS_CREATED pg=9c7bd47daee83e1d3051f190f7701a5b90b024df36ad6f22e228c69c14455966 redis=ca94f5f013165e407febae98344febe26fba1cc8692e17f22b5e3afdfec8e340
+2026-12-25T19:47:44.3NZ CONTAINERS_READY PG_TMPFS=YES REDIS_TMPFS=YES PG_LOOPBACK=127.0.0.1:5435 REDIS_LOOPBACK=127.0.0.1:6381
+2026-12-25T19:47:44.3NZ PROVISIONING_START
+2026-12-25T19:47:53.3NZ PROVISIONING_OK
+2026-12-25T19:47:54.3NZ PLAYWRIGHT_START
+2026-12-25T19:49:03.3NZ PLAYWRIGHT_EXIT rc=0
+      host: '127.0.0.1',
+      port: '5435',
+      database: 'cocinacore_local_db'
+    },
+    redis: {
+      protocol: 'redis:',
+      host: '127.0.0.1',
+      port: '6381',
+      database: '15'
+    }
+  },
+  appServer: {
+    database: {
+      protocol: 'postgresql:',
+      host: '127.0.0.1',
+      port: '5435',
+      database: 'cocinacore_local_db'
+    },
+    redis: {
+      protocol: 'redis:',
+      host: '127.0.0.1',
+      port: '6381',
+      database: '15'
+    }
+  }
+}
+[WebServer] npm notice run frontend@0.1.0 build
+
+[WebServer] npm notice run next build --webpack
+
+[WebServer] ⚠ Compiled with warnings in 28.1s
+[WebServer]
+[WebServer] ./node_modules/bullmq/dist/esm/classes/valkey-glide-client.js
+[WebServer] Module not found: Can't resolve '@valkey/valkey-glide' in '/Users/yoryiabreu/.local/share/gentle-shell/install/tmp/gpDkC8q9/cocinacore-profile-e2e.DgmD5w/source/frontend/node_modules/bullmq/dist/esm/classes'
+[WebServer]
+[WebServer] Import trace for requested module:
+[WebServer] ./node_modules/bullmq/dist/esm/classes/valkey-glide-client.js
+[WebServer] ./node_modules/bullmq/dist/esm/classes/index.js
+[WebServer] ./node_modules/bullmq/dist/esm/index.js
+[WebServer] ./src/lib/queue/meal-plan-warmup.ts
+[WebServer] ./src/app/api/meal-plan/warmup/route.ts
+[WebServer]
+
+E2E signup/login and restricted application role verified.
+
+Running 1 test using 1 worker
+
+[e2e] validated targets (credentials redacted) {
+  runner: {
+    database: {
+      protocol: 'postgresql:',
+      host: '127.0.0.1',
+      port: '5435',
+      database: 'cocinacore_local_db'
+    },
+    redis: {
+      protocol: 'redis:',
+      host: '127.0.0.1',
+      port: '6381',
+      database: '15'
+    }
+  },
+  appServer: {
+    database: {
+      protocol: 'postgresql:',
+      host: '127.0.0.1',
+      port: '5435',
+      database: 'cocinacore_local_db'
+    },
+    redis: {
+      protocol: 'redis:',
+      host: '127.0.0.1',
+      port: '6381',
+      database: '15'
+    }
+  }
+}
+
+[1/1] [chromium] › e2e/specs/today-recommendations-connected.spec.ts:24:5 › connects saved culinary context to safe Today recommendations and recipe handoff
+  1 passed (1.1m)
+2026-12-25T19:49:03.3NZ PLAYWRIGHT_RESULT_STATUS=PASS
+CLEANUP_OK=YES workspace_removed=YES containers_removed=YES
+CULINARY_PROFILE_E2E_RESULT target=today spec=e2e/specs/today-recommendations-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES
+TODAY_RUN_EXIT=0

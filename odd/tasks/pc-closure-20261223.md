@@ -118,8 +118,8 @@ L10 (23/12/2026) — PC06 preparación de integración (sin merge):
 - **Commits del trabajo de hoy:** 857fbad (docs ODD PC01-PC11) + 129add8 (fix atestación 034→037 con Risk: item 3, unidades 29/29 + integración 1/1). Slice boundary: el resto del diff (4 commits previos PC02/ADM) ya estaba integrado en la rama antes de esta sesión.
 - **Sin force push, sin eliminar ramas/worktrees; merge definitivo y push requieren tu aprobación (S7).**
 
-| PC06 Integración main | Por aprobar | 0 conflictos vs origin/main; QG PASS; lint/TS/build OK; 6 commits trazables; push/PR/merge esperan tu aprobación | 857fbad, 129add8 |
-| PC07 CI/CD | Pendiente | — | — |
+| PC06 Integración main | Completado | PR #180 mergeado a main (`c7cfbaa`); rama `fix/pc02-dependency-security-20261222` integrada; worktree `cc-adm03-20261222` @ `94ad15a` (árbol idéntico a `origin/main`) | c7cfbaa (merge), 75ad564, b8fad34, 94ad15a |
+| PC07 CI/CD | En ejecución (PM) | Rama `fix/ci-native-arm64-20261224` (worktree `cc-ci-native-20261224`) @ `8355620` build imágenes staging nativas AMD64/ARM64; 1 commit sobre `origin/main`, **pendiente de integración**, no tocar en PM-CC-001 | 8355620 (pendiente) |
 | PC08 Staging | Pendiente | — | — |
 | PC09 Respaldo | Pendiente | — | — |
 | PC10 Producción | Pendiente | Requiere autorización expresa | — |
@@ -157,3 +157,108 @@ L12 (24/12/2026) — Cierre y validación real PC04.1–PC04.3 (consolidación d
 - `6239815` fix(ai): consolidate AI spend gate wiring and owner console guards (PC04.1/PC04.2) — Risk: item 3 + item 2.
 
 **Slice boundary (aviso de tamaño):** la rama acumula >400 líneas autoradas en 12 commits vs `origin/main`; slice boundary registrado aquí para PC06 (posible PR encadenado / revisión por slices al publicar).
+
+L13 (25/12/2026) — T01 PM-CC-001: registro de commits posteriores a L12.
+
+**Integrados en `main` vía PR #180** (merge `c7cfbaa`, 24/12 16:20 −0400; `origin/main` = `c7cfbaa`):
+- `75ad564` fix(ci): complete migration 038 and handle dual session cookies in E2E — completa `MIGRATION_EXPECTED_PENDING=038_ai_spend_control.sql npm run db:migrate` en CI y hace que los fixtures E2E (`fixtures/auth.ts`, `global-setup.ts`) elijan la cookie de sesión legacy o `__Host-` con `headersArray()/getSetCookie()`, independiente del orden de `Set-Cookie` (transición PC04.2).
+- `b8fad34` fix(owner): read AI budget with owner scope and synchronize usage panel — `GET/POST /api/owner/ai-spend` y `GET /api/owner/openai-usage` leen el presupuesto dentro de `scopedTransaction` con GUC de owner (`getAiSpendConsole(client)`); `AiSpendPanel` confirma guardado y emite `cocinacore-budget-updated`; `OpenAIUsagePanel` escucha el evento y refresca. Tests de rutas y panel actualizados (15/15).
+- `94ad15a` test(ci): synchronize migration and hosted E2E contracts — alinea contratos `test-hosted-today-e2e-workflow-contract.sh` (019–038), `test-pawtech-step4-contract.sh` (función `request_ai_spend_reservation`) y `test-persistent-recipe-migration-contract.sh` (kind `view`).
+- `c7cfbaa` Merge pull request #180 from `yabreu65/fix/pc02-dependency-security-20261222` («CocinaCore: admin, security and AI spend controls») — integra la rama PC04/PC05 + fixes en `main` (100 archivos, +7394/−2350).
+
+**Pendiente de integración (rama CI/CD del PM; no tocada por PM-CC-001):**
+- `8355620` fix(ci): build staging images on native AMD64 and ARM64 runners — rama `fix/ci-native-arm64-20261224` (worktree `cc-ci-native-20261224`, también en `origin/fix/ci-native-arm64-20261224`), 1 commit sobre `origin/main` modificando `.github/workflows/ci.yml` (+76/−15); **no mergeado a `main`**.
+
+Nota: `main` local del clon quedó en `e46e767` (desactualizado); el estado integrado de referencia es `origin/main` `c7cfbaa`. Worktree `cc-adm03-20261222` @ `94ad15a` tiene árbol idéntico a `origin/main`.
+
+L14 (25/12/2026) — T02 PM-CC-001: clasificación de pruebas omitidas (sin repetir pruebas con evidencia válida).
+
+Fuente unitaria: `/tmp/cc-pc04-unit2.json` (suite completa frontend: 3308 tests, 3156 pass, 0 fail, **152 skipped** en 31 archivos). Las 13 integraciones PG de gasto se ejecutan aparte con `scripts/test-ai-spend-gate.sh` (13/13).
+
+**Resumen de las 152 unitarias omitidas**
+- **Verificadas por separado con evidencia válida: 145**
+  - 74 de la primera ronda PC03: 66 en `/tmp/cc-pc03-release.log` (RLS/bootstrap + 2 `signup-real-schema` M5 + 1 `signup-bootstrap-http` rol incorrecto sobre PG real 001–036) + 8 en `/tmp/cc-pc03-redis-smtp.log` (7 `meal-plan-warmup` con Redis real + 1 `smtp-mailpit`).
+  - 58 de la segunda ronda PC03: 25 históricas `signup-real-schema` (`/tmp/cc-pc03-signup-historical.log`), 12 culinarias (`/tmp/cc-pc03-culinary.log`: 4 statement-timeout + 3 profile-update-atomicity + 5 profile-field-constraints), 1 `first-platform-admin-bootstrap` (`/tmp/cc-pc03-firstadmin.log`), 9 repositorios (`/tmp/cc-pc03-repos.log`), 10 `signup-atomicity` (`/tmp/cc-pc03-signup-atomicity.log`), 1 `runtime-provisioning` (`/tmp/cc-pc03-migrator.log`).
+  - 13 de PC04 en harness PG propio: `/tmp/cc-pc04-spend-gate2.log` (8 gate + 5 seguridad financiera, 13/13, L12).
+- **Condicionadas por infraestructura sin evidencia válida: 0** (todas las 145 condicionadas por flags/DB/Redis/Mailpit/Docker ya tienen corrida separada registrada).
+- **Requieren consumo real de OpenAI (bloqueadas, no ejecutar sin autorización): 7** — `openai-live` 3, `budget-live` 1, `receipt-live` 1, `receipt-classification-live` 1, `food-photo-live` 1.
+
+**Desglose por archivo (152)**
+
+| Archivo | Omitidas | Clasificación |
+|---|---:|---|
+| `src/app/api/auth/signup/signup-atomicity.integration.test.ts` | 10 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/app/api/auth/signup/signup-bootstrap-http.integration.test.ts` | 8 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/app/api/auth/signup/signup-real-schema.integration.test.ts` | 27 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/ai/openai-live.integration.test.ts` | 3 | OpenAI real (bloqueada) |
+| `src/lib/ai/spend-gate.integration.test.ts` | 8 | Verificada aparte — harness gasto IA (PG) |
+| `src/lib/ai/spend-security.integration.test.ts` | 5 | Verificada aparte — harness gasto IA (PG) |
+| `src/lib/db/repositories/cookingSessionRepository.integration.test.ts` | 2 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/culinaryProfileRls.integration.test.ts` | 9 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/documents-rag-rls.integration.test.ts` | 6 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/first-platform-admin-bootstrap.integration.test.ts` | 1 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/fortnight-budget.integration.test.ts` | 2 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/household-market.integration.test.ts` | 1 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/identity-rls.integration.test.ts` | 7 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/inventory-rls.integration.test.ts` | 7 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/library-selection.integration.test.ts` | 4 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/plans-history-shopping-rls.integration.test.ts` | 6 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/profile-field-constraints.integration.test.ts` | 5 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/profile-update-atomicity.integration.test.ts` | 3 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/shoppingListTransfer.integration.test.ts` | 6 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/signup-bootstrap.integration.test.ts` | 4 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/repositories/tenant-invitations-rls.integration.test.ts` | 2 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/runtime-provisioning.integration.test.ts` | 1 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/db/statement-timeout.integration.test.ts` | 4 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/email/smtp-mailpit.integration.test.ts` | 1 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/inventory/food-photo-live.integration.test.ts` | 1 | OpenAI real (bloqueada) |
+| `src/lib/inventory/receipt-classification-live.integration.test.ts` | 1 | OpenAI real (bloqueada) |
+| `src/lib/inventory/receipt-live.integration.test.ts` | 1 | OpenAI real (bloqueada) |
+| `src/lib/meal-planner/budget-live.integration.test.ts` | 1 | OpenAI real (bloqueada) |
+| `src/lib/owner/global-writer.integration.test.ts` | 5 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/owner/metrics.integration.test.ts` | 4 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+| `src/lib/queue/meal-plan-warmup.test.ts` | 7 | Verificada aparte — integración PG/Redis/Mailpit (PC03) |
+
+**E2E omitidas (6)**
+Fuente: `/tmp/cc-pc04-full-e2e-retry6.log` — corrida real Playwright sobre stack desechable: 146 tests, **140 passed, 6 skipped, 0 failed** (app 127.0.0.1:4320, PG 5435, Redis 6381, Mailpit 1026).
+- **Requieren OpenAI real/pago (4)**: `event-menu-live.spec.ts`, `leftovers-live.spec.ts`, `quick-meals-live.spec.ts`, `substitution-live.spec.ts` (flags `CC_*_LIVE_TEST=1`; proveedor OpenAI real).
+- **Condicionadas por infraestructura (2)**: `culinary-profile-connected.spec.ts` y `today-recommendations-connected.spec.ts` (exigen `COCINACORE_ISOLATED_E2E=1`; tienen corredores dedicados separados `scripts/test-culinary-profile-connected-e2e.sh` y `scripts/test-culinary-profile-today-connected-e2e.sh`, no ejecutados en la corrida general; no requieren IA paga).
+- **Verificadas por separado de las 6: 0**; las otras 140 pruebas E2E pasaron en la corrida general y no se repiten.
+
+Decisión T02: no se re-ejecutó ninguna prueba con evidencia válida; las 7 unitarias + 4 E2E de OpenAI real permanecen pendientes de autorización expresa.
+
+L15 (25/12/2026) — T03 PM-CC-001: validación real del presupuesto IA con PostgreSQL real y sesiones autenticadas.
+
+- **Entorno aislado desechable**: red Docker propia `pmcc001-*`, PostgreSQL 16 (pgvector, tmpfs, puerto loopback aleatorio), Redis 7, Mailpit e imagen local de la app `cocinacore-budget-local:b8fad34640243309cbbe56c178585e8272fe19c5` (mismo runtime que HEAD); usuarios, hogares, presupuesto, consumos y rechazos **100 % sintéticos**; **sin claves de proveedores** (`status: not_configured` en OpenAI usage, sin red externa).
+- **Resultado: 24/24 checks PASS** (`docs/evidence/pm-cc-001-budget-validation.json`, veredicto `PM_CC_001_T03_PASS`).
+- **Lectura con scope owner**: `GET /api/owner/ai-spend` (owner) → 200 `no-store`, presupuesto US$15, `enabled=true`, consumido US$3, usado 20 %, 1 rechazo, desglose por hogar A=US$2 / B=US$1; `GET /api/owner/openai-usage` (owner) → 200 `budgetUsd=15`; a nivel RLS, rol runtime sin GUC owner ve **0** filas de `ai_spend_budget` y con GUC `app.user_id=owner` ve `15000000`.
+- **Rechazo a usuarios sin permisos**: anónimo y cookie inválida → **401** (`/api/owner/ai-spend` GET/POST, `/api/owner/openai-usage`); hogares A y B (sesiones autenticadas no owner) → **403** en GET/POST, sin mutación de presupuesto ni límites.
+- **Persistencia tras actualizar y recargar**: en navegador real (Chrome headless aislado, `--use-mock-keychain --password-store=basic`, perfil temporal eliminado) se actualizó el presupuesto a US$12.50 desde `AiSpendPanel`; `OpenAIUsagePanel` se sincronizó automáticamente (1 request extra a `/api/owner/openai-usage`, paneles en `US$ 12.5000` y `US$ 12.50`); DB `12500000` + auditoría `budget_set` con actor owner; tras recargar página, reiniciar el contenedor de app y con nueva sesión owner, ambos paneles y la API siguen en US$12.50. Presupuesto restaurado a US$15 en el entorno aislado.
+- **Aislamiento entre hogares**: límite por hogar A = US$5 persistido solo para A; con GUC de cada hogar el rol runtime ve **0** filas de reservas/ledger/budget/límites (fail-closed) y **0** filas afectadas al intentar `UPDATE` del presupuesto; rechazos con lectura propia (A ve 1, B ve 0); llamada a la puerta con identidad de B desde sesión A rechazada con `AI_SPEND_IDENTITY_MISMATCH`.
+- **Presupuesto local US$15 preservado**: lectura previa y posterior en `cocinacore-final-local-postgres-1` → `2026-12-01|t|15000000|null` idéntica (`preserved: true`); pila local/staging no modificada.
+- **Limpieza**: contenedores `pmcc001-*`, red, perfiles Chrome y temporales eliminados; sin residuos.
+- **Reproducible**: `scripts/pm-cc-001/validate-owner-budget.sh` (+ `.cjs`) y evidencia `docs/evidence/pm-cc-001-budget-validation.json`.
+
+
+L16 (25/12/2026) — PM-CC-002: ejecución de las dos pruebas E2E de infraestructura pendientes (entorno aislado).
+
+**Defecto de infraestructura diagnosticado y corregido (solo harness, sin tocar app/migraciones)**
+- `scripts/test-culinary-profile-connected-e2e.sh` estaba desactualizado respecto del stack E2E vigente:
+  1. parcheaba literales ya inexistentes en `frontend/playwright.config.ts` (`PORT=3000 HOSTNAME=0.0.0.0`) → fallaba antes de iniciar contenedores;
+  2. migraba en modo legacy (`COCINACORE_SEPARATED_DB_LANES_ENABLED=false`) con un único rol → fallaba en `018_cooking_sessions.sql` (`role "cocinacore_user" does not exist`) y no satisfacía `playwright.config.ts`/`global-setup.ts` actuales (URLs separadas `E2E_*`, `AUTH_DATABASE_URL`, métricas/global-writer, roles restringidos y credenciales sintéticas);
+  3. usaba puertos aleatorios incompatibles con `frontend/e2e/database-target.ts` (fija loopback 5435/6381 y base `cocinacore_local_db`).
+- Corrección acotada al corredor: provisión canónica 001..038 sobre PostgreSQL desechable (nuevo helper `scripts/lib/provision-isolated-e2e-db.sh` con roles sintéticos, activación 020, atestaciones y `verify-complete`), PostgreSQL/Redis en `tmpfs` sobre `127.0.0.1:5435` y `127.0.0.1:6381` con guarda de puertos libres, variables E2E separadas con credenciales sintéticas únicas, proveedor local simulado (`e2e/provider-server.mjs`) y **claves de proveedores despojadas** (`unset OPENAI_* GEMINI_*`), copia temporal saneada + `node_modules` APFS COW verificada por hashes/realpath, limpieza por etiqueta exacta con verificación de ausencia y salida saneada. Contrato estático `scripts/tests/test-culinary-profile-connected-e2e-contract.sh` actualizado a los invariantes nuevos.
+
+**Resultados exactos**
+- `bash scripts/test-culinary-profile-connected-e2e.sh` (target `profile`, spec `e2e/specs/culinary-profile-connected.spec.ts`): **1 passed (1.2m)**, exit 0 → `CULINARY_PROFILE_E2E_RESULT target=profile spec=e2e/specs/culinary-profile-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES`; `CLEANUP_OK=YES`. Log: `docs/evidence/pm-cc-002-profile.txt`.
+- `bash scripts/test-culinary-profile-today-connected-e2e.sh` (target `today`, spec `e2e/specs/today-recommendations-connected.spec.ts`): **1 passed (1.1m)**, exit 0 → `CULINARY_PROFILE_E2E_RESULT target=today spec=e2e/specs/today-recommendations-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES`; `CLEANUP_OK=YES`. Log: `docs/evidence/pm-cc-002-today.txt`.
+- Contrato estático: `bash scripts/tests/test-culinary-profile-connected-e2e-contract.sh` → `culinary profile connected E2E contract passed`.
+- Evidencia consolidada: `docs/evidence/pm-cc-002-infrastructure-e2e.json`.
+
+**Restricciones verificadas**
+- Sin llamadas OpenAI (proveedor local simulado; claves reales despojadas); sin cambios en staging/producción; rama CI/CD del PM (`8355620`) intacta; sin push ni merge; presupuesto local US$15 re-verificado (`2026-12-01|t|15000000`); evidencias PM-CC-001 del commit `d471350` preservadas sin modificar; no se ejecutaron `meal-planner` ni las 24 pruebas del presupuesto; contenedores, red temporal, perfiles y workspaces eliminados sin residuos (sin contenedores `profile-e2e`/`pmcc002`, puertos 5435/6381 libres, 0 procesos de navegador de prueba).
+
+**Revisión independiente JD (ciega, 2 jueces read-only sobre el diff PM-CC-002)**
+- `jd-judge-a`: **APPROVE** sin hallazgos bloqueantes. Sugerencias no bloqueantes: `mark()` usa `date -u +%3NZ` y en macOS/BSD `%N` no existe (muestra `3NZ` literal en los timestamps de evidencia); si el daemon Docker cayera a mitad de corrida la verificación de ausencia podría no detectar contenedores etiquetados huérfanos; el corredor fija rutas/versiones locales del propietario (socket Docker, Node 22.22.3, npm 12.2.0) por ser harness local de evidencia. Verificó sintaxis, contrato estático, autenticidad de logs, manejo de contraseñas sintéticas, exclusiones `.env`, binds loopback, `--pull=never`, limpieza por etiqueta y ausencia de secretos.
+- `jd-judge-b`: sin hallazgos (`rows: []`).
+- Las sugerencias no bloqueantes no alteran el artefacto ya ejecutado; se registran como pendientes menores del harness (formato de timestamp y detección de huérfanos ante caída del daemon).

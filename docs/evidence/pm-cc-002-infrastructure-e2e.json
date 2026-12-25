@@ -1,0 +1,59 @@
+{
+  "task": "PM-CC-002 — Pruebas E2E conectadas de infraestructura pendientes",
+  "date": "2026-12-25",
+  "baseCommit": "d471350 (evidencias PM-CC-001 preservadas)",
+  "environment": {
+    "node": "v22.22.3",
+    "npm": "12.2.0",
+    "postgres": "pgvector/pgvector:pg16 desechable tmpfs 127.0.0.1:5435",
+    "redis": "redis:7-alpine desechable tmpfs 127.0.0.1:6381",
+    "provider": "mock local e2e/provider-server.mjs (sin OpenAI ni claves reales)",
+    "isolation": "copia temporal saneada + node_modules APFS COW + puertos loopback canónicos + limpieza por etiqueta"
+  },
+  "commands": [
+    {
+      "command": "bash scripts/test-culinary-profile-connected-e2e.sh",
+      "exitCode": 0,
+      "log": "docs/evidence/pm-cc-002-profile.txt",
+      "resultLines": [
+        "2026-12-25T19:45:12.3NZ PROVISIONING_OK",
+        "\u001b[1A\u001b[2K  1 passed (1.2m)",
+        "CLEANUP_OK=YES workspace_removed=YES containers_removed=YES",
+        "CULINARY_PROFILE_E2E_RESULT target=profile spec=e2e/specs/culinary-profile-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES",
+        "PROFILE_RUN_EXIT=0"
+      ]
+    },
+    {
+      "command": "bash scripts/test-culinary-profile-today-connected-e2e.sh",
+      "exitCode": 0,
+      "log": "docs/evidence/pm-cc-002-today.txt",
+      "resultLines": [
+        "2026-12-25T19:47:53.3NZ PROVISIONING_OK",
+        "\u001b[1A\u001b[2K  1 passed (1.1m)",
+        "CLEANUP_OK=YES workspace_removed=YES containers_removed=YES",
+        "CULINARY_PROFILE_E2E_RESULT target=today spec=e2e/specs/today-recommendations-connected.spec.ts status=PASS playwright_exit=0 cleanup_ok=YES",
+        "TODAY_RUN_EXIT=0"
+      ]
+    },
+    {
+      "command": "bash scripts/tests/test-culinary-profile-connected-e2e-contract.sh",
+      "exitCode": 0,
+      "result": "culinary profile connected E2E contract passed"
+    }
+  ],
+  "harnessChanges": [
+    "scripts/test-culinary-profile-connected-e2e.sh reescrito sobre el stack E2E actual (lanes separadas 001..038, config dinámica por env, puertos canónicos, limpieza por etiqueta)",
+    "scripts/lib/provision-isolated-e2e-db.sh nuevo helper de provisión canónica desechable",
+    "scripts/tests/test-culinary-profile-connected-e2e-contract.sh actualizado a los invariantes nuevos"
+  ],
+  "constraints": {
+    "openaiCalls": 0,
+    "stagingTouched": false,
+    "productionTouched": false,
+    "pushOrMerge": false,
+    "pmCiBranchTouched": false,
+    "localBudgetPreserved": "2026-12-01|t|15000000 (US$15)",
+    "pmCc001EvidencePreserved": "commit d471350 sin modificaciones",
+    "notExecuted": "meal-planner y las 24 pruebas del presupuesto"
+  }
+}
