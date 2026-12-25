@@ -37,18 +37,18 @@ PMCC002_RUN=pmcc002-90398-75f189507913 target=profile spec=e2e/specs/culinary-pr
 [WebServer] npm notice run next build --webpack
 
 [WebServer] ⚠ Compiled with warnings in 29.9s
-[WebServer] 
+[WebServer]
 
 [WebServer] ./node_modules/bullmq/dist/esm/classes/valkey-glide-client.js
 [WebServer] Module not found: Can't resolve '@valkey/valkey-glide' in '/Users/yoryiabreu/.local/share/gentle-shell/install/tmp/gpDkC8q9/cocinacore-profile-e2e.zQpxpk/source/frontend/node_modules/bullmq/dist/esm/classes'
-[WebServer] 
+[WebServer]
 [WebServer] Import trace for requested module:
 [WebServer] ./node_modules/bullmq/dist/esm/classes/valkey-glide-client.js
 [WebServer] ./node_modules/bullmq/dist/esm/classes/index.js
 [WebServer] ./node_modules/bullmq/dist/esm/index.js
 [WebServer] ./src/lib/queue/meal-plan-warmup.ts
 [WebServer] ./src/app/api/meal-plan/warmup/route.ts
-[WebServer] 
+[WebServer]
 
 E2E signup/login and restricted application role verified.
 

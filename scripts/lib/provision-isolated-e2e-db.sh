@@ -147,5 +147,3 @@ psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-household-marke
 psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-owner-customer-metrics-035.sql
 psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-global-book-editorial-036.sql
 psql "$admin_url" -X -v ON_ERROR_STOP=1 -f ../scripts/tests/test-owner-household-directory-037.sql
-
-
