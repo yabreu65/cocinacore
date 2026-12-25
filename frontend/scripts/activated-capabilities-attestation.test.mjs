@@ -264,7 +264,7 @@ it('pins 035 inventory, retains the 034 ledger and rejects pending activation or
 it('pins 036 inventory, retains the 034 ledger and rejects pending activation or tampering', async () => {
   const inventory = readFileSync(new URL('./activated-capabilities-036-inventory.sql', import.meta.url));
   assert.equal(createHash('sha256').update(inventory).digest('hex'),
-    'b9966589815fafb96fb138a48aca01f7faae1c338e6d47061487b29eb6253e8a');
+    '1318b5c4fd4ad91d86acccf6f8bb1af02ba348746699440b51e3638fa2c5ef2e');
   const sql = loadActivationAttestation('036');
   assert.ok(sql.endsWith(inventory.toString()));
   assert.ok(sql.includes(readFileSync(new URL('./activated-capabilities-034-ledger.sql', import.meta.url), 'utf8')));
@@ -286,10 +286,25 @@ it('pins 036 inventory, retains the 034 ledger and rejects pending activation or
   }
 });
 
+it('pins both original and pg_dump-restored renderings of the 036 constraints in each current inventory', () => {
+  const expectedForms = [
+    "('editorial_country_check','e55a876931c52f4bacae240541f43096')",
+    "('editorial_country_check','543d67f72089fac22f19696b167fde18')",
+    "('editorial_regions_check','6fd3861382808a315e25b5a21bde3d1e')",
+    "('editorial_regions_check','61825c51251e26518d45e14c41307c1a')",
+    "('editorial_specialties_check','c3c49c438b701b0b6bf403bb5cc2b6e9')",
+    "('editorial_specialties_check','40547592870de160ea697cd583ca17b8')",
+  ];
+  for (const version of ['036', '037', '038']) {
+    const sql = readFileSync(new URL(`./activated-capabilities-${version}-inventory.sql`, import.meta.url), 'utf8');
+    for (const form of expectedForms) assert.ok(sql.includes(form), `missing constraint form in ${version}: ${form}`);
+  }
+});
+
 it('pins 038 inventory, retains the 037 contract and rejects pending activation or tampering', async () => {
   const inventory = readFileSync(new URL('./activated-capabilities-038-inventory.sql', import.meta.url));
   assert.equal(createHash('sha256').update(inventory).digest('hex'),
-    'a330a29b9c936405615d0ab503a668e4376311b1d9e76749259650cd778a1ebd');
+    'b0a428e77c2e6278775916c639cfc0ce8755b581658cbb8bc5cd9e84d2211655');
   const sql = loadActivationAttestation('038');
   assert.ok(sql.endsWith(inventory.toString()));
   assert.ok(!sql.includes(readFileSync(new URL('./activated-capabilities-037-inventory.sql', import.meta.url), 'utf8')));
@@ -303,7 +318,7 @@ it('pins 038 inventory, retains the 037 contract and rejects pending activation 
 it('pins 037 inventory, retains the 034 ledger and rejects pending activation or tampering', async () => {
   const inventory = readFileSync(new URL('./activated-capabilities-037-inventory.sql', import.meta.url));
   assert.equal(createHash('sha256').update(inventory).digest('hex'),
-    'e7d2b022ab90d1caec60ed04557218fa5b5697246e4791ae261e074bbf3675aa');
+    '0d877e9a0c34c819c9c2d2c053d9ba1da89ddd4b5a027f20381790c2c920a233');
   const sql = loadActivationAttestation('037');
   assert.ok(sql.endsWith(inventory.toString()));
   assert.ok(sql.includes(readFileSync(new URL('./activated-capabilities-034-ledger.sql', import.meta.url), 'utf8')));
