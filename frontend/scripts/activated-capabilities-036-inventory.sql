@@ -554,18 +554,37 @@ BEGIN
   THEN RAISE EXCEPTION 'INVENTORY_021_UNEXPECTED_WRITE_ACCESS'; END IF;
 
   -- 036: Exact additive editorial table, constraint and direct ACL contracts.
-  WITH expected(con, definition_hash) AS (VALUES
+  -- pg_dump/restore canonicalizes three CHECK expressions, so pin both the
+  -- original and restored PostgreSQL 16 renderings of those same constraints.
+  WITH expected_names(con) AS (VALUES
+    ('editorial_country_check'),
+    ('editorial_regions_check'),
+    ('editorial_revision_check'),
+    ('editorial_specialties_check'),
+    ('global_book_editorial_classifications_book_id_fkey'),
+    ('global_book_editorial_classifications_pkey')
+  ), allowed(con, definition_hash) AS (VALUES
     ('editorial_country_check','e55a876931c52f4bacae240541f43096'),
+    ('editorial_country_check','543d67f72089fac22f19696b167fde18'),
     ('editorial_regions_check','6fd3861382808a315e25b5a21bde3d1e'),
+    ('editorial_regions_check','61825c51251e26518d45e14c41307c1a'),
     ('editorial_revision_check','27243795341cf9da4287f90413a06c79'),
     ('editorial_specialties_check','c3c49c438b701b0b6bf403bb5cc2b6e9'),
+    ('editorial_specialties_check','40547592870de160ea697cd583ca17b8'),
     ('global_book_editorial_classifications_book_id_fkey','050f12a14ff4a53bf8388dde3bbed1db'),
     ('global_book_editorial_classifications_pkey','dabf8ede37a03bddc74fb59f215a6510')
   ), actual AS (
-    SELECT conname::text, md5(pg_get_constraintdef(oid)) FROM pg_constraint
-      WHERE conrelid='public.global_book_editorial_classifications'::regclass AND convalidated
-  ) SELECT NOT EXISTS ((SELECT * FROM expected EXCEPT SELECT * FROM actual)
-      UNION ALL (SELECT * FROM actual EXCEPT SELECT * FROM expected)) INTO valid;
+    SELECT k.conname::text AS con, pg_catalog.md5(pg_catalog.pg_get_constraintdef(k.oid)) AS definition_hash
+      FROM pg_catalog.pg_constraint k
+      WHERE k.conrelid='public.global_book_editorial_classifications'::pg_catalog.regclass
+        AND k.convalidated
+  )
+  SELECT count(*)=6
+      AND NOT EXISTS (SELECT con FROM expected_names EXCEPT SELECT con FROM actual)
+      AND NOT EXISTS (SELECT 1 FROM actual a WHERE NOT EXISTS (
+        SELECT 1 FROM allowed e WHERE e.con=a.con AND e.definition_hash=a.definition_hash
+      ))
+    INTO valid FROM actual;
   IF valid IS DISTINCT FROM true THEN RAISE EXCEPTION 'EDITORIAL_036_CONSTRAINT_MISMATCH'; END IF;
   IF EXISTS (
     SELECT 1 FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a

@@ -37,7 +37,7 @@ const HOUSEHOLD_MARKET_033_ATTESTATION_SHA256 = 'f92af099390b4f6366b8950585d92d3
 function loadActivationAttestation(version = '020') {
   if (version === '038') {
     const inventory = fs.readFileSync(path.join(__dirname, 'activated-capabilities-038-inventory.sql'));
-    if (crypto.createHash('sha256').update(inventory).digest('hex') !== 'a330a29b9c936405615d0ab503a668e4376311b1d9e76749259650cd778a1ebd') throw new Error('Untrusted 038 inventory attestation');
+    if (crypto.createHash('sha256').update(inventory).digest('hex') !== 'b0a428e77c2e6278775916c639cfc0ce8755b581658cbb8bc5cd9e84d2211655') throw new Error('Untrusted 038 inventory attestation');
     const prior = loadActivationAttestation('037');
     const baseline = fs.readFileSync(path.join(__dirname, 'activated-capabilities-037-inventory.sql'),'utf8');
     if (!prior.endsWith(baseline)) throw new Error('Unexpected 037 contract');
@@ -45,7 +45,7 @@ function loadActivationAttestation(version = '020') {
   }
   if (version === '037') {
     const inventory = fs.readFileSync(path.join(__dirname, 'activated-capabilities-037-inventory.sql'));
-    if (crypto.createHash('sha256').update(inventory).digest('hex') !== 'e7d2b022ab90d1caec60ed04557218fa5b5697246e4791ae261e074bbf3675aa') throw new Error('Untrusted 037 inventory attestation');
+    if (crypto.createHash('sha256').update(inventory).digest('hex') !== '0d877e9a0c34c819c9c2d2c053d9ba1da89ddd4b5a027f20381790c2c920a233') throw new Error('Untrusted 037 inventory attestation');
     const prior = loadActivationAttestation('036');
     const baseline = fs.readFileSync(path.join(__dirname, 'activated-capabilities-036-inventory.sql'),'utf8');
     if (!prior.endsWith(baseline)) throw new Error('Unexpected 036 contract');
@@ -53,7 +53,7 @@ function loadActivationAttestation(version = '020') {
   }
   if (version === '036') {
     const inventory = fs.readFileSync(path.join(__dirname, 'activated-capabilities-036-inventory.sql'));
-    if (crypto.createHash('sha256').update(inventory).digest('hex') !== 'b9966589815fafb96fb138a48aca01f7faae1c338e6d47061487b29eb6253e8a') throw new Error('Untrusted 036 inventory attestation');
+    if (crypto.createHash('sha256').update(inventory).digest('hex') !== '1318b5c4fd4ad91d86acccf6f8bb1af02ba348746699440b51e3638fa2c5ef2e') throw new Error('Untrusted 036 inventory attestation');
     const prior = loadActivationAttestation('035');
     const baseline = fs.readFileSync(path.join(__dirname, 'activated-capabilities-035-inventory.sql'),'utf8');
     if (!prior.endsWith(baseline)) throw new Error('Unexpected 035 contract');
