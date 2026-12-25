@@ -1,0 +1,298 @@
+{
+  "task": "PM-CC-001 T03 — Validación del presupuesto IA (PostgreSQL real + sesiones autenticadas)",
+  "generatedAt": "2026-12-25T19:18:33.053Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:51234",
+    "appImage": "cocinacore-budget-local:b8fad34640243309cbbe56c178585e8272fe19c5",
+    "synthetic": true,
+    "providerKeysConfigured": false,
+    "periodMonth": "2026-12-01"
+  },
+  "checks": [
+    {
+      "name": "signup_sintetico_hogares_y_owner",
+      "ok": true,
+      "detail": {
+        "a": 200,
+        "b": 200,
+        "owner": 200
+      }
+    },
+    {
+      "name": "identidades_sinteticas_aisladas",
+      "ok": true,
+      "detail": {
+        "tenantA": "9967ecc8-494a-4e61-b6cb-f4ce3f26aaa1",
+        "tenantB": "853d8de8-2582-4aa1-bc20-cccc18c30fe1",
+        "tenantOwner": "5f5f5224-f242-4eea-9a08-32bf73184751"
+      }
+    },
+    {
+      "name": "login_sesiones_autenticadas",
+      "ok": true,
+      "detail": {
+        "a": 200,
+        "b": 200,
+        "owner": 200,
+        "ownerRedirect": "/owner"
+      }
+    },
+    {
+      "name": "semilla_sintetica_aislada",
+      "ok": true,
+      "detail": {
+        "periodMonth": "2026-12-01",
+        "budgetMicroUsd": 15000000,
+        "reservations": 2,
+        "rejections": 1,
+        "ledgerRows": 2
+      }
+    },
+    {
+      "name": "lectura_presupuesto_requiere_scope_owner_en_rls",
+      "ok": true,
+      "detail": {
+        "sinGuc": 0,
+        "conGucOwner": "15000000"
+      }
+    },
+    {
+      "name": "owner_lee_presupuesto_ai_spend",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "monthlyBudgetUsd": 15,
+        "enabled": true,
+        "settledUsd": 3,
+        "usedPercent": 20,
+        "rejections": 1
+      }
+    },
+    {
+      "name": "consola_desglosa_consumo_por_hogar",
+      "ok": true,
+      "detail": {
+        "hogarA": 2,
+        "hogarB": 1
+      }
+    },
+    {
+      "name": "owner_lee_presupuesto_via_openai_usage",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "budgetUsd": 15,
+        "statusOpenAi": "not_configured",
+        "costs": null
+      }
+    },
+    {
+      "name": "anonimo_rechazado_401",
+      "ok": true,
+      "detail": {
+        "getAiSpend": 401,
+        "postAiSpend": 401,
+        "cookieInvalida": 401,
+        "openaiUsage": 401
+      }
+    },
+    {
+      "name": "hogar_sin_permisos_rechazado_403_sin_mutacion",
+      "ok": true,
+      "detail": {
+        "hogarAGet": 403,
+        "hogarAPost": 403,
+        "hogarBPostLimiteAjeno": 403,
+        "hogarAUsage": 403,
+        "presupuestoTras403": "15000000",
+        "limitesTras403": 0
+      }
+    },
+    {
+      "name": "paneles_muestran_presupuesto_inicial_15",
+      "ok": true,
+      "detail": {
+        "aiSpend": "US$ 15.0000",
+        "openaiUsage": "US$ 15.00"
+      }
+    },
+    {
+      "name": "paneles_sincronizados_tras_guardar_presupuesto",
+      "ok": true,
+      "detail": {
+        "input": "12.5",
+        "clicked": true,
+        "aiSpendAfter": "US$ 12.5000",
+        "openaiAfter": "US$ 12.50",
+        "openAiRefreshRequests": 1,
+        "postStatuses": [
+          200,
+          200
+        ]
+      }
+    },
+    {
+      "name": "recarga_muestra_presupuesto_actualizado",
+      "ok": true,
+      "detail": {
+        "aiSpend": "US$ 12.5000",
+        "openaiUsage": "US$ 12.50"
+      }
+    },
+    {
+      "name": "persistencia_en_postgres_con_auditoria",
+      "ok": true,
+      "detail": {
+        "budgetMicroUsd": "12500000",
+        "auditCount": 1,
+        "actorMatches": true
+      }
+    },
+    {
+      "name": "relogin_owner_tras_reinicio_app",
+      "ok": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "name": "presupuesto_persistente_tras_reinicio_y_sesion_nueva",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "monthlyBudgetUsd": 12.5
+      }
+    },
+    {
+      "name": "paneles_muestran_presupuesto_tras_reinicio",
+      "ok": true,
+      "detail": {
+        "aiSpend": "US$ 12.5000",
+        "openaiUsage": "US$ 12.50"
+      }
+    },
+    {
+      "name": "owner_fija_limite_por_hogar_persistente",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "rows": [
+          {
+            "tenant_id": "9967ecc8-494a-4e61-b6cb-f4ce3f26aaa1",
+            "limit": "5000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "hogares_sin_permisos_siguen_rechazados_403",
+      "ok": true,
+      "detail": {
+        "hogarAGet": 403,
+        "hogarBGet": 403,
+        "hogarAUsage": 403
+      }
+    },
+    {
+      "name": "aislamiento_rls_entre_hogares",
+      "ok": true,
+      "detail": {
+        "hogarA": {
+          "reservations": 0,
+          "rejections": 1,
+          "ledger": 0,
+          "budget": 0,
+          "limits": 0,
+          "updateBudget": 0
+        },
+        "hogarB": {
+          "reservations": 0,
+          "rejections": 0,
+          "ledger": 0,
+          "budget": 0,
+          "limits": 0,
+          "updateBudget": 0
+        }
+      }
+    },
+    {
+      "name": "puerta_rechaza_suplantacion_entre_hogares",
+      "ok": true,
+      "detail": {
+        "error": "AI_SPEND_IDENTITY_MISMATCH"
+      }
+    },
+    {
+      "name": "restauracion_presupuesto_sintetico_15",
+      "ok": true,
+      "detail": {
+        "status": 200,
+        "monthlyBudgetUsd": 15
+      }
+    },
+    {
+      "name": "navegador_sin_red_externa_ni_proveedores",
+      "ok": true,
+      "detail": {
+        "orígenes": [
+          "http://127.0.0.1:51234"
+        ],
+        "externos": [],
+        "proveedor": [],
+        "erroresConsola": []
+      }
+    },
+    {
+      "name": "presupuesto_local_15_preservado",
+      "ok": true,
+      "detail": {
+        "before": "2026-12-01|t|15000000|null",
+        "after": "2026-12-01|t|15000000|null"
+      }
+    }
+  ],
+  "evidence": {
+    "browser": {
+      "initial": {
+        "aiSpend": "US$ 15.0000",
+        "openaiUsage": "US$ 15.00"
+      },
+      "afterSave": {
+        "aiSpend": "US$ 12.5000",
+        "openaiUsage": "US$ 12.50"
+      },
+      "afterReload": {
+        "aiSpend": "US$ 12.5000",
+        "openaiUsage": "US$ 12.50"
+      },
+      "openAiRefreshRequestsAfterSave": 1,
+      "requestsObserved": 57
+    },
+    "audit": {
+      "budgetMicroUsd": "12500000",
+      "auditCount": 1,
+      "lastAction": "budget_set",
+      "actorMatches": true
+    },
+    "network": {
+      "origins": [
+        "http://127.0.0.1:51234"
+      ],
+      "externalOrigins": [],
+      "providerHits": [],
+      "consoleErrors": []
+    }
+  },
+  "verdict": "PM_CC_001_T03_PASS",
+  "summary": {
+    "total": 24,
+    "passed": 24,
+    "failed": []
+  },
+  "localBudget": {
+    "container": "cocinacore-final-local-postgres-1",
+    "before": "2026-12-01|t|15000000|null",
+    "after": "2026-12-01|t|15000000|null",
+    "preserved": true
+  }
+}
