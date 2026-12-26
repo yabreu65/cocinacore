@@ -12,6 +12,14 @@ on:
         required: true
         default: false
         type: boolean
+      runner:
+        description: Select GitHub-hosted or one-time allowlisted Mac runner
+        required: true
+        default: ubuntu-latest
+        type: choice
+        options:
+          - ubuntu-latest
+          - cocinacore-pc11-mac-once
 
 permissions:
   contents: read
@@ -23,7 +31,7 @@ concurrency:
 jobs:
   acceptance:
     if: github.ref == 'refs/heads/main' && inputs.confirmation == 'RUN_PRODUCTION_ACCEPTANCE'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'cocinacore-pc11-mac-once' && fromJSON('["self-hosted","macOS","ARM64","cocinacore-pc11-mac-once"]') || 'ubuntu-latest' }}
     timeout-minutes: 20
     environment:
       name: production-acceptance
