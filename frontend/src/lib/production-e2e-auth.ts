@@ -1,6 +1,7 @@
 export interface ProductionAuthTransport {
   post(path: '/api/auth/login', options: { data: { email: string; password: string } }): Promise<{
     ok(): boolean;
+    status?(): number;
   }>;
   get(path: '/api/auth/session'): Promise<{
     ok(): boolean;
@@ -28,7 +29,12 @@ export async function authenticateProductionUser(
     data: { email: credentials.email, password: credentials.password },
   });
   if (!login.ok()) {
-    throw new Error('Production authentication failed.');
+    const status = typeof login.status === 'function' ? login.status() : undefined;
+    throw new Error(
+      Number.isInteger(status)
+        ? `Production authentication failed (HTTP ${status}).`
+        : 'Production authentication failed.',
+    );
   }
 
   const session = await transport.get('/api/auth/session');
