@@ -30,7 +30,7 @@ require_pattern 'E2E_PRODUCTION_USER_PASSWORD' "$validator"
 require_pattern 'E2E_PRODUCTION_USER_ID' "$validator"
 require_pattern 'E2E_PRODUCTION_TENANT_ID' "$validator"
 require_pattern "E2E_ALLOW_SIGNUP !== 'false'" "$validator"
-require_pattern 'https://cocinacore.31-220-98-21.sslip.io' "$validator"
+require_pattern 'https://cocinacore.pawtech.lat' "$validator"
 
 if grep -Eq 'webServer|globalSetup|storageState|database-target|standalone-server-env|DATABASE_URL|REDIS_URL|postgres|redis|127\.0\.0\.1|localhost' "$config"; then
   printf 'FAIL: production config references local services, state, or database/Redis targets.\n' >&2
