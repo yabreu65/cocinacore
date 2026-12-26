@@ -1,4 +1,4 @@
-export const PRODUCTION_ORIGIN = 'https://cocinacore.31-220-98-21.sslip.io';
+export const PRODUCTION_ORIGIN = 'https://cocinacore.pawtech.lat';
 
 export interface ProductionEnvironment {
   [key: string]: string | undefined;

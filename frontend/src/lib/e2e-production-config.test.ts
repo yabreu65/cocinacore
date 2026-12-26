@@ -30,13 +30,14 @@ describe('production Playwright environment validation', () => {
   });
 
   it.each([
-    'http://cocinacore.31-220-98-21.sslip.io',
-    'https://cocinacore.31-220-98-21.sslip.io.evil.example',
-    'https://cocinacore.31-220-98-21.sslip.io/path',
-    'https://cocinacore.31-220-98-21.sslip.io?query=1',
-    'https://cocinacore.31-220-98-21.sslip.io#fragment',
-    'https://user@cocinacore.31-220-98-21.sslip.io',
-    'https://cocinacore.31-220-98-21.sslip.io//',
+    'http://cocinacore.pawtech.lat',
+    'https://cocinacore.pawtech.lat.evil.example',
+    'https://cocinacore.pawtech.lat/path',
+    'https://cocinacore.pawtech.lat?query=1',
+    'https://cocinacore.pawtech.lat#fragment',
+    'https://user@cocinacore.pawtech.lat',
+    'https://cocinacore.pawtech.lat//',
+    'https://cocinacore.31-220-98-21.sslip.io',
   ])('rejects unsafe production URL variants', (url) => {
     expect(() => validateProductionUrl(url)).toThrow('E2E_PRODUCTION_URL');
   });
