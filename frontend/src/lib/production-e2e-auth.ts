@@ -2,6 +2,7 @@ export interface ProductionAuthTransport {
   post(path: '/api/auth/login', options: { data: { email: string; password: string } }): Promise<{
     ok(): boolean;
     status?(): number;
+    headers?(): Record<string, string>;
   }>;
   get(path: '/api/auth/session'): Promise<{
     ok(): boolean;
@@ -21,6 +22,15 @@ export interface ProductionIdentity {
   tenantId: string;
 }
 
+const LOGIN_DIAGNOSTIC_HEADERS = ['server', 'content-type', 'x-request-id', 'cf-ray'] as const;
+
+function getSafeLoginResponseHeaders(headers: Record<string, string> | undefined): string[] {
+  return LOGIN_DIAGNOSTIC_HEADERS.flatMap((name) => {
+    const value = headers?.[name]?.replace(/[^\x20-\x7e]/g, '').slice(0, 100);
+    return value ? [`${name}=${value}`] : [];
+  });
+}
+
 export async function authenticateProductionUser(
   transport: ProductionAuthTransport,
   credentials: ProductionAuthCredentials,
@@ -30,9 +40,12 @@ export async function authenticateProductionUser(
   });
   if (!login.ok()) {
     const status = typeof login.status === 'function' ? login.status() : undefined;
+    const details: string[] = Number.isInteger(status) ? [`HTTP ${status}`] : [];
+    const headers = typeof login.headers === 'function' ? login.headers() : undefined;
+    details.push(...getSafeLoginResponseHeaders(headers));
     throw new Error(
-      Number.isInteger(status)
-        ? `Production authentication failed (HTTP ${status}).`
+      details.length > 0
+        ? `Production authentication failed (${details.join('; ')}).`
         : 'Production authentication failed.',
     );
   }
