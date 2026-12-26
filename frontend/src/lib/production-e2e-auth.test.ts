@@ -11,16 +11,26 @@ const credentials = {
   expectedTenantId: 'synthetic-tenant',
 };
 
-function transport(loginOK: boolean, sessionPayload: unknown = {
-  user: { id: credentials.expectedUserId, tenant: { tenantId: credentials.expectedTenantId } },
-}, sessionOK = true, loginStatus = loginOK ? 200 : 401) {
+function transport(
+  loginOK: boolean,
+  sessionPayload: unknown = {
+    user: { id: credentials.expectedUserId, tenant: { tenantId: credentials.expectedTenantId } },
+  },
+  sessionOK = true,
+  loginStatus = loginOK ? 200 : 401,
+  loginHeaders: Record<string, string> = {},
+) {
   const paths: string[] = [];
   let sessionReads = 0;
   const api: ProductionAuthTransport = {
     async post(path, options) {
       void options;
       paths.push(path);
-      return { ok: () => loginOK, status: () => loginStatus };
+      return {
+        ok: () => loginOK,
+        status: () => loginStatus,
+        headers: () => loginHeaders,
+      };
     },
     async get(path) {
       paths.push(path);
@@ -44,6 +54,29 @@ describe('production E2E authentication', () => {
   it('fails safely on login failure without requesting a session', async () => {
     const mock = transport(false);
     await expect(authenticateProductionUser(mock.api, credentials)).rejects.toThrow('Production authentication failed (HTTP 401).');
+    expect(mock.paths).toEqual(['/api/auth/login']);
+    expect(mock.sessionReads).toBe(0);
+  });
+
+  it('reports only allowlisted response headers on login failure', async () => {
+    const mock = transport(false, undefined, true, 403, {
+      server: 'nginx',
+      'content-type': 'text/html',
+      'x-request-id': 'request-123',
+      'set-cookie': 'secret-cookie',
+      authorization: 'secret-value',
+    });
+    const rejection = await authenticateProductionUser(mock.api, credentials).catch((reason: unknown) => reason);
+
+    if (!(rejection instanceof Error)) {
+      throw new Error('Expected production authentication to fail.');
+    }
+
+    expect(rejection.message).toBe(
+      'Production authentication failed (HTTP 403; server=nginx; content-type=text/html; x-request-id=request-123).',
+    );
+    expect(rejection.message).not.toContain('secret-cookie');
+    expect(rejection.message).not.toContain('secret-value');
     expect(mock.paths).toEqual(['/api/auth/login']);
     expect(mock.sessionReads).toBe(0);
   });
