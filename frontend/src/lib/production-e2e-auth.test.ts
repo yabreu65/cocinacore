@@ -13,14 +13,14 @@ const credentials = {
 
 function transport(loginOK: boolean, sessionPayload: unknown = {
   user: { id: credentials.expectedUserId, tenant: { tenantId: credentials.expectedTenantId } },
-}, sessionOK = true) {
+}, sessionOK = true, loginStatus = loginOK ? 200 : 401) {
   const paths: string[] = [];
   let sessionReads = 0;
   const api: ProductionAuthTransport = {
     async post(path, options) {
       void options;
       paths.push(path);
-      return { ok: () => loginOK };
+      return { ok: () => loginOK, status: () => loginStatus };
     },
     async get(path) {
       paths.push(path);
@@ -43,7 +43,7 @@ describe('production E2E authentication', () => {
 
   it('fails safely on login failure without requesting a session', async () => {
     const mock = transport(false);
-    await expect(authenticateProductionUser(mock.api, credentials)).rejects.toThrow('Production authentication failed.');
+    await expect(authenticateProductionUser(mock.api, credentials)).rejects.toThrow('Production authentication failed (HTTP 401).');
     expect(mock.paths).toEqual(['/api/auth/login']);
     expect(mock.sessionReads).toBe(0);
   });
