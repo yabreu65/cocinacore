@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-27",
+  "baseCommit": "07f2dcf368298feb60b6f5799b3cfb556cdf89b6",
+  "environment": "production",
+  "execution": "owner Mac, authorized network",
+  "authentication": {
+    "status": "PASS",
+    "identity": "matched against read-only account and tenant lookup"
+  },
+  "playwright": {
+    "exitCode": 0,
+    "passed": 7,
+    "skipped": 1,
+    "syntheticWrites": "disabled"
+  },
+  "modules": {
+    "today": {
+      "status": "PASS",
+      "reason": "ASSERTIONS_PASSED"
+    },
+    "u1_7": {
+      "status": "PARTIAL",
+      "reason": "COVERAGE_UNKNOWN"
+    },
+    "u1_14": {
+      "status": "PARTIAL",
+      "reason": "COVERAGE_UNKNOWN"
+    },
+    "u2": {
+      "status": "PARTIAL",
+      "reason": "NO_EXPIRATION_EVIDENCE"
+    },
+    "u3": {
+      "status": "PASS",
+      "reason": "ASSERTIONS_PASSED"
+    },
+    "u4_7": {
+      "status": "PARTIAL",
+      "reason": "NO_PERSISTED_MEAL_PLAN"
+    },
+    "u4_14": {
+      "status": "PARTIAL",
+      "reason": "NO_PERSISTED_MEAL_PLAN"
+    },
+    "security": {
+      "status": "PASS",
+      "reason": "ASSERTIONS_PASSED"
+    }
+  },
+  "limitations": [
+    "No synthetic recipe lifecycle was authorized.",
+    "The summary reason for U4 is coarse and may include incomplete shopping cost evidence.",
+    "Provider usage and cost were not captured.",
+    "GitHub-hosted acceptance remains blocked by the production network allowlist."
+  ]
+}
