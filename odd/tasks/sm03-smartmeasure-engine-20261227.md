@@ -58,3 +58,10 @@ El perfil estadounidense usa la aproximación culinaria NIST. El perfil métrico
 - Revisión del cambio exacto centrada en unidades, precisión racional, referencia, preparación, tamaño, entradas inválidas y ausencia de cambios en persistencia o permisos.
 - Las medidas con llenado explícito quedan sin estimación hasta disponer de evidencia específica. No se realizan conversiones entre alimentos o estados.
 - El motor aún no tiene interfaz ni integración con recetas. SM04 y las fases posteriores siguen pendientes.
+
+## Cierre del candidato local
+
+- Commit de implementación 7e67917ff536216f51e741056cb66a28e98b9282.
+- Árbol de implementación 5eee6bce6dafc4a9686a2ec35878bbec5b0278f5.
+- Hook nativo Vitest completo aprobado con TEST_PASS.
+- Sin publicación en GitHub, staging o producción.
