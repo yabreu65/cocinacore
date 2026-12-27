@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowLeftRight, ChefHat, Clock3, Pencil, UsersRound } from '
 import { safeFetch } from '@/lib/api';
 import { SubstitutionPanel } from './SubstitutionPanel';
 import { recipeCostSummary, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
+import RecipeMeasureButton from './RecipeMeasureButton';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
@@ -363,6 +364,9 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                         </span>
                       )}
                     </div>
+                    {!edit && scaled.ingredients[i] !== version.ingredients[i] && (
+                      <RecipeMeasureButton key={version.id + '-' + i} original={version.ingredients[i]} scaled={item} />
+                    )}
                     {!recipe.archived_at &&
                       !edit &&
                       baseServings > 0 &&
