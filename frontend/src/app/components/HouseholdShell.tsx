@@ -14,6 +14,7 @@ import {
   Menu,
   Package,
   ShoppingCart,
+  Scale,
   Sparkles,
   User,
   X,
@@ -51,6 +52,7 @@ const icons = {
   package: Package,
   calendar: CalendarDays,
   cart: ShoppingCart,
+  scale: Scale,
   user: User,
   card: CreditCard,
 } as const;

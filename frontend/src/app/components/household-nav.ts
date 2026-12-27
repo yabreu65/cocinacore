@@ -4,6 +4,7 @@ export const householdNavigation = [
   { label: 'Mi recetario', href: '/recipes', icon: 'book' },
   { label: 'Biblioteca', href: '/library', icon: 'library' },
   { label: 'Asistente de recetas', href: '/recipes/search', icon: 'sparkles' },
+  { label: 'SmartMeasure', href: '/recipes/smartmeasure', icon: 'scale' },
   { label: 'Mi despensa', href: '/recipes/inventory', icon: 'package' },
   { label: 'Planificador', href: '/meal-planner', icon: 'calendar' },
   { label: 'Compras', href: '/shopping-list', icon: 'cart' },
@@ -37,6 +38,8 @@ export function activeHouseholdRoute(pathname: string): string | null {
     pathname === '/recipes/rating'
   )
     return '/recipes/search';
+  if (pathname === '/recipes/smartmeasure' || pathname.startsWith('/recipes/smartmeasure/'))
+    return '/recipes/smartmeasure';
   if (pathname === '/recipes/inventory' || pathname.startsWith('/recipes/inventory/'))
     return '/recipes/inventory';
   if (pathname === '/recipes' || pathname.startsWith('/recipes/')) return '/recipes';
