@@ -10,6 +10,7 @@ describe('UX2: CocinaCore Hogar shared navigation', () => {
       '/recipes/history',
       '/recipes/search',
       '/recipes/inventory',
+      '/recipes/smartmeasure',
       '/recipes/abc',
       '/meal-planner',
       '/shopping-list',
@@ -42,6 +43,7 @@ describe('UX2: CocinaCore Hogar shared navigation', () => {
     expect(activeHouseholdRoute('/recipes/history')).toBe('/recipes');
     expect(activeHouseholdRoute('/recipes/abc')).toBe('/recipes');
     expect(activeHouseholdRoute('/recipes/search')).toBe('/recipes/search');
+    expect(activeHouseholdRoute('/recipes/smartmeasure')).toBe('/recipes/smartmeasure');
     expect(activeHouseholdRoute('/recipes/inventory')).toBe('/recipes/inventory');
     expect(activeHouseholdRoute('/shopping-list')).toBe('/shopping-list');
     expect(activeHouseholdRoute('/meal-planner')).toBe('/meal-planner');
@@ -57,6 +59,7 @@ describe('UX2: CocinaCore Hogar shared navigation', () => {
     expect(labels).toContain('Mi recetario');
     expect(labels).toContain('Asistente de recetas');
     expect(labels).toContain('Mi despensa');
+    expect(labels).toContain('SmartMeasure');
     expect(labels).toContain('Compras');
     expect(labels).toContain('Biblioteca');
     expect(householdNavigation.map(({ href }) => href)).toContain('/library');
