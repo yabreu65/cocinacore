@@ -53,5 +53,10 @@
     "The summary reason for U4 is coarse and may include incomplete shopping cost evidence.",
     "Provider usage and cost were not captured.",
     "GitHub-hosted acceptance remains blocked by the production network allowlist."
-  ]
+  ],
+  "ownerDecision": {
+    "date": "2026-12-27",
+    "status": "APPROVED_WITH_LIMITATIONS",
+    "scope": "PC11 closure and publication/merge after CI passes"
+  }
 }
