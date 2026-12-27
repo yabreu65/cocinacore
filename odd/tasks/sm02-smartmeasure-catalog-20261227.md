@@ -43,3 +43,11 @@ Revisar el catálogo generado, licencias, reproducibilidad, datos inválidos, du
 Los 500 registros son alimentos y variantes de preparación del catálogo USDA. No representan 500 familias de ingredientes independientes. Los nombres españoles combinan traducciones revisadas de términos y nombres específicos; conviene revisar su presentación culinaria antes de exponerlos al usuario. No hay todavía vinculación automática con ingredientes de recetas. Las porciones de una misma unidad pueden tener distintas cantidades de referencia y se conservan por separado. No se infiere el nivel de llenado de una cuchara.
 
 SM03 deberá resolver las conversiones usando la porción y preparación apropiadas y abstenerse ante ambigüedades. No se ha desplegado a staging ni a producción.
+
+## Cierre del candidato local
+
+- Commit de implementación 22239015f8691bbb2417c9592cb0254d3c013764.
+- Árbol de implementación 01fee3f35e6567a7fdfec4a3e870f56599b883ed.
+- El hook nativo ejecutó una suite Vitest nueva y devolvió TEST_PASS.
+- Compilación, pruebas específicas, tipos, lint y reproducción del catálogo aprobados sobre el candidato.
+- El cierre documental se realiza en un commit posterior.
