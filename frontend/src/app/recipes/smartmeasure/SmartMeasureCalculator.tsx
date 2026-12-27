@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import FilledSpoonCalculator from './FilledSpoonCalculator';
 import { getSmartMeasureFood, smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import { convertSmartMeasure, type KitchenProfile, type SmartMeasureConversionUnit } from '@/lib/smartmeasure/convert';
 import {
@@ -10,6 +11,7 @@ import {
 type Direction = 'measure-to-grams' | 'grams-to-measure';
 
 export default function SmartMeasureCalculator() {
+  const [mode, setMode] = useState<'standard' | 'filled'>('standard');
   const [query, setQuery] = useState('');
   const [foodId, setFoodId] = useState('');
   const [portionId, setPortionId] = useState('');
@@ -53,6 +55,19 @@ export default function SmartMeasureCalculator() {
           <p className="mt-2 text-sm text-bistro-text-secondary">Convertí medidas de cocina a gramos y viceversa, sin balanza.</p>
         </header>
 
+        <fieldset className="grid min-w-0 gap-2">
+          <legend className="mb-2 text-sm font-semibold text-bistro-text-primary">Tipo de medida</legend>
+          <div className="grid grid-cols-2 gap-2">
+            {([['standard', 'Medidas habituales'], ['filled', 'Cucharas con llenado']] as const).map(([value, text]) =>
+              <button key={value} type="button" aria-pressed={mode === value}
+                className={`min-h-11 rounded-xl border px-2 py-2 text-sm font-semibold ${mode === value
+                  ? 'border-bistro-action-primary bg-bistro-action-primary text-white'
+                  : 'border-bistro-border bg-white text-bistro-text-primary'}`}
+                onClick={() => setMode(value)}>{text}</button>
+            )}
+          </div>
+        </fieldset>
+        {mode === 'filled' ? <FilledSpoonCalculator /> : <>
         <div className="grid min-w-0 gap-4 rounded-2xl border border-bistro-border bg-white p-4 shadow-sm sm:p-6">
           <label className={label}>
             Buscar alimento
@@ -145,6 +160,7 @@ export default function SmartMeasureCalculator() {
             El peso depende del alimento y su preparación. La fuente no distingue cucharas rasas, colmadas o redondeadas.
           </p>
         </section>
+        </>}
       </section>
     </main>
   );
