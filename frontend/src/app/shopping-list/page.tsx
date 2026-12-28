@@ -534,6 +534,9 @@ export default function ShoppingListPage() {
             {item.quantity ? (
               <p className="mt-1 text-sm text-bistro-text-secondary">Cantidad: {item.quantity}</p>
             ) : null}
+            {product?.itemKind === 'food' && item.status === 'pending' && !product.needsReview && product.requiredAmount !== null && product.unit && (
+              <SmartMeasureQuantityHelp name={product.name} quantity={String(product.requiredAmount)} unit={product.unit} context="shopping" />
+            )}
             {product?.actualPurchased && item.status === 'purchased' ? (
               <p className="mt-1 text-sm font-semibold text-bistro-success">
                 Comprado e ingresado al inventario: {product.actualPurchased}

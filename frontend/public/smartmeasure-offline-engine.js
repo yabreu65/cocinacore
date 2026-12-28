@@ -308,7 +308,7 @@ function convertSmartMeasure(request) {
     const { from, to, profile } = request;
     if (!validMeasure(from) || !validMeasure(to))
         return { status: 'invalid', reason: 'measure' };
-    if (profile !== undefined && !Object.hasOwn(profiles, profile))
+    if (profile !== undefined && (typeof profile !== 'string' || !Object.hasOwn(profiles, profile)))
         return { status: 'invalid', reason: 'profile' };
     if ((isHousehold(from.unit) || isHousehold(to.unit)) && !profile) {
         return { status: 'unavailable', reason: 'profile-required' };
@@ -468,9 +468,9 @@ const sizes = {
     small: 'pequeña', medium: 'mediana', large: 'grande', 'extra-large': 'extragrande', jumbo: 'jumbo',
 };
 exports.kitchenProfiles = [
-    { id: 'us-kitchen', label: 'Estadounidense', description: 'Taza 240 ml · cucharada 15 ml · cucharadita 5 ml' },
-    { id: 'metric-kitchen', label: 'Métrico', description: 'Taza 250 ml · cucharada 15 ml · cucharadita 5 ml' },
-    { id: 'australian-kitchen', label: 'Australiano', description: 'Taza 250 ml · cucharada 20 ml · cucharadita 5 ml' },
+    { id: 'us-kitchen', label: 'Estadounidense', description: 'Valores nominales · Taza 240 ml · cucharada 15 ml · cucharadita 5 ml' },
+    { id: 'metric-kitchen', label: 'Métrico', description: 'Valores nominales · Taza 250 ml · cucharada 15 ml · cucharadita 5 ml' },
+    { id: 'australian-kitchen', label: 'Australiano', description: 'Valores nominales · Taza 250 ml · cucharada 20 ml · cucharadita 5 ml' },
 ];
 function unitLabel(unit, singular = false) {
     return labels[unit][singular ? 0 : 1];
