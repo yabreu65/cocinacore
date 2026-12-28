@@ -88,7 +88,7 @@
       const timeout = setTimeout(() => {
         channel.port1.close();
         reject(new Error('Worker unavailable'));
-      }, 10000);
+      }, 30000);
       channel.port1.onmessage = (e) => {
         clearTimeout(timeout);
         channel.port1.close();
@@ -182,7 +182,9 @@
       verified = true;
       channel?.postMessage('changed');
       resetReview();
-      message('Lista preparada. Puedes abrirla sin Internet.');
+      message(ready.smartMeasure
+        ? 'Lista y SmartMeasure preparados. Puedes abrirlos sin Internet.'
+        : 'Lista preparada. SmartMeasure no pudo guardarse; puedes prepararlo por separado.');
     } catch (error) {
       message(error instanceof Error ? error.message : 'No se pudo preparar la lista.', true);
     } finally {

@@ -5,3 +5,4 @@ node_modules/
 public/pdf.worker.min.mjs
 package-lock.json
 coverage/
+public/smartmeasure-offline-engine.js

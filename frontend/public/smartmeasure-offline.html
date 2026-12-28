@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#214436" />
+    <title>CocinaCore · SmartMeasure sin conexión</title>
+    <link rel="stylesheet" href="/smartmeasure-offline.css" />
+    <script defer src="/smartmeasure-offline-engine.js"></script>
+    <script defer src="/smartmeasure-offline.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <a href="/recipes/smartmeasure">← SmartMeasure en línea</a>
+        <p class="eyebrow">COCINACORE · HERRAMIENTAS DE COCINA</p>
+        <h1>SmartMeasure sin conexión</h1>
+        <p id="connection" role="status"></p>
+      </header>
+      <section class="card">
+        <h2>Preparar este dispositivo</h2>
+        <p>
+          Guarda el catálogo público y la calculadora para usarlos sin Internet. No se guardan
+          recetas, búsquedas ni cálculos personales.
+        </p>
+        <button id="prepare" type="button">Preparar uso sin conexión</button>
+        <p id="notice" role="status" aria-live="polite"></p>
+      </section>
+      <section class="card">
+        <h2>Calculadora</h2>
+        <label
+          >Tipo de medida
+          <select id="mode">
+            <option value="standard">Medidas habituales</option>
+            <option value="filled">Cucharas con llenado</option>
+          </select>
+        </label>
+        <div id="standard" class="fields">
+          <label
+            >Buscar alimento
+            <input id="query" type="search" maxlength="100" placeholder="Ej. harina, aceite"
+          /></label>
+          <label
+            >Alimento de referencia
+            <select id="food">
+              <option value="">Elegí un alimento</option>
+            </select></label
+          >
+          <label
+            >Porción USDA
+            <select id="portion" disabled>
+              <option value="">Elegí una porción</option>
+            </select></label
+          >
+          <label
+            >Unidad de cocina
+            <select id="unit" disabled>
+              <option value="">Elegí una referencia</option>
+            </select></label
+          >
+          <label
+            >Perfil de medidas
+            <select id="profile"></select
+          ></label>
+          <p id="profile-help" class="muted"></p>
+        </div>
+        <div id="filled" class="fields" hidden>
+          <label
+            >Alimento
+            <select id="spoon-food">
+              <option value="">Elegí un alimento</option>
+            </select></label
+          >
+          <label id="other-label" hidden
+            >Nombre del alimento <input id="other" maxlength="80"
+          /></label>
+          <label
+            >Cuchara
+            <select id="spoon">
+              <option value="tablespoon">Cucharada</option>
+              <option value="teaspoon">Cucharadita</option>
+            </select></label
+          >
+          <label
+            >Llenado
+            <select id="fill">
+              <option value="level">Rasa</option>
+              <option value="rounded">Redondeada</option>
+              <option value="heaped">Colmada</option>
+            </select></label
+          >
+          <label id="personal-label" class="check"
+            ><input id="personal" type="checkbox" /> Usar mi propia referencia</label
+          >
+          <label id="grams-label" hidden
+            >Gramos por cuchara
+            <input id="grams" inputmode="decimal" maxlength="100" placeholder="Ej. 8,5"
+          /></label>
+          <p class="muted">
+            Las referencias publicadas de cucharas no indican su volumen. Si falta una referencia,
+            ingresá un peso conocido.
+          </p>
+        </div>
+        <div class="fields">
+          <label
+            >Convertir
+            <select id="direction">
+              <option value="forward">Medida a gramos</option>
+              <option value="reverse">Gramos a medida</option>
+            </select></label
+          >
+          <label>Cantidad <input id="amount" maxlength="100" value="1,5" inputmode="text" /></label>
+          <p class="muted">Podés escribir 1,5 o 1 1/2.</p>
+        </div>
+        <section class="result" aria-live="polite" aria-atomic="true">
+          <h3>Resultado estimado</h3>
+          <strong id="result">Elegí una referencia para calcular.</strong>
+          <p id="source" class="muted"></p>
+        </section>
+      </section>
+      <footer>
+        <p class="muted">
+          Los resultados son orientativos. Las consultas son temporales y no se sincronizan como
+          compras ni modifican recetas.
+        </p>
+        <p id="version" class="muted"></p>
+      </footer>
+    </main>
+  </body>
+</html>

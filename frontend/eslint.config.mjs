@@ -36,6 +36,8 @@ const eslintConfig = defineConfig([
     'test-results/**',
     'next-env.d.ts',
     'public/pdf.worker.min.mjs',
+    // Generated from the typed engine and checked for drift by tests.
+    'public/smartmeasure-offline-engine.js',
   ]),
   prettier, // must be LAST — disables ESLint rules that conflict with Prettier
 ]);
