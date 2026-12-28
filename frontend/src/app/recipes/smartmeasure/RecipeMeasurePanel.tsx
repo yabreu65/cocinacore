@@ -1,6 +1,7 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import EstimatedIngredientCost from './EstimatedIngredientCost';
 import { getSmartMeasureFood, smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import { convertSmartMeasure, type KitchenProfile } from '@/lib/smartmeasure/convert';
 import type { RecipeMeasureIngredient, RecipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
@@ -9,10 +10,11 @@ import { formatMeasureNumber, kitchenProfiles, portionLabel, referenceMeasure, s
 const field = 'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
 const label = 'grid min-w-0 gap-1.5 text-sm font-semibold text-bistro-text-primary';
 
-export default function RecipeMeasurePanel({ name, original, input }: {
+export default function RecipeMeasurePanel({ name, original, input, context = 'recipe' }: {
   name: string;
   original: RecipeMeasureIngredient;
   input: RecipeMeasureInput;
+  context?: 'recipe' | 'pantry' | 'shopping' | 'budget';
 }) {
   const id = useId();
   const [query, setQuery] = useState(name);
@@ -34,8 +36,8 @@ export default function RecipeMeasurePanel({ name, original, input }: {
   return (
     <section aria-label={'Estimación de ' + name} className="grid min-w-0 gap-3 rounded-xl border border-bistro-border bg-bistro-page p-3">
       <p className="text-sm text-bistro-text-secondary">
-        Original { [original.quantity, original.unit].filter(Boolean).join(' ') || 'sin cantidad' } ·
-        Para las porciones elegidas {input.amount} {unitLabel(input.unit, input.amount === '1')}.
+        {context === 'recipe' && <>Original { [original.quantity, original.unit].filter(Boolean).join(' ') || 'sin cantidad' } · </>}
+        {context === 'recipe' ? 'Para las porciones elegidas' : 'Cantidad consultada'} {input.amount} {unitLabel(input.unit, input.amount === '1')}.
       </p>
       <label className={label}>
         Buscar referencia de alimento
@@ -79,7 +81,8 @@ export default function RecipeMeasurePanel({ name, original, input }: {
         </div>}
         {result && result.status !== 'ok' && <p className="text-sm text-bistro-text-secondary">No hay una conversión compatible con esta referencia.</p>}
       </div>
-      <p className="text-xs text-bistro-text-secondary">La estimación es orientativa. La receta y sus cantidades guardadas se conservan.</p>
+      {context !== 'recipe' && result?.status === 'ok' && <EstimatedIngredientCost grams={result.basis} />}
+      <p className="text-xs text-bistro-text-secondary">{context === 'recipe' ? 'La estimación es orientativa. La receta y sus cantidades guardadas se conservan.' : 'La estimación es orientativa. No se modifican cantidades, compras ni gastos guardados.'}</p>
     </section>
   );
 }

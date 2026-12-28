@@ -3,6 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { parseBudgetSettings, type HouseholdBudget } from '@/lib/inventory/budget-settings';
 import { safeFetch } from '@/lib/api';
+import SmartMeasureBudgetCalculator from './SmartMeasureBudgetCalculator';
 import { compareBudget, type BudgetSpend } from '@/lib/inventory/household-budget';
 import {
   INVENTORY_CURRENCIES,
@@ -206,6 +207,7 @@ export default function BudgetPreview({ onSaved, onBusyChange }: { onSaved: () =
         Presupuesto familiar
       </h2>
       <div className="grid gap-3">
+        <SmartMeasureBudgetCalculator />
         <p className="text-sm text-bistro-text-secondary">
           Configurá límites semanales, de 14 días y mensuales frente a tus compras registradas. La semana
           comienza el lunes; los períodos son independientes. Guardá los cambios para compartirlos

@@ -30,6 +30,7 @@ import Link from 'next/link';
 import { InventorySummary } from './InventorySummary';
 import FoodPhotoScanner from './FoodPhotoScanner';
 import HouseholdPantry from './HouseholdPantry';
+import SmartMeasureQuantityHelp from '@/app/recipes/smartmeasure/SmartMeasureQuantityHelp';
 import {
   detectInventoryCategory,
   normalizeInventoryName,
@@ -300,6 +301,7 @@ function DirectInventoryEditor({ item, currency, onSaved, onCancel, onReload }: 
           </select>
         </label>
         <p className="text-xs text-bistro-text-secondary sm:col-span-2">Es la cantidad total que tienes ahora, no lo que quieres añadir. Usa coma o punto decimal.</p>
+        <div className="sm:col-span-2"><SmartMeasureQuantityHelp name={item.ingredient_name} quantity={quantity} unit={unit} context="pantry" /></div>
         <div className="sm:col-span-2">
           <button type="button" aria-expanded={priceOpen} onClick={() => setPriceOpen(v => !v)} className="min-h-11 font-semibold text-bistro-action-primary">
             {priceOpen ? 'Ocultar precio' : 'Editar precio de referencia (opcional)'}
