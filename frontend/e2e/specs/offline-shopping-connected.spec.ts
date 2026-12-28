@@ -40,7 +40,7 @@ test('prepared shopping survives offline reload, records once on reconnection an
   await expect(page.getByRole('heading', { name: 'Compras sin conexión' })).toBeVisible();
   await screenshot('preparar-mobile');
   await page.getByRole('button', { name: 'Preparar lista en este dispositivo' }).click();
-  await expect(page.getByText('Lista preparada. Puedes abrirla sin Internet.')).toBeVisible({
+  await expect(page.getByText('Lista y SmartMeasure preparados. Puedes abrirlos sin Internet.')).toBeVisible({
     timeout: 30000,
   });
   await expect(page.getByText('3 pendientes')).toBeVisible();
@@ -59,10 +59,28 @@ test('prepared shopping survives offline reload, records once on reconnection an
       '/offline-shopping.html',
       '/offline-shopping.js',
       '/offline-shopping-store.js',
+      '/smartmeasure-offline.html',
+      '/smartmeasure-offline.css',
+      '/smartmeasure-offline.js',
+      '/smartmeasure-offline-engine.js',
     ].sort()
   );
   await context.setOffline(true);
   try {
+    const calculator = await context.newPage();
+    try {
+      await calculator.goto('/smartmeasure-offline.html');
+      await calculator.locator('#query').fill('harina de trigo');
+      await calculator.locator('#food').selectOption({ index: 1 });
+      await calculator.locator('#portion').selectOption({ index: 1 });
+      await expect(calculator.locator('#result')).toContainText(' g');
+      await calculator.reload();
+      await expect(
+        calculator.getByRole('heading', { name: 'SmartMeasure sin conexión' })
+      ).toBeVisible();
+    } finally {
+      await calculator.close();
+    }
     await page.goto('/shopping-list');
     await expect(page.getByRole('heading', { name: 'Compras sin conexión' })).toBeVisible();
     await expect(page.getByText('Sin conexión · modo supermercado')).toBeVisible();

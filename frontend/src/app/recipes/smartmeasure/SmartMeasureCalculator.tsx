@@ -53,6 +53,7 @@ export default function SmartMeasureCalculator() {
           <p className="text-xs font-bold uppercase tracking-wide text-bistro-action-secondary">Herramientas de cocina</p>
           <h1 className="mt-1 font-bistro-heading text-3xl font-semibold text-bistro-text-primary">SmartMeasure</h1>
           <p className="mt-2 text-sm text-bistro-text-secondary">Convertí medidas de cocina a gramos y viceversa, sin balanza.</p>
+          <a href="/smartmeasure-offline.html" className="mt-2 inline-block text-sm font-semibold text-bistro-action-primary underline">Preparar uso sin conexión</a>
         </header>
 
         <fieldset className="grid min-w-0 gap-2">

@@ -13,6 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
+    "test:smartmeasure:offline": "node scripts/test-smartmeasure-offline.mjs",
     "test:coverage": "vitest run --coverage",
     "analyze": "ANALYZE=true next build --webpack",
     "test:e2e": "playwright test",

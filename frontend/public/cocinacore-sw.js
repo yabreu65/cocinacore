@@ -9,8 +9,48 @@ const ASSETS = [
   '/offline-shopping-store.js',
   '/offline-shopping.js',
 ];
+// Public, versioned assets only. No account or shopping data enters this cache.
+const SMART_CACHE = 'cc-smartmeasure-offline-v1-7e1217770dd1';
+const SMART_ASSETS = [
+  '/smartmeasure-offline.html', '/smartmeasure-offline.css',
+  '/smartmeasure-offline-engine.js', '/smartmeasure-offline.js',
+];
+async function prepareSmartMeasure() {
+  const cache = await caches.open(SMART_CACHE);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 15000);
+  try {
+    await cache.addAll(SMART_ASSETS.map(path => new Request(path, {
+      credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal,
+    })));
+  } finally {
+    clearTimeout(timeout);
+  }
+  // Keep the previous complete version until the replacement is fully cached.
+  for (const name of await caches.keys())
+    if (name.startsWith('cc-smartmeasure-offline-') && name !== SMART_CACHE)
+      await caches.delete(name);
+}
+async function matchSmartAsset(path) {
+  const current = await caches.match(path, { cacheName: SMART_CACHE });
+  if (current) return current;
+  for (const name of (await caches.keys()).reverse()) {
+    if (name.startsWith('cc-smartmeasure-offline-') && name !== SMART_CACHE) {
+      const previous = await caches.match(path, { cacheName: name });
+      if (previous) return previous;
+    }
+  }
+  return undefined;
+}
 const AUTH = new Set(['/api/auth/login', '/api/auth/signup', '/api/auth/logout']);
-self.addEventListener('install', (event) => event.waitUntil(self.skipWaiting()));
+self.addEventListener('install', (event) => event.waitUntil((async () => {
+  const previous = (await caches.keys()).some(name =>
+    name.startsWith('cc-smartmeasure-offline-') && name !== SMART_CACHE);
+  if (previous) {
+    try { await prepareSmartMeasure(); } catch {}
+  }
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate', (event) =>
   event.waitUntil(
     (async () => {
@@ -40,13 +80,20 @@ self.addEventListener('message', (event) => {
           );
           const cache = await caches.open(CACHE);
           await Promise.all(responses.map(([path, response]) => cache.put(path, response)));
-          port?.postMessage({ ok: true });
+          let smartMeasure = false;
+          try { await prepareSmartMeasure(); smartMeasure = true; } catch {}
+          port?.postMessage({ ok: true, smartMeasure });
         } catch {
           port?.postMessage({ ok: false });
         }
       })()
     );
   }
+  if (event.data?.type === 'PREPARE_OFFLINE_SMARTMEASURE')
+    event.waitUntil((async () => {
+      try { await prepareSmartMeasure(); port?.postMessage({ ok: true }); }
+      catch { port?.postMessage({ ok: false }); }
+    })());
   if (event.data?.type === 'OFFLINE_PENDING_COUNT')
     event.waitUntil(
       (async () => {
@@ -83,6 +130,15 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.method !== 'GET') return;
+  if (SMART_ASSETS.includes(url.pathname) && url.search === '') {
+    event.respondWith((async () => {
+      const cached = await matchSmartAsset(url.pathname);
+      if (cached) return cached;
+      try { return await fetch(req, { cache: 'no-store' }); }
+      catch { return new Response('Prepará SmartMeasure cuando tengas conexión.', { status: 503 }); }
+    })());
+    return;
+  }
   if (ASSETS.includes(url.pathname) && url.search === '') {
     event.respondWith(
       fetch(req, { cache: 'no-store' }).catch(async () => {
@@ -127,6 +183,8 @@ self.addEventListener('fetch', (event) => {
           (shell
             ? '<p><a href="/offline-shopping.html">Abrir lista de compras guardada</a></p>'
             : '') +
+          ((await matchSmartAsset('/smartmeasure-offline.html'))
+            ? '<p><a href="/smartmeasure-offline.html">Abrir SmartMeasure sin conexión</a></p>' : '') +
           '<p><a href="/app">Volver a intentar</a></p></body></html>',
         {
           status: 503,
