@@ -40,7 +40,7 @@ test('prepared shopping survives offline reload, records once on reconnection an
   await expect(page.getByRole('heading', { name: 'Compras sin conexión' })).toBeVisible();
   await screenshot('preparar-mobile');
   await page.getByRole('button', { name: 'Preparar lista en este dispositivo' }).click();
-  await expect(page.getByText('Lista y SmartMeasure preparados. Puedes abrirlos sin Internet.')).toBeVisible({
+  await expect(page.getByText('Lista y medidas inteligentes preparadas. Puedes abrirlas sin Internet.')).toBeVisible({
     timeout: 30000,
   });
   await expect(page.getByText('3 pendientes')).toBeVisible();
@@ -76,7 +76,7 @@ test('prepared shopping survives offline reload, records once on reconnection an
       await expect(calculator.locator('#result')).toContainText(' g');
       await calculator.reload();
       await expect(
-        calculator.getByRole('heading', { name: 'SmartMeasure sin conexión' })
+        calculator.getByRole('heading', { name: 'Medidas inteligentes sin conexión' })
       ).toBeVisible();
     } finally {
       await calculator.close();

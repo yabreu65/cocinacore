@@ -45,7 +45,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto(base + '/smartmeasure-offline.html');
   await page.getByRole('button', { name: 'Preparar uso sin conexión' }).click();
-  await page.getByText('SmartMeasure está preparado', { exact: false }).waitFor();
+  await page.getByText('Las medidas inteligentes están preparadas', { exact: false }).waitFor();
   const shopping = await page.evaluate(async () => {
     const registration = await navigator.serviceWorker.ready;
     return new Promise((resolve) => {
@@ -88,7 +88,7 @@ try {
   assert.equal(overflow, false);
   assert.deepEqual(errors, []);
   await page.goto(base + '/shopping-list', { waitUntil: 'domcontentloaded' });
-  await page.getByRole('link', { name: 'Abrir SmartMeasure sin conexión' }).waitFor();
+  await page.getByRole('link', { name: 'Abrir Medidas inteligentes sin conexión' }).waitFor();
   console.log('SmartMeasure offline: Chromium móvil, recarga, conversiones, compras y caché PASS');
 } finally {
   await browser?.close();

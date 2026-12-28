@@ -5,7 +5,9 @@ import SmartMeasurePage from './page';
 describe('SmartMeasure page', () => {
   it('starts with accessible controls and no fabricated estimate', () => {
     const html = renderToStaticMarkup(<SmartMeasurePage />);
-    expect(html).toContain('SmartMeasure');
+    expect(html).toContain('Medidas inteligentes');
+    expect(html).toContain('tazas, cucharadas y otras medidas de cocina a gramos');
+    expect(html).toContain('El peso es una estimación según el alimento.');
     expect(html).toContain('Buscar alimento');
     expect(html).toContain('Porción de referencia');
     expect(html).toContain('Unidad de cocina');

@@ -51,8 +51,8 @@ export default function SmartMeasureCalculator() {
       <section className="mx-auto grid w-full max-w-2xl gap-5">
         <header className="text-center">
           <p className="text-xs font-bold uppercase tracking-wide text-bistro-action-secondary">Herramientas de cocina</p>
-          <h1 className="mt-1 font-bistro-heading text-3xl font-semibold text-bistro-text-primary">SmartMeasure</h1>
-          <p className="mt-2 text-sm text-bistro-text-secondary">Convertí medidas de cocina a gramos y viceversa, sin balanza.</p>
+          <h1 className="mt-1 font-bistro-heading text-3xl font-semibold text-bistro-text-primary">Medidas inteligentes</h1>
+          <p className="mt-2 text-sm text-bistro-text-secondary">Convertí tazas, cucharadas y otras medidas de cocina a gramos y viceversa, sin balanza. El peso es una estimación según el alimento.</p>
           <a href="/smartmeasure-offline.html" className="mt-2 inline-block text-sm font-semibold text-bistro-action-primary underline">Preparar uso sin conexión</a>
         </header>
 

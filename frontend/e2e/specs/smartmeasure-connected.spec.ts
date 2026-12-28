@@ -22,7 +22,7 @@ test('SmartMeasure estimates a single shopping item without changing or exposing
       title: 'Receta de prueba SmartMeasure',
       instructions: 'Mezclar los ingredientes.',
       servings: 2,
-      ingredients: [{ name, quantity: '1.5', unit: 'taza' }],
+      ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }],
     },
   });
   expect(recipeResponse.status()).toBe(201);
@@ -73,13 +73,18 @@ test('SmartMeasure estimates a single shopping item without changing or exposing
     const recipePanel = page.getByRole('region', { name: 'Estimación de ' + name });
     await recipePanel.getByLabel('Buscar referencia de alimento').fill('harina de trigo');
     await recipePanel.getByLabel('Alimento de referencia').selectOption('168936');
-    await recipePanel.getByLabel('Porción USDA').selectOption({ index: 1 });
     await expect(recipePanel.getByText(/≈ .* g/)).toBeVisible();
     await recipePanel.screenshot({ path: test.info().outputPath('smartmeasure-receta.png') });
+    await page.getByRole('button', { name: 'Cómo medir sin balanza de Miel' }).click();
+    const massPanel = page.getByRole('region', { name: 'Medidas para Miel' });
+    await expect(massPanel.getByText('≈ 1 taza', { exact: true })).toBeVisible();
+    await expect(massPanel.getByText('También ≈ 16 cucharadas')).toBeVisible();
+    await massPanel.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath('medidas-inteligentes-miel.png') });
     const savedRecipe = await page.request.get('/api/recipes/' + recipe.id);
     expect(savedRecipe.ok()).toBe(true);
     expect(await savedRecipe.json()).toMatchObject({
-      recipe: { current_version: { ingredients: [{ name, quantity: '1.5', unit: 'taza' }] } },
+      recipe: { current_version: { ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }] } },
     });
     expect(writes).toEqual([]);
   } finally {

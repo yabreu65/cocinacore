@@ -10,7 +10,7 @@ const ASSETS = [
   '/offline-shopping.js',
 ];
 // Public, versioned assets only. No account or shopping data enters this cache.
-const SMART_CACHE = 'cc-smartmeasure-offline-v1-b9c88573791a';
+const SMART_CACHE = 'cc-smartmeasure-offline-v1-d1b1f102a685';
 const SMART_ASSETS = [
   '/smartmeasure-offline.html', '/smartmeasure-offline.css',
   '/smartmeasure-offline-engine.js', '/smartmeasure-offline.js',
@@ -135,7 +135,7 @@ self.addEventListener('fetch', (event) => {
       const cached = await matchSmartAsset(url.pathname);
       if (cached) return cached;
       try { return await fetch(req, { cache: 'no-store' }); }
-      catch { return new Response('Prepará SmartMeasure cuando tengas conexión.', { status: 503 }); }
+      catch { return new Response('Prepará las medidas inteligentes cuando tengas conexión.', { status: 503 }); }
     })());
     return;
   }
@@ -184,7 +184,7 @@ self.addEventListener('fetch', (event) => {
             ? '<p><a href="/offline-shopping.html">Abrir lista de compras guardada</a></p>'
             : '') +
           ((await matchSmartAsset('/smartmeasure-offline.html'))
-            ? '<p><a href="/smartmeasure-offline.html">Abrir SmartMeasure sin conexión</a></p>' : '') +
+            ? '<p><a href="/smartmeasure-offline.html">Abrir Medidas inteligentes sin conexión</a></p>' : '') +
           '<p><a href="/app">Volver a intentar</a></p></body></html>',
         {
           status: 503,

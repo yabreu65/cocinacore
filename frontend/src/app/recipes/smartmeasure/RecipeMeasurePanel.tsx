@@ -5,6 +5,7 @@ import EstimatedIngredientCost from './EstimatedIngredientCost';
 import { getSmartMeasureFood, smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import { convertSmartMeasure, type KitchenProfile } from '@/lib/smartmeasure/convert';
 import type { RecipeMeasureIngredient, RecipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
+import { suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
 import { formatMeasureNumber, kitchenProfiles, portionLabel, referenceMeasure, searchFoods, unitLabel } from './presentation';
 
 const field = 'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
@@ -18,13 +19,15 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
 }) {
   const id = useId();
   const [query, setQuery] = useState(name);
-  const [foodId, setFoodId] = useState('');
+  const [foodId, setFoodId] = useState(() => context === 'recipe' ? suggestedFoodId(name) : '');
   const [portionId, setPortionId] = useState('');
+  const [editingFood, setEditingFood] = useState(() => context !== 'recipe' || !suggestedFoodId(name));
   const [profile, setProfile] = useState<KitchenProfile>('us-kitchen');
   const foods = useMemo(() => searchFoods(smartMeasureCatalog.foods, query), [query]);
   const food = getSmartMeasureFood(foodId);
-  const portions = food?.portions.filter((entry) => ['cup', 'tablespoon', 'teaspoon'].includes(entry.unit)) ?? [];
-  const portion = portions.find((entry) => entry.id === portionId);
+  const portions = context === 'recipe' ? volumeReferenceChoices(food)
+    : food?.portions.filter((entry) => ['cup', 'tablespoon', 'teaspoon'].includes(entry.unit)) ?? [];
+  const portion = context === 'recipe' && portions.length === 1 ? portions[0] : portions.find((entry) => entry.id === portionId);
   const result = food && portion ? convertSmartMeasure({
     amount: input.amount,
     from: referenceMeasure(portion, input.unit),
@@ -39,6 +42,7 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
         {context === 'recipe' && <>Original { [original.quantity, original.unit].filter(Boolean).join(' ') || 'sin cantidad' } · </>}
         {context === 'recipe' ? 'Para las porciones elegidas' : 'Cantidad consultada'} {input.amount} {unitLabel(input.unit, input.amount === '1')}.
       </p>
+      {(context !== 'recipe' || editingFood) && <>
       <label className={label}>
         Buscar referencia de alimento
         <input type="search" className={field} value={query} maxLength={100} onChange={(event) => {
@@ -48,22 +52,30 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
       <div className={label}>
         <label htmlFor={'recipe-measure-food-' + id}>Alimento de referencia</label>
         <select id={'recipe-measure-food-' + id} className={field} value={foodId} disabled={!foods.length}
-          onChange={(event) => { setFoodId(event.target.value); setPortionId(''); }}>
+          onChange={(event) => { setFoodId(event.target.value); setPortionId(''); if (context === 'recipe' && event.target.value) setEditingFood(false); }}>
           <option value="">{foods.length ? 'Elegí el alimento' : 'Sin coincidencias'}</option>
           {foods.slice(0, 40).map((entry) => <option key={entry.fdcId} value={entry.fdcId}>{entry.nameEs}</option>)}
         </select>
       </div>
       {foods.length > 40 && <p className="text-xs text-bistro-text-secondary">Escribí más para acotar los resultados.</p>}
+      </>}
+      {context === 'recipe' && !editingFood && food && <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm text-bistro-text-secondary">Referencia · {food.nameEs}</p>
+        <button type="button" className="min-h-11 text-sm font-semibold text-bistro-action-primary underline"
+          onClick={() => { setEditingFood(true); setQuery(name); setFoodId(''); setPortionId(''); }}>Cambiar alimento</button>
+      </div>}
       {food && !portions.length && <p className="text-sm text-bistro-text-secondary">Este alimento no tiene una referencia de volumen. Elegí otro alimento compatible.</p>}
-      <div className={label}>
-        <label htmlFor={'recipe-measure-portion-' + id}>Porción USDA</label>
+      {(context !== 'recipe' || portions.length !== 1) && <div className={label}>
+        <label htmlFor={'recipe-measure-portion-' + id}>{context === 'recipe' ? 'Preparación de referencia' : 'Porción USDA'}</label>
         <select id={'recipe-measure-portion-' + id} className={field} value={portionId} disabled={!portions.length}
           onChange={(event) => setPortionId(event.target.value)}>
           <option value="">Elegí una porción de referencia</option>
           {portions.map((entry) => <option key={entry.id} value={entry.id}>{portionLabel(entry)}</option>)}
         </select>
-      </div>
-      <div className={label}>
+      </div>}
+      <details className="text-sm text-bistro-text-secondary">
+        <summary className="cursor-pointer font-semibold">Tamaño de taza y cucharas</summary>
+      <div className={label + ' mt-2'}>
         <label htmlFor={'recipe-measure-profile-' + id}>Perfil de medidas</label>
         <select id={'recipe-measure-profile-' + id} className={field} value={profile}
           onChange={(event) => setProfile(event.target.value as KitchenProfile)}>
@@ -71,12 +83,13 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
         </select>
       </div>
       <p className="text-xs text-bistro-text-secondary">{kitchenProfiles.find((entry) => entry.id === profile)?.description}</p>
+      </details>
       <div aria-live="polite">
         {!result && <p className="text-sm text-bistro-text-secondary">Elegí alimento y porción para estimar.</p>}
         {result?.status === 'ok' && <div>
           <p className="text-xl font-bold text-bistro-text-primary">≈ {formatMeasureNumber(result.value)} g</p>
           <p className="text-xs text-bistro-text-secondary">
-            {result.reference?.foodName} · {portion && portionLabel(portion)} · {result.reference?.source} {result.reference?.release} · alimento FDC {food?.fdcId} · porción {portionId}
+            {result.reference?.foodName} · {portion && portionLabel(portion)} · {result.reference?.source} {result.reference?.release} · alimento FDC {food?.fdcId} · porción {portion?.id}
           </p>
         </div>}
         {result && result.status !== 'ok' && <p className="text-sm text-bistro-text-secondary">No hay una conversión compatible con esta referencia.</p>}

@@ -1,0 +1,29 @@
+import { describe, expect, it } from 'vitest';
+import { getSmartMeasureFood } from '@/lib/smartmeasure/catalog';
+import { massToKitchenMeasures, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
+
+describe('recipe measure suggestions', () => {
+  it('suggests exact names and leaves ambiguous names for the user', () => {
+    expect(suggestedFoodId('Miel')).toBe('169640');
+    expect(suggestedFoodId('  MIEL  ')).toBe('169640');
+    expect(suggestedFoodId('Harina de trigo')).toBe('');
+    expect(suggestedFoodId('producto inexistente')).toBe('');
+  });
+
+  it('groups equivalent volume references by preparation', () => {
+    const food = getSmartMeasureFood('171413');
+    const choices = volumeReferenceChoices(food);
+    expect(choices).toHaveLength(1);
+    expect(choices[0].unit).toBe('cup');
+    expect(volumeReferenceChoices(undefined)).toEqual([]);
+  });
+
+  it('converts scaled mass to household measures using the selected reference', () => {
+    const food = getSmartMeasureFood('168936')!;
+    const portion = volumeReferenceChoices(food)[0];
+    expect(massToKitchenMeasures({ amount: '187.5', unit: 'g' }, food, portion, 'us-kitchen'))
+      .toEqual({ primary: '1½ tazas', alternative: '24 cucharadas' });
+    expect(massToKitchenMeasures({ amount: '0.125', unit: 'kg' }, food, portion, 'us-kitchen')?.primary)
+      .toBe('1 taza');
+  });
+});
