@@ -171,7 +171,7 @@
       const reply = await messageWorker(worker, 'PREPARE_OFFLINE_SMARTMEASURE');
       if (!reply.ok) throw new Error('No se pudo guardar');
       notice.textContent =
-        'SmartMeasure está preparado para usar sin conexión en este dispositivo.';
+        'Las medidas inteligentes están preparadas para usar sin conexión en este dispositivo.';
     } catch {
       notice.textContent = 'No se pudo preparar. Revisá la conexión, recargá y volvé a intentar.';
     } finally {

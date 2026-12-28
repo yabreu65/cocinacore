@@ -26,7 +26,7 @@ test('household products are chosen, bought offline and kept out of food invento
     await dialog.accept();
   });
   await page.getByRole('button', { name: 'Preparar lista en este dispositivo' }).click();
-  await expect(page.getByText('Lista y SmartMeasure preparados. Puedes abrirlos sin Internet.')).toBeVisible({
+  await expect(page.getByText('Lista y medidas inteligentes preparadas. Puedes abrirlas sin Internet.')).toBeVisible({
     timeout: 30000,
   });
   await expect(page.getByText('Hogar e higiene', { exact: true })).toBeVisible();

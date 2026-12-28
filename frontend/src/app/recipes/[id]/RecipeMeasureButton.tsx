@@ -19,7 +19,7 @@ export default function RecipeMeasureButton({ original, scaled }: {
         className="inline-flex min-h-11 items-center justify-self-start rounded-lg px-2 text-sm font-semibold text-bistro-action-primary">
         {open ? 'Cerrar estimación' : 'Estimar gramos'}
       </button>
-      {open && <Suspense fallback={<p role="status" className="text-sm text-bistro-text-secondary">Cargando SmartMeasure…</p>}>
+      {open && <Suspense fallback={<p role="status" className="text-sm text-bistro-text-secondary">Cargando medidas inteligentes…</p>}>
         <RecipeMeasurePanel name={scaled.name} original={original} input={input} />
       </Suspense>}
     </div>

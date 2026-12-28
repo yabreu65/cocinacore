@@ -183,8 +183,8 @@
       channel?.postMessage('changed');
       resetReview();
       message(ready.smartMeasure
-        ? 'Lista y SmartMeasure preparados. Puedes abrirlos sin Internet.'
-        : 'Lista preparada. SmartMeasure no pudo guardarse; puedes prepararlo por separado.');
+        ? 'Lista y medidas inteligentes preparadas. Puedes abrirlas sin Internet.'
+        : 'Lista preparada. Las medidas inteligentes no pudieron guardarse; puedes prepararlas por separado.');
     } catch (error) {
       message(error instanceof Error ? error.message : 'No se pudo preparar la lista.', true);
     } finally {

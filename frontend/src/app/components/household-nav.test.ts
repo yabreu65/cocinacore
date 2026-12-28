@@ -59,7 +59,7 @@ describe('UX2: CocinaCore Hogar shared navigation', () => {
     expect(labels).toContain('Mi recetario');
     expect(labels).toContain('Asistente de recetas');
     expect(labels).toContain('Mi despensa');
-    expect(labels).toContain('SmartMeasure');
+    expect(labels).toContain('Medidas inteligentes');
     expect(labels).toContain('Compras');
     expect(labels).toContain('Biblioteca');
     expect(householdNavigation.map(({ href }) => href)).toContain('/library');

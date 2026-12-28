@@ -4,7 +4,7 @@ export const householdNavigation = [
   { label: 'Mi recetario', href: '/recipes', icon: 'book' },
   { label: 'Biblioteca', href: '/library', icon: 'library' },
   { label: 'Asistente de recetas', href: '/recipes/search', icon: 'sparkles' },
-  { label: 'SmartMeasure', href: '/recipes/smartmeasure', icon: 'scale' },
+  { label: 'Medidas inteligentes', href: '/recipes/smartmeasure', icon: 'scale' },
   { label: 'Mi despensa', href: '/recipes/inventory', icon: 'package' },
   { label: 'Planificador', href: '/meal-planner', icon: 'calendar' },
   { label: 'Compras', href: '/shopping-list', icon: 'cart' },
