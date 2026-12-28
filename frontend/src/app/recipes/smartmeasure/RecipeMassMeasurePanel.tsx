@@ -1,27 +1,26 @@
 'use client';
 
-import { useId, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { getSmartMeasureFood, smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import type { KitchenProfile } from '@/lib/smartmeasure/convert';
 import type { RecipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import type { RecipeMeasureIngredient } from '@/lib/smartmeasure/recipe-measure';
-import { kitchenProfiles, portionLabel, searchFoods } from './presentation';
+import { portionLabel, searchFoods } from './presentation';
 import { massToKitchenMeasures, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
 
 const field = 'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
 const label = 'grid min-w-0 gap-1.5 text-sm font-semibold text-bistro-text-primary';
 
-export default function RecipeMassMeasurePanel({ name, original, input }: {
+export default function RecipeMassMeasurePanel({ name, original, input, profile }: {
   name: string;
   original: RecipeMeasureIngredient;
   input: RecipeMassInput;
+  profile: KitchenProfile;
 }) {
-  const id = useId();
   const [foodId, setFoodId] = useState(() => suggestedFoodId(name));
   const [editingFood, setEditingFood] = useState(() => !suggestedFoodId(name));
   const [query, setQuery] = useState(name);
   const [portionId, setPortionId] = useState('');
-  const [profile, setProfile] = useState<KitchenProfile>('us-kitchen');
   const foods = useMemo(() => searchFoods(smartMeasureCatalog.foods, query), [query]);
   const food = getSmartMeasureFood(foodId);
   const portions = volumeReferenceChoices(food);
@@ -66,13 +65,7 @@ export default function RecipeMassMeasurePanel({ name, original, input }: {
       </> : <p className="text-sm text-bistro-text-secondary">Elegí el alimento y su preparación para ver la medida.</p>}
     </div>
     <details className="text-sm text-bistro-text-secondary">
-      <summary className="cursor-pointer font-semibold">Tamaño de taza y cucharas</summary>
-      <label className={label + ' mt-2'} htmlFor={id}>Sistema de medidas
-        <select id={id} className={field} value={profile} onChange={event => setProfile(event.target.value as KitchenProfile)}>
-          {kitchenProfiles.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
-        </select>
-      </label>
-      <p className="mt-1 text-xs">{kitchenProfiles.find(entry => entry.id === profile)?.description}</p>
+      <summary className="cursor-pointer font-semibold">Referencia del alimento</summary>
       {portion && <p className="mt-1 text-xs">Referencia USDA · {portionLabel(portion)}</p>}
     </details>
     <p className="text-xs text-bistro-text-secondary">La cantidad es orientativa y puede variar según el alimento y cómo llenes la taza o cuchara.</p>

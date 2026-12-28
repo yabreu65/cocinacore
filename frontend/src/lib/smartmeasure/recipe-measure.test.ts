@@ -24,7 +24,7 @@ describe('recipe SmartMeasure input', () => {
   });
 
   it('rejects ambiguous, unsupported, nonpositive and invalid quantities', () => {
-    for (const quantity of [null, '', 'al gusto', '1/0', '-1', '0', 'Infinity', '1 taza']) {
+    for (const quantity of [null, '', 'al gusto', '1/0', '-1', '0', 'Infinity', '1 taza colmada']) {
       expect(recipeMeasureInput({ name: 'Harina', quantity, unit: 'taza' })).toBeNull();
     }
     for (const unit of [null, 'unidad', 'pizca', 'cucharada colmada', 'g', '__proto__']) {

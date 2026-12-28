@@ -2,12 +2,13 @@ import {
   divideQuantity, multiplyQuantity, parseExactQuantity, quantityNumber, rational,
   type ExactQuantity,
 } from '../inventory/exact-quantity';
+import { KITCHEN_VOLUME_ML as profiles, type KitchenProfile } from './kitchen-volume';
 import {
   getSmartMeasureFood, smartMeasureCatalog,
   type SmartMeasurePortion, type SmartMeasurePreparation, type SmartMeasureSize, type SmartMeasureUnit,
 } from './catalog';
 
-export type KitchenProfile = 'us-kitchen' | 'metric-kitchen' | 'australian-kitchen';
+export type { KitchenProfile } from './kitchen-volume';
 export type SmartMeasureConversionUnit = SmartMeasureUnit | 'g' | 'kg' | 'ml' | 'l';
 
 export interface ConversionMeasure {
@@ -67,11 +68,7 @@ const sizes = new Set<string>(['small', 'medium', 'large', 'extra-large', 'jumbo
 // Nominal kitchen conventions in mL, not exact customary SI definitions.
 // USDA household portions use the US kitchen
 // convention here. These values do not describe the actual volume of cutlery.
-const profiles: Record<KitchenProfile, Record<'cup' | 'tablespoon' | 'teaspoon', number>> = {
-  'us-kitchen': { cup: 240, tablespoon: 15, teaspoon: 5 },
-  'metric-kitchen': { cup: 250, tablespoon: 15, teaspoon: 5 },
-  'australian-kitchen': { cup: 250, tablespoon: 20, teaspoon: 5 },
-};
+
 
 function isMass(unit: SmartMeasureConversionUnit): unit is MassUnit {
   return massUnits.has(unit);

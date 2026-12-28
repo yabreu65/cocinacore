@@ -22,7 +22,7 @@ test('SmartMeasure estimates a single shopping item without changing or exposing
       title: 'Receta de prueba SmartMeasure',
       instructions: 'Mezclar los ingredientes.',
       servings: 2,
-      ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }],
+      ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }, { name: 'Vinagre', quantity: '30', unit: 'ml' }],
     },
   });
   expect(recipeResponse.status()).toBe(201);
@@ -69,6 +69,17 @@ test('SmartMeasure estimates a single shopping item without changing or exposing
       status: 'pending',
     });
     await page.goto('/recipes/' + recipe.id);
+    const vinegar = page.getByRole('listitem').filter({ hasText: 'Vinagre' });
+    await expect(vinegar).toContainText('Equivale a 2 cucharadas · 6 cucharaditas · ⅛ de taza');
+    await vinegar.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: test.info().outputPath('vinagre-equivalencias.png') });
+    await page.getByText('Tamaño de tazas y cucharas', { exact: true }).click();
+    await page.getByLabel('Sistema de medidas').selectOption('australian-kitchen');
+    await expect(vinegar).toContainText('1½ cucharadas');
+    await page.getByLabel('Sistema de medidas').selectOption('us-kitchen');
+    await page.getByLabel('Porciones deseadas').fill('4');
+    await expect(vinegar).toContainText('4 cucharadas · 12 cucharaditas · ¼ de taza');
+    await page.getByLabel('Porciones deseadas').fill('2');
     await page.getByRole('button', { name: 'Estimar gramos de ' + name }).click();
     const recipePanel = page.getByRole('region', { name: 'Estimación de ' + name });
     await recipePanel.getByLabel('Buscar referencia de alimento').fill('harina de trigo');
@@ -84,7 +95,7 @@ test('SmartMeasure estimates a single shopping item without changing or exposing
     const savedRecipe = await page.request.get('/api/recipes/' + recipe.id);
     expect(savedRecipe.ok()).toBe(true);
     expect(await savedRecipe.json()).toMatchObject({
-      recipe: { current_version: { ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }] } },
+      recipe: { current_version: { ingredients: [{ name, quantity: '1.5', unit: 'taza' }, { name: 'Miel', quantity: '339', unit: 'g' }, { name: 'Vinagre', quantity: '30', unit: 'ml' }] } },
     });
     expect(writes).toEqual([]);
   } finally {
