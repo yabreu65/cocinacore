@@ -64,7 +64,8 @@ const preparations = new Set<string>([
 ]);
 const sizes = new Set<string>(['small', 'medium', 'large', 'extra-large', 'jumbo']);
 
-// Nominal kitchen conventions in mL. USDA household portions use the US kitchen
+// Nominal kitchen conventions in mL, not exact customary SI definitions.
+// USDA household portions use the US kitchen
 // convention here. These values do not describe the actual volume of cutlery.
 const profiles: Record<KitchenProfile, Record<'cup' | 'tablespoon' | 'teaspoon', number>> = {
   'us-kitchen': { cup: 240, tablespoon: 15, teaspoon: 5 },
@@ -127,7 +128,7 @@ export function convertSmartMeasure(request: SmartMeasureConversionRequest): Sma
   if (!amount || amount.numerator < BigInt(0)) return { status: 'invalid', reason: 'amount' };
   const { from, to, profile } = request;
   if (!validMeasure(from) || !validMeasure(to)) return { status: 'invalid', reason: 'measure' };
-  if (profile !== undefined && !Object.hasOwn(profiles, profile)) return { status: 'invalid', reason: 'profile' };
+  if (profile !== undefined && (typeof profile !== 'string' || !Object.hasOwn(profiles, profile))) return { status: 'invalid', reason: 'profile' };
   if ((isHousehold(from.unit) || isHousehold(to.unit)) && !profile) {
     return { status: 'unavailable', reason: 'profile-required' };
   }

@@ -10,7 +10,7 @@ const ASSETS = [
   '/offline-shopping.js',
 ];
 // Public, versioned assets only. No account or shopping data enters this cache.
-const SMART_CACHE = 'cc-smartmeasure-offline-v1-7e1217770dd1';
+const SMART_CACHE = 'cc-smartmeasure-offline-v1-b9c88573791a';
 const SMART_ASSETS = [
   '/smartmeasure-offline.html', '/smartmeasure-offline.css',
   '/smartmeasure-offline-engine.js', '/smartmeasure-offline.js',

@@ -20,9 +20,9 @@ const sizes: Record<SmartMeasureSize, string> = {
   small: 'pequeña', medium: 'mediana', large: 'grande', 'extra-large': 'extragrande', jumbo: 'jumbo',
 };
 export const kitchenProfiles: ReadonlyArray<{ id: KitchenProfile; label: string; description: string }> = [
-  { id: 'us-kitchen', label: 'Estadounidense', description: 'Taza 240 ml · cucharada 15 ml · cucharadita 5 ml' },
-  { id: 'metric-kitchen', label: 'Métrico', description: 'Taza 250 ml · cucharada 15 ml · cucharadita 5 ml' },
-  { id: 'australian-kitchen', label: 'Australiano', description: 'Taza 250 ml · cucharada 20 ml · cucharadita 5 ml' },
+  { id: 'us-kitchen', label: 'Estadounidense', description: 'Valores nominales · Taza 240 ml · cucharada 15 ml · cucharadita 5 ml' },
+  { id: 'metric-kitchen', label: 'Métrico', description: 'Valores nominales · Taza 250 ml · cucharada 15 ml · cucharadita 5 ml' },
+  { id: 'australian-kitchen', label: 'Australiano', description: 'Valores nominales · Taza 250 ml · cucharada 20 ml · cucharadita 5 ml' },
 ];
 
 export function unitLabel(unit: SmartMeasureConversionUnit, singular = false): string {
