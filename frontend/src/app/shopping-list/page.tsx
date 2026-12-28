@@ -9,6 +9,7 @@ import { validateActualPurchaseQuantity, suggestedPurchaseDraft } from './purcha
 import { SupermarketMode } from './SupermarketMode';
 import MonthlyPurchaseSpend from './MonthlyPurchaseSpend';
 import BudgetPreview from './BudgetPreview';
+import SmartMeasureQuantityHelp from '@/app/recipes/smartmeasure/SmartMeasureQuantityHelp';
 import PurchasePriceHistory from './PurchasePriceHistory';
 import SavingsIndicators from './SavingsIndicators';
 import SeasonalGuide from './SeasonalGuide';
@@ -602,6 +603,9 @@ export default function ShoppingListPage() {
         >
           <h3 className="font-semibold text-bistro-text-primary">{product.name}</h3>
           <p className="mt-1 text-sm text-bistro-text-secondary">Necesario: {product.required}</p>
+          {product.itemKind === 'food' && product.status === 'pending' && !product.needsReview && product.requiredAmount !== null && product.unit && (
+            <SmartMeasureQuantityHelp name={product.name} quantity={String(product.requiredAmount)} unit={product.unit} context="shopping" />
+          )}
           {product.actualPurchased ? (
             <p className="mt-1 text-sm font-semibold text-bistro-success">
               Comprado e ingresado al inventario: {product.actualPurchased}
