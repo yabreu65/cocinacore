@@ -11,18 +11,20 @@ import { formatMeasureNumber, kitchenProfiles, portionLabel, referenceMeasure, s
 const field = 'min-h-11 w-full min-w-0 rounded-xl border border-bistro-border bg-white px-3 py-2 text-base text-bistro-text-primary';
 const label = 'grid min-w-0 gap-1.5 text-sm font-semibold text-bistro-text-primary';
 
-export default function RecipeMeasurePanel({ name, original, input, context = 'recipe' }: {
+export default function RecipeMeasurePanel({ name, original, input, context = 'recipe', recipeProfile }: {
   name: string;
   original: RecipeMeasureIngredient;
   input: RecipeMeasureInput;
   context?: 'recipe' | 'pantry' | 'shopping' | 'budget';
+  recipeProfile?: KitchenProfile;
 }) {
   const id = useId();
   const [query, setQuery] = useState(name);
   const [foodId, setFoodId] = useState(() => context === 'recipe' ? suggestedFoodId(name) : '');
   const [portionId, setPortionId] = useState('');
   const [editingFood, setEditingFood] = useState(() => context !== 'recipe' || !suggestedFoodId(name));
-  const [profile, setProfile] = useState<KitchenProfile>('us-kitchen');
+  const [localProfile, setProfile] = useState<KitchenProfile>('us-kitchen');
+  const profile = context === 'recipe' && recipeProfile ? recipeProfile : localProfile;
   const foods = useMemo(() => searchFoods(smartMeasureCatalog.foods, query), [query]);
   const food = getSmartMeasureFood(foodId);
   const portions = context === 'recipe' ? volumeReferenceChoices(food)
@@ -73,7 +75,7 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
           {portions.map((entry) => <option key={entry.id} value={entry.id}>{portionLabel(entry)}</option>)}
         </select>
       </div>}
-      <details className="text-sm text-bistro-text-secondary">
+      {!(context === 'recipe' && recipeProfile) && <details className="text-sm text-bistro-text-secondary">
         <summary className="cursor-pointer font-semibold">Tamaño de taza y cucharas</summary>
       <div className={label + ' mt-2'}>
         <label htmlFor={'recipe-measure-profile-' + id}>Perfil de medidas</label>
@@ -83,7 +85,7 @@ export default function RecipeMeasurePanel({ name, original, input, context = 'r
         </select>
       </div>
       <p className="text-xs text-bistro-text-secondary">{kitchenProfiles.find((entry) => entry.id === profile)?.description}</p>
-      </details>
+      </details>}
       <div aria-live="polite">
         {!result && <p className="text-sm text-bistro-text-secondary">Elegí alimento y porción para estimar.</p>}
         {result?.status === 'ok' && <div>

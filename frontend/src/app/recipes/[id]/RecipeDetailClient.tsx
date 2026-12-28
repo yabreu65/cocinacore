@@ -7,6 +7,10 @@ import { safeFetch } from '@/lib/api';
 import { SubstitutionPanel } from './SubstitutionPanel';
 import { recipeCostSummary, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
 import RecipeMeasureButton from './RecipeMeasureButton';
+import { recipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
+import { recipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
+import type { KitchenProfile } from '@/lib/smartmeasure/kitchen-volume';
+import { kitchenProfiles } from '../smartmeasure/presentation';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
@@ -25,6 +29,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
   const [saving, setSaving] = useState(false);
   const mutationLock = useRef(false);
   const [servings, setServings] = useState('');
+  const [measureProfile, setMeasureProfile] = useState<KitchenProfile>('us-kitchen');
   const [costSource, setCostSource] = useState<{
     recipeId: string;
     lots: InventoryCostLot[];
@@ -342,6 +347,19 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 unidades antes de cocinar.
               </p>
             )}
+            {!edit && scaled.ingredients.some(item => recipeMeasureInput(item) || recipeMassInput(item)) && (
+              <details className="mt-3 text-sm text-bistro-text-secondary">
+                <summary className="cursor-pointer font-semibold">Tamaño de tazas y cucharas</summary>
+                <label className="mt-2 grid gap-1">Sistema de medidas
+                  <select className="min-h-11 rounded-xl border border-bistro-border bg-white px-3 text-bistro-text-primary"
+                    value={measureProfile} onChange={event => setMeasureProfile(event.target.value as KitchenProfile)}>
+                    {kitchenProfiles.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+                  </select>
+                </label>
+                <p className="mt-1 text-xs">{kitchenProfiles.find(entry => entry.id === measureProfile)?.description}</p>
+                <p className="mt-1 text-xs">Las cucharas de uso diario pueden tener otro tamaño.</p>
+              </details>
+            )}
             {scaled.ingredients.length > 0 ? (
               <ul
                 aria-label="Ingredientes de la receta"
@@ -364,8 +382,8 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                         </span>
                       )}
                     </div>
-                    {!edit && scaled.ingredients[i] !== version.ingredients[i] && (
-                      <RecipeMeasureButton key={version.id + '-' + i} original={version.ingredients[i]} scaled={item} />
+                    {!edit && (
+                      <RecipeMeasureButton key={version.id + '-' + i} original={version.ingredients[i]} scaled={item} profile={measureProfile} />
                     )}
                     {!recipe.archived_at &&
                       !edit &&
