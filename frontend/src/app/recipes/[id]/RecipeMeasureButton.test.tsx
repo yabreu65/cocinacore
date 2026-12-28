@@ -11,8 +11,11 @@ describe('RecipeMeasureButton', () => {
     expect(html).not.toContain('Porción USDA');
   });
 
-  it('does not offer volume conversion for ambiguous or mass units', () => {
+  it('offers kitchen measures for mass and skips ambiguous units', () => {
     const original = { name: 'Harina', quantity: '1', unit: 'kg' };
-    expect(renderToStaticMarkup(<RecipeMeasureButton original={original} scaled={original} />)).toBe('');
+    expect(renderToStaticMarkup(<RecipeMeasureButton original={original} scaled={original} />))
+      .toContain('Cómo medir sin balanza de Harina');
+    const ambiguous = { ...original, unit: 'pizca' };
+    expect(renderToStaticMarkup(<RecipeMeasureButton original={ambiguous} scaled={ambiguous} />)).toBe('');
   });
 });
