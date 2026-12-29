@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { safeFetch } from '@/lib/api';
 import { GuideWelcome } from './guia/welcome';
+import { isFirstHouseholdVisit } from './dashboard-start';
 import { serializeTodayHandoff } from '@/lib/recipes/today-handoff';
 import TodayRecommendations, {
   suggestedTodaySlot,
@@ -15,6 +16,7 @@ import MealPlanCoverageCard from './meal-plan-coverage-card';
 import WastePreventionCard from './waste-prevention-card';
 import { DashboardDailySnapshot } from './dashboard-daily-snapshot';
 import {
+  DashboardFirstRunActions,
   DashboardQuickActions,
 } from './dashboard-home-setup';
 
@@ -50,11 +52,14 @@ export default function DashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [showInsights, setShowInsights] = useState(false);
 
   useEffect(() => {
     const load = async () => {
+      setLoading(true);
+      setError(null);
       try {
         const result = await safeFetch<DashboardData>('/api/dashboard', {
           credentials: 'same-origin',
@@ -68,7 +73,9 @@ export default function DashboardPage() {
       }
     };
     void load();
-  }, []);
+  }, [loadAttempt]);
+
+  const firstVisit = isFirstHouseholdVisit(data);
 
   const handleChooseTodayOption = (option: TodayOptionIntent) => {
     router.push(serializeTodayHandoff(option));
@@ -89,17 +96,33 @@ export default function DashboardPage() {
               Organizá tu cocina a tu ritmo.
             </p>
           </div>
-          <Link
+          {data && !firstVisit && <Link
             href="/recipes/search"
             className="inline-flex min-h-11 items-center rounded-xl border border-bistro-border bg-white px-3 py-2 text-sm font-semibold text-bistro-action-primary"
           >
             Cocinar ahora
-          </Link>
+          </Link>}
         </header>
+        {loading ? (
+          <p
+            role="status"
+            className="mt-4 rounded-xl bg-white p-4 text-sm text-bistro-text-secondary"
+          >
+            Cargando los datos de tu cocina…
+          </p>
+        ) : null}
+        {error ? (
+          <div role="alert" className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
+            <p>{error}</p>
+            <button type="button" className="min-h-11 font-semibold underline" onClick={() => setLoadAttempt(value => value + 1)}>Volver a intentar</button>
+          </div>
+        ) : null}
+
+        {firstVisit ? <DashboardFirstRunActions /> : data ? <>
         <Link href="/app/guia" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl border border-bistro-border bg-white px-3 text-sm font-semibold text-bistro-action-primary">
           Guía para empezar <ChevronRight size={18} aria-hidden />
         </Link>
-        {data && data.userId && data.tenantId && (
+        {data && data.tenantType === 'professional' && data.userId && data.tenantId && (
           <GuideWelcome key={data.userId + ':' + data.tenantId} userId={data.userId} tenantId={data.tenantId} />
         )}
         {data && <Link href="/recipes/quick" className="mt-3 flex min-h-16 items-center gap-3 rounded-2xl bg-bistro-inverse px-4 py-3 text-white">
@@ -118,9 +141,10 @@ export default function DashboardPage() {
             onChoose={handleChooseTodayOption}
           />
         )}
-        <nav aria-label="Accesos de cocina" className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <nav aria-label="Accesos de cocina" className={data.tenantType === 'home' ? "mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" : "mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4"}>
           {[
             { href: '/recipes/inventory', title: 'Mi despensa', description: 'Ver lo que tengo' },
+            ...(data.tenantType === 'home' ? [{ href: '/recipes', title: 'Mi recetario', description: 'Ver recetas guardadas' }] : []),
             {
               href: '/recipes/search?source=books',
               title: 'Recetas de libros',
@@ -139,20 +163,6 @@ export default function DashboardPage() {
             </Link>
           ))}
         </nav>
-
-        {loading ? (
-          <p
-            role="status"
-            className="mt-4 rounded-xl bg-white p-4 text-sm text-bistro-text-secondary"
-          >
-            Cargando los datos de tu cocina…
-          </p>
-        ) : null}
-        {error ? (
-          <p className="mt-4 rounded-xl border border-bistro-danger/30 bg-bistro-danger/10 px-3 py-2 text-sm text-bistro-danger">
-            {error}
-          </p>
-        ) : null}
 
         {data && (data.onboardingCompleted || data.inventory.length > 0 || data.hasSavedRecipes) ? (
           <DashboardDailySnapshot />
@@ -185,7 +195,7 @@ export default function DashboardPage() {
           </div>
         ) : null}
 
-        {data ? <DashboardQuickActions /> : null}
+        {data?.tenantType === 'professional' ? <DashboardQuickActions /> : null}
 
         {data &&
         (data.onboardingCompleted || data.inventory.length > 0 || data.recentRecipes.length > 0) ? (
@@ -235,6 +245,7 @@ export default function DashboardPage() {
             </div>
           </div>
         ) : null}
+        </> : null}
       </section>
     </main>
   );
