@@ -75,6 +75,13 @@ export function compareBudget(amount: string, currency: InventoryCurrency, spend
   };
 }
 
+export function hasIncompleteBudgetSpend(comparison: {
+  unknownCount: number;
+  otherCurrencies: readonly unknown[];
+}): boolean {
+  return comparison.unknownCount > 0 || comparison.otherCurrencies.length > 0;
+}
+
 /**
  * A family chooses the first local calendar day. Each period is exactly
  * fourteen calendar days; end is exclusive. Dates before the anchor have

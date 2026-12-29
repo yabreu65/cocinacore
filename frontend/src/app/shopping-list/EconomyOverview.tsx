@@ -6,6 +6,7 @@ import { safeFetch } from '@/lib/api';
 import type { HouseholdBudget } from '@/lib/inventory/budget-settings';
 import {
   compareBudget,
+  hasIncompleteBudgetSpend,
   currentBudgetPeriods,
   type BudgetSpend,
 } from '@/lib/inventory/household-budget';
@@ -141,11 +142,21 @@ export function availableFoodBudget(data: Overview | null): { value: string; not
   if (!chosen) return { value: 'Sin definir', note: 'Configura tu presupuesto' };
   const comparison = compareBudget(chosen.amount, settings.currency, chosen.spend);
   if (!comparison) return { value: 'No disponible', note: 'Revisá el límite y la moneda' };
+  if (hasIncompleteBudgetSpend(comparison)) {
+    return {
+      value: 'Por confirmar',
+      note: comparison.exceeded
+        ? 'El gasto conocido supera el límite · hay importes pendientes de comparar'
+        : 'Hay compras sin importe o en otra moneda · presupuesto ' + chosen.label,
+    };
+  }
   return {
     value: money(settings.currency, comparison.remaining.replace(/^-/, '')),
     note: comparison.exceeded
       ? 'Presupuesto ' + chosen.label + ' excedido'
-      : 'Disponible · presupuesto ' + chosen.label,
+      : chosen.spend.total === 0
+        ? 'Sin compras registradas · presupuesto ' + chosen.label
+        : 'Disponible según compras registradas · presupuesto ' + chosen.label,
   };
 }
 export function overviewText(data: Overview | null, id: EconomyTool): { value: string; note: string } {
@@ -209,7 +220,7 @@ function EconomySpendSnapshot({ data }: { data: Overview | null }) {
           <dd className="text-xs text-bistro-text-secondary">{total.note}</dd>
         </div>
         <div>
-          <dt className="text-xs text-bistro-text-secondary">Presupuesto alimenticio disponible</dt>
+          <dt className="text-xs text-bistro-text-secondary">Saldo del presupuesto alimenticio</dt>
           <dd className="break-words text-lg font-semibold">{available.value}</dd>
           <dd className="text-xs text-bistro-text-secondary">{available.note}</dd>
         </div>

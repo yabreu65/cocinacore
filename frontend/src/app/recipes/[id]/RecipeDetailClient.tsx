@@ -436,14 +436,15 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     <div className="min-w-0">
                       <p>
-                        Total para {targetServings} {targetServings === 1 ? 'porción' : 'porciones'}
+                        {cost.status === 'partial' ? 'Subtotal conocido para' : 'Total para'}{' '}
+                        {targetServings} {targetServings === 1 ? 'porción' : 'porciones'}
                       </p>
                       <p className="break-words font-semibold tabular-nums">
                         {cost.amount} {cost.currency}
                       </p>
                     </div>
                     <div className="min-w-0">
-                      <p>Por porción</p>
+                      <p>{cost.status === 'partial' ? 'Subtotal conocido por porción' : 'Por porción'}</p>
                       <p className="break-words font-semibold tabular-nums">
                         {perServing?.amount != null && perServing.currency
                           ? `${perServing.amount} ${perServing.currency}`
@@ -453,7 +454,10 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                   </div>
                   {cost.status === 'partial' && (
                     <div>
-                      <p>Estimación parcial: faltan cantidades o precios de algunos ingredientes.</p>
+                      <p>
+                        Estimación parcial. {cost.knownCount} de {cost.totalCount} grupos de ingredientes
+                        tienen un costo calculable. Faltan cantidades o precios para conocer el total.
+                      </p>
                       <Link href="/recipes/inventory" className="mt-1 inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline">Revisar precios en mi despensa</Link>
                     </div>
                   )}

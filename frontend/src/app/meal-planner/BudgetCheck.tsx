@@ -75,7 +75,9 @@ export default function BudgetCheck({
       {assessment && assessment.status !== 'not_configured' && (
         <div role="status" className="grid gap-2 text-sm">
           <p>
-            Saldo de referencia para comprar ahora:{' '}
+            {assessment.target.incompleteSpend
+              ? 'Saldo provisional según gastos conocidos: '
+              : 'Saldo de referencia para comprar ahora: '}
             <strong className="break-words">
               {assessment.target.currency} {assessment.target.amount}
             </strong>
@@ -89,7 +91,7 @@ export default function BudgetCheck({
                 {assessment.horizonDays} días).
               </p>
               <p className="break-words">
-                Costo estimado de faltantes:{' '}
+                {assessment.cost?.status === 'partial' ? 'Subtotal conocido de faltantes: ' : 'Costo estimado de faltantes: '}
                 <strong>
                   {assessment.cost?.amount == null
                     ? 'No disponible'

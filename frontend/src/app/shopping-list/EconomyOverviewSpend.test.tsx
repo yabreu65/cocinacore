@@ -1,7 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { EconomyOverview, type Overview } from './EconomyOverview';
+import { availableFoodBudget, EconomyOverview, type Overview } from './EconomyOverview';
 import { recentMonths, subtractRecordedSpend } from '@/lib/inventory/household-spend';
 
 const spend = (amount: string) => ({
@@ -60,7 +60,7 @@ describe('economy overview spend breakdown', () => {
     expect(markup).toContain('ARS 15.000');
     expect(markup).toContain('Total supermercado');
     expect(markup).toContain('ARS 50.000');
-    expect(markup).toContain('Presupuesto alimenticio disponible');
+    expect(markup).toContain('Saldo del presupuesto alimenticio');
     expect(markup).toContain('ARS 65.000');
     expect(markup).toContain('Evolución histórica');
     expect(markup).toContain('2026-11');
@@ -99,5 +99,38 @@ describe('economy overview spend breakdown', () => {
     const months = recentMonths('UTC', 3, new Date('2026-01-15T12:00:00Z'));
     expect(months?.map((month) => month.month)).toEqual(['2026-01', '2025-12', '2025-11']);
     expect(recentMonths('Invalid/Zone', 3, new Date('2026-01-15T12:00:00Z'))).toBeNull();
+  });
+});
+
+describe('salud del saldo alimenticio', () => {
+  it('no presenta como disponible un saldo con compras sin importe', () => {
+    const partial = { ...data, spend: { ...data.spend!, monthlySpend: {
+      total: 78, covered: 0, subtotals: [],
+    } } };
+    expect(availableFoodBudget(partial)).toMatchObject({ value: 'Por confirmar' });
+    expect(availableFoodBudget(partial).note).toContain('sin importe');
+  });
+  it('no convierte monedas ni suma sus importes al presupuesto', () => {
+    const mixed = { ...data, spend: { ...data.spend!, monthlySpend: {
+      total: 2, covered: 2, subtotals: [
+        { currency: 'ARS' as const, amount: '35000.00' },
+        { currency: 'USD' as const, amount: '20.00' },
+      ],
+    } } };
+    expect(availableFoodBudget(mixed).value).toBe('Por confirmar');
+  });
+  it('distingue ausencia de compras y exceso conocido', () => {
+    const empty = { ...data, spend: { ...data.spend!, monthlySpend: {
+      total: 0, covered: 0, subtotals: [],
+    } } };
+    expect(availableFoodBudget(empty)).toMatchObject({ value: 'ARS 100.000' });
+    expect(availableFoodBudget(empty).note).toContain('Sin compras registradas');
+    const over = { ...data, spend: { ...data.spend!, monthlySpend: {
+      total: 2, covered: 2, subtotals: [{ currency: 'ARS' as const, amount: '120000.00' }],
+    } } };
+    expect(availableFoodBudget(over)).toMatchObject({ value: 'ARS 20.000', note: 'Presupuesto mensual excedido' });
+    const partialOver = { ...over, spend: { ...over.spend, monthlySpend: { ...over.spend.monthlySpend, total: 3 } } };
+    expect(availableFoodBudget(partialOver)).toMatchObject({ value: 'Por confirmar' });
+    expect(availableFoodBudget(partialOver).note).toContain('supera el límite');
   });
 });
