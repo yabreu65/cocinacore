@@ -10,11 +10,12 @@ export const metadata: Metadata = {
 };
 
 const included = [
-  'Una cuenta para organizar la cocina del hogar y sus comensales.',
-  'Recetario, asistente y modo cocina paso a paso.',
-  'Despensa, precios de referencia y costos estimados cuando hay datos suficientes.',
-  'Planificación de comidas y lista de compras.',
-  'Medidas inteligentes y ajuste de porciones.',
+  'Una cuenta por hogar. Configurá los gustos y las preferencias de tus comensales desde Perfil.',
+  'Hasta 5 libros privados en PDF para buscar recetas con el asistente.',
+  'Menús de 7, 14 o 30 días y lista de compras que podés preparar para usar sin conexión.',
+  'Registro de compras con el ticket del súper y actualización de la despensa al confirmar.',
+  'Presupuesto familiar y estimaciones por receta y por porción según los precios que cargues.',
+  'Medidas inteligentes, ajuste de porciones y modo cocina con temporizador.',
 ];
 
 export default function PlansPage() {
@@ -23,25 +24,26 @@ export default function PlansPage() {
       <main className="mx-auto max-w-4xl px-4 py-8 text-bistro-text-primary sm:px-6 md:py-12">
         <header>
           <p className="text-xs font-bold uppercase tracking-widest text-bistro-action-secondary">
-            Información del plan
+            CocinaCore
           </p>
           <h1 className="mt-3 font-bistro-heading text-4xl font-semibold sm:text-5xl">
             Plan Hogar
           </h1>
           <p className="mt-3 max-w-2xl text-lg leading-relaxed text-bistro-text-secondary">
-            Un espacio para organizar recetas, ingredientes y comidas de tu hogar.
+            Organizá el menú de tu familia, calculá las cantidades y revisá qué comprar antes de
+            salir de casa.
           </p>
         </header>
         <section className="mt-7 rounded-3xl border border-bistro-border bg-bistro-surface p-6 shadow-sm sm:p-8">
           <p className="inline-flex rounded-full bg-bistro-surface-warm px-3 py-1 text-sm font-bold text-bistro-action-primary">
-            Prueba inicial
+            Sin tarjeta
           </p>
           <h2 className="mt-3 font-bistro-heading text-3xl font-semibold">14 días de prueba</h2>
           <p className="mt-2 leading-relaxed text-bistro-text-secondary">
-            Al crear una cuenta Hogar se inicia el período de prueba. El formulario de registro no
-            solicita tarjeta.
+            La prueba gratuita empieza cuando creás tu cuenta. Podés consultar la fecha de
+            finalización en Mi plan.
           </p>
-          <h3 className="mt-6 text-lg font-bold">Herramientas del hogar</h3>
+          <h3 className="mt-6 text-lg font-bold">Qué incluye</h3>
           <ul className="mt-3 grid gap-3">
             {included.map((item) => (
               <li key={item} className="flex items-start gap-3">
@@ -58,20 +60,21 @@ export default function PlansPage() {
             href="/signup"
             className="mt-6 inline-flex min-h-12 items-center rounded-xl bg-bistro-action-primary px-5 font-bold text-bistro-action-primary-text"
           >
-            Crear cuenta Hogar
+            Empezar mi prueba gratis
           </Link>
         </section>
         <section className="mt-5 rounded-2xl border border-bistro-border bg-bistro-surface-warm p-5">
-          <h2 className="font-bistro-heading text-xl font-semibold">Estado y pagos</h2>
+          <h2 className="font-bistro-heading text-xl font-semibold">¿Hay cobros automáticos?</h2>
           <p className="mt-2 leading-relaxed text-bistro-text-secondary">
-            Si ya tenés cuenta, consultá las fechas de tu prueba en Mi plan. Los precios y la
-            gestión de pagos aún no están disponibles desde esta página.
+            El registro no activa cobros automáticos. Los precios y la gestión de pagos aún no están
+            disponibles. Si ya tenés una cuenta, revisá el estado de tu prueba en Mi plan.
           </p>
           <Link
-            href="/login"
+            href="/billing"
+            prefetch={false}
             className="mt-2 inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline"
           >
-            Ingresar a mi cuenta
+            Consultar Mi plan
           </Link>
         </section>
       </main>

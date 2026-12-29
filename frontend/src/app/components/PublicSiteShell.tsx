@@ -20,21 +20,21 @@ export default function PublicSiteShell({
   return (
     <div className={styles.page}>
       <header className="border-b border-bistro-border bg-bistro-surface">
-        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-2 sm:px-6 sm:py-3">
           <Link
             href="/"
-            className="inline-flex min-h-11 items-center gap-2.5 text-bistro-text-primary"
+            className="inline-flex min-h-11 items-center gap-1.5 text-bistro-text-primary sm:gap-2.5"
           >
-            <span className="grid size-10 place-items-center rounded-xl bg-bistro-inverse text-bistro-champagne">
+            <span className="hidden size-9 place-items-center min-[380px]:grid sm:size-10 rounded-xl bg-bistro-inverse text-bistro-champagne">
               <ChefHat aria-hidden="true" size={23} />
             </span>
-            <span className="font-bistro-heading text-2xl font-semibold tracking-tight">
+            <span className="font-bistro-heading text-lg font-semibold tracking-tight sm:text-2xl">
               CocinaCore
             </span>
           </Link>
           <nav
             aria-label="Navegación pública"
-            className="order-3 flex w-full flex-wrap gap-2 sm:order-none sm:w-auto"
+            className="order-3 flex w-full justify-center gap-1 md:order-none md:w-auto md:gap-2"
           >
             {navigation.map((item) => (
               <Link
@@ -51,16 +51,16 @@ export default function PublicSiteShell({
               </Link>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <Link
               href="/login"
-              className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-bistro-text-primary"
+              className="inline-flex min-h-11 items-center px-1 text-sm sm:px-2 font-semibold text-bistro-text-primary"
             >
               Ingresar
             </Link>
             <Link
               href="/signup"
-              className="inline-flex min-h-11 items-center rounded-xl bg-bistro-action-primary px-3 text-sm font-bold text-bistro-action-primary-text sm:px-5"
+              className="inline-flex min-h-11 items-center rounded-xl bg-bistro-action-primary px-2 text-sm font-bold text-bistro-action-primary-text sm:px-5"
             >
               Crear cuenta
             </Link>

@@ -10,43 +10,51 @@ export const metadata: Metadata = {
 
 const steps = [
   {
-    title: 'Creá tu cuenta',
-    text: 'Registrate con tu correo y contraseña. Después de crear la cuenta vas a entrar al inicio de tu hogar.',
+    title: 'Contá qué tenés en casa',
+    text: 'En Mi despensa, agregá algunos ingredientes con sus cantidades. En Perfil, indicá para cuántas personas cocinás y qué alimentos querés evitar.',
   },
   {
-    title: 'Registrá tu despensa',
-    text: 'En Mi despensa agregá los ingredientes que tenés, con sus cantidades y unidades. Podés cargar precios de referencia para estimar costos.',
+    title: 'Pedí una idea para hoy',
+    text: 'En Asistente de recetas, probá con «Tengo arroz y tomate, ¿qué puedo preparar para cuatro?». Elegí ideas de CocinaCore o buscá en tus libros de cocina. Guardá la receta que te guste.',
   },
   {
-    title: 'Elegí una receta',
-    text: 'Buscá ideas en el Asistente de recetas o abrí tu recetario. Ajustá las porciones y consultá las medidas inteligentes cuando estén disponibles.',
+    title: 'Ajustá la receta a tu mesa',
+    text: 'Abrí Mi recetario, elegí la receta y cambiá las porciones. Consultá las equivalencias de los ingredientes y revisá las cantidades que figuran en el texto original de los pasos.',
   },
   {
-    title: 'Cociná paso a paso',
-    text: 'Abrí una receta y elegí Cocinar ahora. Podés marcar ingredientes y avanzar por los pasos con el temporizador. Terminar el recorrido no descuenta inventario.',
-  },
-  {
-    title: 'Planificá y comprá',
-    text: 'En Planificador elegí el período para organizar tus comidas. Revisá la lista de compras y lo que ya tenés en la despensa antes de salir.',
+    title: 'Seguí la preparación',
+    text: 'Tocá Cocinar ahora y luego Iniciar modo cocina. Marcá los ingredientes preparados, avanzá paso a paso y usá el temporizador. Terminar el recorrido no descuenta inventario.',
   },
 ];
 
 const questions = [
   {
-    title: '¿Necesito una balanza?',
-    text: 'Podés consultar equivalencias en Medidas inteligentes. Para convertir entre gramos y tazas o cucharas se necesita una referencia del alimento y su preparación. Las cucharas domésticas pueden variar de tamaño.',
+    title: '¿Cómo preparo un menú y la lista de compras?',
+    text: 'En Planificador elegí 7, 14 o 30 días. Revisá las comidas, las fechas y las porciones antes de confirmar. Compará lo que falta con tu despensa y revisá las cantidades antes de llevar los productos a Compras.',
+  },
+  {
+    title: '¿Cómo uso mis libros de cocina?',
+    text: 'Subí un libro en PDF a Biblioteca. Cuando esté disponible, abrí el Asistente de recetas y elegí Libros de cocina (PDF) como fuente. Podés seleccionar un libro concreto o buscar entre los disponibles.',
+  },
+  {
+    title: '¿Cómo mido sin balanza?',
+    text: 'En Medidas inteligentes elegí la unidad y el tamaño de tus medidas. Por ejemplo, 30 ml de vinagre equivalen a 2 cucharadas de 15 ml o 6 cucharaditas de 5 ml. Para convertir gramos a tazas necesitás una referencia del ingrediente y de su preparación.',
   },
   {
     title: '¿Por qué no aparece el costo?',
-    text: 'El cálculo necesita cantidades compatibles y precios de referencia en la moneda del hogar. Revisá los ingredientes y sus precios en Mi despensa.',
+    text: 'En Mi despensa, abrí Actualizar precios. Revisá la moneda y la cantidad de referencia de cada precio. Si falta un precio o las unidades son incompatibles, el costo puede aparecer incompleto o no estar disponible.',
   },
   {
-    title: '¿Puedo cambiar la cantidad de porciones?',
-    text: 'En la ficha de una receta elegí las porciones deseadas. Se ajustan las cantidades que tienen una unidad reconocible. Los pasos conservan su texto original, así que revisá las indicaciones que mencionen cantidades concretas.',
+    title: '¿Cómo controlo mi presupuesto?',
+    text: 'En Compras, entrá en Economía familiar y elegí Presupuesto familiar. Definí un límite semanal, de 14 días desde una fecha elegida o mensual. El presupuesto compara las compras registradas. El costo de una receta es una estimación.',
+  },
+  {
+    title: '¿Puedo usar la lista en el súper sin señal?',
+    text: 'Antes de salir, abrí Compras sin conexión y tocá Preparar lista en este dispositivo. La copia dura 24 horas en ese navegador. Guardá las compras para sincronizarlas al recuperar internet. Evitá cerrar sesión o borrar datos hasta que se hayan enviado.',
   },
   {
     title: '¿Cómo registro lo que compré?',
-    text: 'Revisá la lista de compras y actualizá las cantidades en Mi despensa. Verificá siempre los datos antes de guardar.',
+    text: 'En Compras, revisá las cantidades y los precios y confirmá la compra. Si preferís usar el ticket, elegí Escanear factura y revisá los datos leídos antes de confirmar. Usá una sola opción para cada compra.',
   },
 ];
 
@@ -62,13 +70,13 @@ export default function GuidePage() {
             Guía para empezar
           </h1>
           <p className="mt-3 max-w-2xl leading-relaxed">
-            Conocé los pasos básicos para organizar las comidas de tu hogar. Podés seguirlos en el
-            orden que te resulte útil.
+            Después de crear tu cuenta, podés empezar con una receta. No hace falta cargar toda la
+            despensa para probar el asistente.
           </p>
         </header>
         <section className="mt-9" aria-labelledby="pasos">
           <h2 id="pasos" className="font-bistro-heading text-3xl font-semibold">
-            Tus primeros pasos
+            De los ingredientes a tu primera comida
           </h2>
           <ol className="mt-4 grid gap-3">
             {steps.map((step, index) => (
@@ -95,9 +103,9 @@ export default function GuidePage() {
             {questions.map((item) => (
               <details
                 key={item.title}
-                className="rounded-2xl border border-bistro-border bg-bistro-surface px-4 py-2"
+                className="group rounded-2xl border border-bistro-border bg-bistro-surface px-4 py-2"
               >
-                <summary className="group flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
+                <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold">
                   {item.title}
                   <span
                     aria-hidden="true"
@@ -119,10 +127,11 @@ export default function GuidePage() {
             Crear cuenta
           </Link>
           <Link
-            href="/login"
+            href="/app/guia"
+            prefetch={false}
             className="inline-flex min-h-12 items-center rounded-xl border border-bistro-border px-5 font-semibold"
           >
-            Ingresar a mi cuenta
+            Abrir la guía de mi hogar
           </Link>
         </div>
       </main>
