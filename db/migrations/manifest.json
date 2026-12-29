@@ -1907,6 +1907,141 @@
           "kind": "table",
           "schema": "public",
           "identity": "public.billing_payments"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_bank_instructions_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_country_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_plan_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_offers.billing_offers_price_minor_check"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_one_pending"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_pkey"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_reference"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_tenant_date"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_bank_reference_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_country_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_decided_by_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_decision_note_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_plan_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_price_minor_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_receipt_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_receipt_type_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_status_check"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_submitted_by_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_tenant_id_fkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_payments.billing_payments_tenant_name_check"
+        },
+        {
+          "kind": "index",
+          "schema": "public",
+          "identity": "billing_subscriptions.billing_subscriptions_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_subscriptions.billing_subscriptions_pkey"
+        },
+        {
+          "kind": "constraint",
+          "schema": "public",
+          "identity": "billing_subscriptions.billing_subscriptions_tenant_id_fkey"
         }
       ]
     }
