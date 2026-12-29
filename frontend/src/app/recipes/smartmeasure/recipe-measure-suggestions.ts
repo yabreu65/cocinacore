@@ -1,8 +1,20 @@
 import type { SmartMeasureFood, SmartMeasurePortion } from '@/lib/smartmeasure/catalog';
 import { smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import { convertSmartMeasure, type KitchenProfile } from '@/lib/smartmeasure/convert';
+import { parseExactQuantity } from '@/lib/inventory/exact-quantity';
+import { recipeMeasureInput, type RecipeMeasureIngredient } from '@/lib/smartmeasure/recipe-measure';
 import type { RecipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import { referenceMeasure, searchFoods, unitLabel } from './presentation';
+
+export function recipeMeasureQuantityLabel(ingredient: RecipeMeasureIngredient): string | null {
+  const input = recipeMeasureInput(ingredient);
+  const quantity = input ? parseExactQuantity(input.amount) : null;
+  if (!input || !quantity) return null;
+  const unit = input.unit === 'ml' || input.unit === 'l'
+    ? input.unit
+    : unitLabel(input.unit, quantity.numerator <= quantity.denominator);
+  return input.amount + ' ' + unit;
+}
 
 function normalizedName(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '')

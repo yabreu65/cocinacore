@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { getSmartMeasureFood } from '@/lib/smartmeasure/catalog';
-import { massToKitchenMeasures, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
+import { massToKitchenMeasures, recipeMeasureQuantityLabel, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
 
 describe('recipe measure suggestions', () => {
+  it('uses the correct culinary unit label after scaling', () => {
+    expect(recipeMeasureQuantityLabel({ name: 'Aceite', quantity: '4', unit: 'cucharada' })).toBe('4 cucharadas');
+    expect(recipeMeasureQuantityLabel({ name: 'Aceite', quantity: '1/2', unit: 'cucharadas' })).toBe('1/2 cucharada');
+    expect(recipeMeasureQuantityLabel({ name: 'Vinagre', quantity: '60', unit: 'ml' })).toBe('60 ml');
+    expect(recipeMeasureQuantityLabel({ name: 'Sal', quantity: 'al gusto' })).toBeNull();
+  });
   it('suggests exact names and leaves ambiguous names for the user', () => {
     expect(suggestedFoodId('Miel')).toBe('169640');
     expect(suggestedFoodId('  MIEL  ')).toBe('169640');

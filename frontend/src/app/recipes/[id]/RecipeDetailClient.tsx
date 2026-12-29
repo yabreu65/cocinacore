@@ -12,6 +12,7 @@ import { recipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
 import { recipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import type { KitchenProfile } from '@/lib/smartmeasure/kitchen-volume';
 import { kitchenProfiles } from '../smartmeasure/presentation';
+import { recipeMeasureQuantityLabel } from '../smartmeasure/recipe-measure-suggestions';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
@@ -380,7 +381,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                       <span className="min-w-0 flex-1 break-words">{item.name}</span>
                       {(item.quantity || item.unit) && (
                         <span className="max-w-[45%] shrink-0 break-words text-right font-semibold text-bistro-action-secondary">
-                          {[item.quantity, item.unit].filter(Boolean).join(' ')}
+                          {recipeMeasureQuantityLabel(item) ?? [item.quantity, item.unit].filter(Boolean).join(' ')}
                         </span>
                       )}
                     </div>
