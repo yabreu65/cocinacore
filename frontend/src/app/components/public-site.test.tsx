@@ -31,7 +31,8 @@ describe('public commercial pages', () => {
     expect(guide).toContain('Preguntas frecuentes');
     expect(guide).toContain('Terminar el recorrido no descuenta inventario');
     expect(plans).toContain('14 días de prueba');
-    expect(plans).toContain('pagos aún no están disponibles');
+    expect(plans).toContain('pago por transferencia');
+    expect(plans).toContain('administrador revisa el comprobante');
     expect(guideMetadata.title).toContain('CocinaCore');
     expect(plansMetadata.title).toContain('CocinaCore');
   });

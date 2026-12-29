@@ -3,6 +3,7 @@ import { buildLoginRedirect, isPrivilegedRole } from '@/lib/auth/guards';
 import { isHouseholdPath, isPlatformPath, isPlatformApi, isTenantPrivilegedPath, matchesPathPrefix, resolveLoginDestination } from '@/lib/auth/access-scope';
 import { getSessionFromRequest } from '@/lib/auth/session';
 import { isPlatformOwner } from '@/lib/db/repositories/platformOwnerRepository';
+import { billingEnforcementEnabled } from '@/lib/billing/access';
 
 const PUBLIC_PATHS = new Set(['/', '/login', '/signup', '/invite', '/mfa']);
 const PUBLIC_PREFIXES = ['/api/health', '/_next', '/favicon', '/api/auth'];
@@ -41,6 +42,18 @@ export async function proxy(request: NextRequest) {
     if (household && platform) return NextResponse.redirect(new URL('/owner', request.url));
     if (isTenantPrivilegedPath(pathname) && (!session.user.tenant || !isPrivilegedRole(role))) {
       return NextResponse.redirect(new URL('/app', request.url));
+    }
+    // The billing area remains reachable so an expired account can renew.
+    if (!platform && session.user.tenant && billingEnforcementEnabled() &&
+        (household || api) && !matchesPathPrefix(pathname, '/billing') &&
+        !matchesPathPrefix(pathname, '/api/billing')) {
+      const { getBillingAccess } = await import('@/lib/billing/repository');
+      const state = await getBillingAccess(session.user);
+      if (state === 'expired') {
+        return api
+          ? NextResponse.json({ error: 'Tu plan venció. Revisá Mi plan para renovar.', code: 'BILLING_EXPIRED' }, { status: 402, headers: { 'Cache-Control': 'no-store' } })
+          : NextResponse.redirect(new URL('/billing', request.url));
+      }
     }
     return NextResponse.next({ request });
   } catch {

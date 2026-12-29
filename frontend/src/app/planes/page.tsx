@@ -66,8 +66,7 @@ export default function PlansPage() {
         <section className="mt-5 rounded-2xl border border-bistro-border bg-bistro-surface-warm p-5">
           <h2 className="font-bistro-heading text-xl font-semibold">¿Hay cobros automáticos?</h2>
           <p className="mt-2 leading-relaxed text-bistro-text-secondary">
-            El registro no activa cobros automáticos. Los precios y la gestión de pagos aún no están
-            disponibles. Si ya tenés una cuenta, revisá el estado de tu prueba en Mi plan.
+            El registro no activa cobros automáticos. Cuando el pago por transferencia esté habilitado para tu país, encontrarás el precio y los datos bancarios en Mi plan. El administrador revisa el comprobante antes de extender la vigencia.
           </p>
           <Link
             href="/billing"

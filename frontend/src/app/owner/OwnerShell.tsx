@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Activity,
+  CreditCard,
   LogOut,
   Menu,
   Building2,
@@ -32,6 +33,7 @@ const navItems: OwnerNavItem[] = [
   { href: '/owner/global-pdfs/upload', label: 'Cargar PDF', icon: <Upload size={18} /> },
   { href: '/owner/system-health', label: 'Estado del sistema', icon: <Activity size={18} /> },
   { href: '/owner/indexing', label: 'Indexación', icon: <Database size={18} /> },
+  { href: '/owner/billing', label: 'Suscripciones y pagos', icon: <CreditCard size={18} /> },
   { href: '/owner/tenants', label: 'Hogares', icon: <Building2 size={18} /> },
   {
     href: '/owner/premium-moderation',

@@ -1883,6 +1883,32 @@
           "identity": "public.request_ai_spend_reservation"
         }
       ]
+    },
+    {
+      "id": "039",
+      "filename": "039_manual_billing.sql",
+      "lane": "migration",
+      "sha256": "1f31f8fabeb5cf18c7e4fff421c91d2d6fae309325d68f23c57501c71a5ec782",
+      "byteLength": 6375,
+      "transactional": "required",
+      "legacyChecksumBackfillAllowed": false,
+      "catalogAdditions": [
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.billing_offers"
+        },
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.billing_subscriptions"
+        },
+        {
+          "kind": "table",
+          "schema": "public",
+          "identity": "public.billing_payments"
+        }
+      ]
     }
   ],
   "baselineObjects": {
