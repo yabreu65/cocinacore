@@ -143,6 +143,23 @@ describe('predictive shopping', () => {
     expect(proposal.scheduledMealCount).toBe(42);
   });
 
+  it('includes purchases from the last day of a monthly plan', () => {
+    const base = plan();
+    const month: StructuredMealPlan = {
+      ...base, period: 'month', dayCount: 30,
+      days: Array.from({ length: 30 }, (_, index) => ({
+        ...base.days[2], dayIndex: index + 1,
+        meals: [{ ...base.days[2].meals[0], ingredients: [
+          { name: index === 29 ? 'Lentejas' : 'Arroz', quantity: 1, unit: 'kg' },
+        ] }],
+      })),
+    };
+    const result = build({ plan: month, inventoryItems: [], horizonDays: 30 });
+    expect(result).toMatchObject({ status: 'ready', horizonDays: 30, scheduledMealCount: 30 });
+    expect(result.items.find(item => item.normalizedName === 'lenteja'))
+      .toMatchObject({ quantityToBuy: 1, status: 'buy' });
+  });
+
   it('excludes confirmed consumption from the required quantity', () => {
     const proposal = build({
       inventoryItems: [inventory('Arroz', '0', 'kg')],

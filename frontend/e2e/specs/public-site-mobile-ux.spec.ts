@@ -6,8 +6,8 @@ test.describe('Área 3: cuatro pantallas del sitio público', () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: /Tu cocina, más organizada/i })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Iniciar sesión' })).toHaveAttribute(
+    await expect(page.getByRole('heading', { level: 1, name: '¿Qué cocino con lo que tengo?' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Ingresar' })).toHaveAttribute(
       'href',
       '/login'
     );
@@ -15,11 +15,11 @@ test.describe('Área 3: cuatro pantallas del sitio público', () => {
       'href',
       '/signup'
     );
-    await expect(page.getByRole('link', { name: 'Empezar gratis' })).toHaveAttribute(
+    await expect(page.getByRole('link', { name: 'Probar gratis 14 días' })).toHaveAttribute(
       'href',
       '/signup'
     );
-    const footer = page.getByRole('navigation', { name: 'Información legal' });
+    const footer = page.getByRole('navigation', { name: 'Enlaces del sitio' });
     await expect(footer.getByRole('link', { name: 'Privacidad' })).toHaveAttribute(
       'href',
       '/privacy'

@@ -45,6 +45,26 @@ describe('recipe UI helpers', () => {
       partial: true,
     });
   });
+  it('scales explicit units attached to imported amounts without guessing conflicts', () => {
+    const ingredients = [
+      { name: 'Vinagre', quantity: '30ml' },
+      { name: 'Harina', quantity: '250g' },
+      { name: 'Arroz', quantity: '1/2kg', unit: 'kg' },
+      { name: 'Sal', quantity: '250g', unit: 'kg' },
+      { name: 'Pimienta', quantity: 'al gusto' },
+    ];
+    expect(scaleIngredients(ingredients, 2, 4)).toEqual({
+      ingredients: [
+        { name: 'Vinagre', quantity: '60', unit: 'ml' },
+        { name: 'Harina', quantity: '500', unit: 'g' },
+        { name: 'Arroz', quantity: '1', unit: 'kg' },
+        ingredients[3],
+        ingredients[4],
+      ],
+      partial: true,
+    });
+    expect(ingredients[0].quantity).toBe('30ml');
+  });
   it('does not scale without valid serving counts', () => {
     expect(scaleIngredients(recipe.current_version.ingredients, 0, 4).ingredients[0].quantity).toBe(
       '100'
@@ -286,5 +306,30 @@ describe('recipe UI helpers', () => {
       instructions: 'Hornear',
       ingredients: [{ name: 'harina', quantity: undefined, unit: undefined }],
     });
+  });
+});
+
+describe('declared recipe portions', () => {
+  it('scales a prepared ingredient both down and up without changing the original', () => {
+    const ingredients = [
+      { name: 'arroz con pollo', quantity: '3', unit: 'porciones' },
+      { name: 'huevo', quantity: '1', unit: 'unidad' },
+      { name: 'pan rallado', quantity: '50', unit: 'g' },
+      { name: 'aceite', quantity: '2', unit: 'cucharadas' },
+    ];
+    expect(scaleIngredients(ingredients, 3, 2)).toEqual({
+      ingredients: [
+        { name: 'arroz con pollo', quantity: '2', unit: 'porciones' },
+        { name: 'huevo', quantity: '2/3', unit: 'unidad' },
+        { name: 'pan rallado', quantity: '100/3', unit: 'g' },
+        { name: 'aceite', quantity: '4/3', unit: 'cucharadas' },
+      ], partial: false,
+    });
+    expect(scaleIngredients(ingredients, 3, 6).ingredients.map(item => item.quantity))
+      .toEqual(['6', '2', '100', '4']);
+    expect(ingredients[0].quantity).toBe('3');
+    expect(scaleIngredients([{ name: 'arroz', quantity: '3 porciones' }], 3, 6).ingredients[0])
+      .toEqual({ name: 'arroz', quantity: '6', unit: 'porciones' });
+    expect(scaleIngredients([{ name: 'arroz', quantity: '3 porciones', unit: 'g' }], 3, 6).partial).toBe(true);
   });
 });

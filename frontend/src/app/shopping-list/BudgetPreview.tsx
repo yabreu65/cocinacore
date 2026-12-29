@@ -4,14 +4,14 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { parseBudgetSettings, type HouseholdBudget } from '@/lib/inventory/budget-settings';
 import { safeFetch } from '@/lib/api';
 import SmartMeasureBudgetCalculator from './SmartMeasureBudgetCalculator';
-import { compareBudget, type BudgetSpend } from '@/lib/inventory/household-budget';
+import { compareBudget, hasIncompleteBudgetSpend, type BudgetSpend } from '@/lib/inventory/household-budget';
 import {
   INVENTORY_CURRENCIES,
   isInventoryCurrency,
   type InventoryCurrency,
 } from '@/lib/inventory/inventory-price';
 
-function PeriodBudget({
+export function PeriodBudget({
   title,
   period,
   amount,
@@ -60,12 +60,17 @@ function PeriodBudget({
           <p className="break-words">
             Gasto registrado:{' '}
             <strong>
-              {currency} {comparison.spent}
+              {spend?.subtotals.some((line) => line.currency === currency) || !hasIncompleteBudgetSpend(comparison)
+                ? currency + ' ' + comparison.spent
+                : 'Sin importes en ' + currency}
             </strong>
           </p>
           <p className="break-words font-semibold">
-            {comparison.exceeded ? 'Exceso registrado' : 'Saldo según compras registradas'}:{' '}
-            {currency} {comparison.remaining.replace(/^-/, '')}
+            {comparison.exceeded
+              ? 'Exceso conocido: ' + currency + ' ' + comparison.remaining.replace(/^-/, '')
+              : hasIncompleteBudgetSpend(comparison)
+                ? 'Saldo por confirmar'
+                : 'Saldo según compras registradas: ' + currency + ' ' + comparison.remaining}
           </p>
           <p className="text-bistro-text-secondary">
             {comparison.unknownCount} compras sin importe;{' '}

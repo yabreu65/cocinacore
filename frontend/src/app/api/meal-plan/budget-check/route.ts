@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { parsePlanningHorizon } from '@/lib/meal-planner/planning-horizon';
 import { requireUser } from '@/lib/auth/server';
 import { readMealPlanBudgetContext } from '@/lib/db/repositories/mealPlanBudgetRepository';
 import { withShoppingProposalSource } from '@/lib/db/repositories/shoppingProposalRepository';
@@ -16,11 +17,11 @@ export async function GET(request: NextRequest) {
   if (!user.tenant) return NextResponse.json({ error: 'Unauthorized' }, { status: 401, headers });
   const params = request.nextUrl.searchParams;
   const id = params.get('mealPlanId');
-  const horizon = params.get('horizon');
+  const horizon = parsePlanningHorizon(params.get('horizon'));
   if (
     !id ||
     !ShoppingListIdSchema.safeParse(id).success ||
-    (horizon !== '7' && horizon !== '14') ||
+    horizon === null ||
     [...params.keys()].length !== 2
   )
     return NextResponse.json({ error: 'Menú u horizonte inválido.' }, { status: 400, headers });
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
     return await withShoppingProposalSource(
       scope,
       id,
-      horizon === '7' ? 7 : 14,
+      horizon,
       (_client, source) => {
         if (source.status === 'not_found')
           return NextResponse.json({ error: 'Menú no encontrado.' }, { status: 404, headers });

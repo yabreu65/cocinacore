@@ -70,7 +70,7 @@ function renderPanel(forecast: MealPlanCoverageForecast) {
 describe('loadCoverageAtCurrentHorizon', () => {
   it('uses the latest selected horizon when the schedule request completes', async () => {
     const selectedHorizon: { current: 7 | 14 } = { current: 7 };
-    const loadCoverage = vi.fn(async (days: 7 | 14) => {
+    const loadCoverage = vi.fn(async (days: 7 | 14 | 30) => {
       expect(days === 7 || days === 14).toBe(true);
     });
     selectedHorizon.current = 14;

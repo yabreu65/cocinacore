@@ -6,20 +6,19 @@ import { withShoppingProposalSource } from '@/lib/db/repositories/shoppingPropos
 import { addMealPlanShoppingItemsInTransaction } from '@/lib/db/repositories/shoppingListRepository';
 import { equalPostgresTimestamps } from '@/lib/db/postgres-timestamp';
 import { ShoppingListIdSchema } from '@/lib/validation';
+import { parsePlanningHorizon, type PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
 import type { PredictiveShoppingProposal } from '@/lib/meal-planner/predictive-shopping';
 
-// One bounded confirmation covers a normal 7/14-day menu without splitting stale proposals.
+// Keep confirmation bounded even for a 30-day menu.
 const MAX_SELECTED_ITEMS = 250;
 
-function parseHorizon(value: string | null): 7 | 14 | null {
-  if (value === null || value === '7') return 7;
-  if (value === '14') return 14;
-  return null;
+function parseHorizon(value: string | null): PlanningHorizon | null {
+  return value === null ? 7 : parsePlanningHorizon(value);
 }
 
 function parseConfirmationBody(value: unknown): {
   mealPlanId: string;
-  horizonDays: 7 | 14;
+  horizonDays: PlanningHorizon;
   selectedItems: string[];
   expectedUpdatedAt: string;
   expectedFingerprint: string;
@@ -28,7 +27,8 @@ function parseConfirmationBody(value: unknown): {
   const body = value as Record<string, unknown>;
   const expectedUpdatedAt = body.expectedUpdatedAt;
   const expectedFingerprint = body.expectedFingerprint;
-  const horizonDays = body.horizonDays;
+  const horizonDays = typeof body.horizonDays === 'number'
+    ? parsePlanningHorizon(body.horizonDays) : null;
   if (
     Object.keys(body).some(
       (key) =>
@@ -45,7 +45,7 @@ function parseConfirmationBody(value: unknown): {
   if (
     typeof body.mealPlanId !== 'string' ||
     !ShoppingListIdSchema.safeParse(body.mealPlanId).success ||
-    (horizonDays !== 7 && horizonDays !== 14) ||
+    horizonDays === null ||
     typeof expectedUpdatedAt !== 'string' ||
     expectedUpdatedAt.length < 1 ||
     expectedUpdatedAt.length > 100 ||

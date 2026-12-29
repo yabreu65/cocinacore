@@ -1,3 +1,4 @@
+import { declaredPortionCount } from './recipe-portion-count';
 import { numberedCookingSteps } from '@/lib/cooking-session';
 import type { RecipeInventoryItemRow, UserMealPlanRow, UserRecipeDetailDto, UserRecipeVersionRow } from '@/lib/db/types';
 import { classifyWasteExpiration, type WasteExpiryStatus } from '@/lib/waste-prevention';
@@ -16,6 +17,7 @@ export type CookingIntentExpiry = Exclude<WasteExpiryStatus, 'later'> | 'fresh';
 export interface CookingIntentIngredient {
   name: string;
   requiredQuantity: number | null;
+  declaredPortions?: number;
   requiredUnit: NormalizedUnit;
   availableQuantity: number | null;
   availableUnit: NormalizedUnit;
@@ -77,6 +79,7 @@ type Requirement = {
   normalizedName: string;
   quantity: ExactQuantity | null;
   unit: NormalizedUnit;
+  declaredPortions?: ExactQuantity;
 };
 
 const MAX_PORTIONS = 100;
@@ -97,8 +100,10 @@ function requirementFromIngredient(ingredient: {
   quantity?: string | number | null;
   unit?: string | null;
 }): Requirement {
+  const portions = declaredPortionCount(ingredient);
   const amount = parseRecipeAmount(ingredient.quantity, ingredient.unit);
   return {
+    ...(portions ? { declaredPortions: portions } : {}),
     name: ingredient.name.trim(),
     normalizedName: normalizeInventoryName(ingredient.name),
     quantity: amount.value,
@@ -113,6 +118,11 @@ function consolidateRequirements(requirements: Requirement[]): Requirement[] {
     if (!current) {
       result.set(requirement.normalizedName, { ...requirement });
       continue;
+    }
+    if (current.declaredPortions && requirement.declaredPortions) {
+      current.declaredPortions = addQuantity(current.declaredPortions, requirement.declaredPortions);
+    } else {
+      delete current.declaredPortions;
     }
     if (
       current.quantity === null ||
@@ -140,18 +150,19 @@ function scaleRequirements(
   if (requestedPortions === null || originalPortions === null) {
     if (requestedPortions !== null && originalPortions === null) {
       limitations.push('portions_cannot_be_scaled_without_original_servings');
-      return requirements.map((requirement) => ({ ...requirement, quantity: null, unit: 'unknown' }));
+      return requirements.map((requirement) => ({ ...requirement, quantity: null, unit: 'unknown', declaredPortions: undefined }));
     }
     return requirements;
   }
   if (!Number.isSafeInteger(originalPortions) || !Number.isSafeInteger(requestedPortions) || originalPortions <= 0 || requestedPortions <= 0 || requestedPortions > MAX_PORTIONS) {
     limitations.push('invalid_portion_basis');
-    return requirements.map((requirement) => ({ ...requirement, quantity: null, unit: 'unknown' }));
+    return requirements.map((requirement) => ({ ...requirement, quantity: null, unit: 'unknown', declaredPortions: undefined }));
   }
   const factor = rational(BigInt(requestedPortions), BigInt(originalPortions));
   return requirements.map((requirement) => ({
     ...requirement,
     quantity: requirement.quantity === null ? null : multiplyQuantity(requirement.quantity, factor),
+    ...(requirement.declaredPortions ? { declaredPortions: multiplyQuantity(requirement.declaredPortions, factor) } : {}),
   }));
 }
 
@@ -215,6 +226,8 @@ function buildIngredientEvidence(
   const requiredQuantity = required === null ? null : quantityNumber(required);
   const unknown = (): CookingIntentIngredient => ({
     name: requirement.name,
+    ...(requirement.declaredPortions && Number.isFinite(quantityNumber(requirement.declaredPortions))
+      ? { declaredPortions: quantityNumber(requirement.declaredPortions) } : {}),
     requiredQuantity: requiredQuantity !== null && Number.isFinite(requiredQuantity) && requiredQuantity > 0 ? requiredQuantity : null,
     requiredUnit: requirement.unit,
     availableQuantity: null,

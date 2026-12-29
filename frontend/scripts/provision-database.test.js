@@ -858,6 +858,13 @@ test('provisioner resolves 038 after the AI spend control migration', () => {
   assert.equal(resolveCapabilityAttestationVersion(new Set(['037_owner_household_directory.bootstrap.sql', '038_ai_spend_control.sql'])), '038');
 });
 
+test('selects the billing capability attestation when migration 039 is applied', () => {
+  assert.equal(
+    resolveCapabilityAttestationVersion(new Set(['038_ai_spend_control.sql', '039_manual_billing.sql'])),
+    '039',
+  );
+});
+
 test('admits only the exact 038 spend gate function as SECURITY DEFINER under the schema owner', async () => {
   const migration = {
     filename: '038_ai_spend_control.sql',

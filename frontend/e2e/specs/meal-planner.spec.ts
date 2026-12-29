@@ -99,6 +99,16 @@ test.describe('Meal Planner', () => {
   }) => {
     await injectAuth(page);
     let confirmationCalls = 0;
+    const fortnightPlan = {
+      ...STUB_MEAL_PLAN_RESPONSE.plan,
+      period: 'fortnight',
+      dayCount: 14,
+      days: Array.from({ length: 14 }, (_, index) => ({
+        ...STUB_MEAL_PLAN_RESPONSE.plan.days[index % 7],
+        dayIndex: index + 1,
+        label: `Día ${index + 1}`,
+      })),
+    };
     let acceptedSchedule: AcceptedSchedule | undefined;
     await stubAcceptance(page, 'plan-u3-e2e', (schedule) => { acceptedSchedule = schedule; });
     const shoppingHorizons: string[] = [];
@@ -114,7 +124,7 @@ test.describe('Meal Planner', () => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ ...STUB_MEAL_PLAN_RESPONSE, id: 'plan-u3-e2e' }),
+        body: JSON.stringify({ plan: fortnightPlan, id: 'plan-u3-e2e' }),
       });
     });
     await page.route('**/api/meal-plan/shopping-suggestions**', async (route) => {
@@ -153,7 +163,7 @@ test.describe('Meal Planner', () => {
           expectedUpdatedAt: '2026-10-27T00:00:00.000Z',
           sourceFingerprint: 'fixture-source',
           proposal: {
-            plan: { ...STUB_MEAL_PLAN_RESPONSE.plan, schedule: acceptedSchedule },
+            plan: { ...fortnightPlan, schedule: acceptedSchedule },
             changes: [
               {
                 slotKey: '1:dinner',
@@ -178,7 +188,7 @@ test.describe('Meal Planner', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           id: 'plan-u3-e2e',
-          plan: { ...STUB_MEAL_PLAN_RESPONSE.plan, schedule: acceptedSchedule },
+          plan: { ...fortnightPlan, schedule: acceptedSchedule },
           content: 'fixture',
         }),
       });
@@ -186,10 +196,14 @@ test.describe('Meal Planner', () => {
 
     const mealPlannerPage = new MealPlannerPage(page);
     await mealPlannerPage.goto();
+    await page.getByRole('combobox', { name: 'Período', exact: true }).selectOption('fortnight');
     await mealPlannerPage.generatePlan();
     await expect(page.getByRole('heading', { name: 'Menú generado' })).toBeVisible();
     expect(shoppingHorizons).toHaveLength(0);
     await page.getByRole('button', { name: 'Aceptar menú y calcular compras' }).click();
+    await page.getByRole('combobox', { name: 'Horizonte' }).selectOption('7');
+    await expect(page.getByRole('combobox', { name: 'Horizonte' })).toBeEnabled();
+    shoppingHorizons.length = 0;
     await page.getByRole('combobox', { name: 'Horizonte' }).selectOption('14');
     await expect.poll(() => shoppingHorizons).toContain('14');
     await page.getByText('Más opciones del menú', { exact: true }).click();

@@ -53,9 +53,17 @@ describe('QuantityReview', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
-  it('does not offer calls for a longer menu', () => {
-    const html = renderToStaticMarkup(createElement(QuantityReview, { ...props, plan: { ...plan, period: 'fortnight', dayCount: 14 } }));
-    expect(html).toContain('aún no está disponible');
-    expect(html).not.toContain('Preparar cantidades estimadas para mi menú');
+  it.each([14, 30] as const)('offers bounded weekly review for a %i-day menu without fetching', (dayCount) => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const extended: StructuredMealPlan = {
+      ...plan, period: dayCount === 14 ? 'fortnight' : 'month', dayCount,
+      days: Array.from({ length: dayCount }, (_, index) => ({ ...plan.days[0], dayIndex: index + 1, label: 'Día ' + (index + 1) })),
+    };
+    const html = renderToStaticMarkup(createElement(QuantityReview, { ...props, plan: extended }));
+    expect(html).toContain('Semana para revisar');
+    expect(html).toContain('Preparar cantidades estimadas para mi menú');
+    expect(html).toContain(dayCount === 14 ? 'días 8–14' : 'días 29–30');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

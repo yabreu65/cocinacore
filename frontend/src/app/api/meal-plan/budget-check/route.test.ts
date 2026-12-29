@@ -41,6 +41,10 @@ describe('budget check API', () => {
     expect(source).toHaveBeenCalledWith(scope, id, 7, expect.any(Function));
     expect(assess).toHaveBeenCalledWith({ amount: '100.00' }, loaded.proposal, [], []);
   });
+  it('evaluates the complete thirty-day horizon', async () => {
+    expect((await GET(req(`mealPlanId=${id}&horizon=30`))).status).toBe(200);
+    expect(source).toHaveBeenCalledWith(scope, id, 30, expect.any(Function));
+  });
   it('rejects cross-tenant plans even when no budget is configured', async () => {
     context.mockResolvedValue(null);
     source.mockImplementationOnce(
@@ -62,7 +66,7 @@ describe('budget check API', () => {
   it.each([
     '',
     'mealPlanId=bad&horizon=7',
-    `mealPlanId=${id}&horizon=30`,
+    `mealPlanId=${id}&horizon=31`,
     `mealPlanId=${id}&horizon=7&tenantId=other`,
   ])('rejects invalid scope/query %s', async (query) => {
     expect((await GET(req(query))).status).toBe(400);

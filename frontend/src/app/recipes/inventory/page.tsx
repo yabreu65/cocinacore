@@ -29,6 +29,7 @@ import {
 import Link from 'next/link';
 import { InventorySummary } from './InventorySummary';
 import FoodPhotoScanner from './FoodPhotoScanner';
+import QuickPriceEditor from './QuickPriceEditor';
 import HouseholdPantry from './HouseholdPantry';
 import SmartMeasureQuantityHelp from '@/app/recipes/smartmeasure/SmartMeasureQuantityHelp';
 import {
@@ -355,6 +356,8 @@ export default function RecipeInventoryPage() {
   const [openedIngredients, setOpenedIngredients] = useState<Record<string,boolean>>({});
   const [formOpen, setFormOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [quickPricesOpen, setQuickPricesOpen] = useState(false);
+  const quickPricesButtonRef = useRef<HTMLButtonElement>(null);
   const [optionalOpen, setOptionalOpen] = useState(false);
   const [currencyOpen, setCurrencyOpen] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -875,6 +878,16 @@ export default function RecipeInventoryPage() {
   const groupOpen = (g:{key:string;lots:InventoryItem[]}) => g.lots.some(l=>l.id===activeLotId) || (openedIngredients[g.key] ?? (hasFilters || g.lots.length===1));
   const resetGroups = () => {setOpenedCategories({});setOpenedIngredients({});};
   const suggestedUnit = suggestedIngredientUnit(rows, name);
+  if (quickPricesOpen) return <QuickPriceEditor
+    items={rows}
+    currency={settings?.currency ?? ''}
+    onSaved={item => setRows(previous => previous.map(row => row.id === item.id ? item : row))}
+    onReloaded={setRows}
+    onClose={() => {
+      setQuickPricesOpen(false);
+      requestAnimationFrame(() => quickPricesButtonRef.current?.focus());
+    }}
+  />;
   if (photoOpen) return <main className="texture-paper min-h-screen bg-bistro-page px-4 py-6 text-bistro-text-primary md:px-6"><div className="mx-auto w-full max-w-3xl"><FoodPhotoScanner existingNames={rows.map(row=>row.ingredient_name)} onClose={()=>setPhotoOpen(false)} onImported={async()=>{setFilters(EMPTY_INVENTORY_FILTERS);resetGroups();await load();}}/></div></main>;
 
   return (
@@ -917,6 +930,14 @@ export default function RecipeInventoryPage() {
             <Plus size={19} aria-hidden="true" /> Agregar ingrediente
           </button>
         </header>
+        <button ref={quickPricesButtonRef} type="button"
+          disabled={!dataReady || settingsLoading || working || formOpen || !!editingId || !!inventoryEditor || !rows.length}
+          onClick={() => setQuickPricesOpen(true)}
+          className="flex w-full min-h-16 items-center gap-3 rounded-2xl border border-bistro-border bg-white p-4 text-left text-bistro-action-primary shadow-sm disabled:opacity-50">
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-bistro-surface-warm"><Settings2 size={24} aria-hidden="true" /></span>
+          <span className="min-w-0 flex-1"><strong className="block text-lg">Actualizar precios</strong><span className="block text-sm text-bistro-text-secondary">Cargá varios precios de referencia desde una sola pantalla.</span></span>
+          <ChevronRight size={22} className="shrink-0" aria-hidden="true" />
+        </button>
         <button type="button" disabled={!dataReady || working || formOpen || !!editingId || !!inventoryEditor} onClick={()=>setPhotoOpen(true)} className="flex w-full items-center gap-3 rounded-2xl bg-bistro-inverse p-4 text-left text-white shadow-sm disabled:opacity-50">
           <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-white/10 text-bistro-champagne"><Camera size={26} aria-hidden="true"/></span>
           <span className="min-w-0 flex-1"><strong className="block text-lg">Reconocer alimentos</strong><span className="block text-sm text-bistro-cream">Fotografía varios ingredientes y agrégalos a tu despensa.</span></span><ChevronRight size={22} className="shrink-0 text-bistro-champagne" aria-hidden="true"/>

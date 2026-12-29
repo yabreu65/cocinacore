@@ -11,10 +11,20 @@ const massUnits: Record<string, RecipeMassInput['unit']> = {
 
 /** Only explicit, positive mass quantities can be converted to kitchen measures. */
 export function recipeMassInput(ingredient: RecipeMeasureIngredient): RecipeMassInput | null {
-  const amount = ingredient.quantity?.trim();
-  const rawUnit = ingredient.unit?.trim().toLocaleLowerCase('es');
-  const unit = rawUnit && Object.hasOwn(massUnits, rawUnit) ? massUnits[rawUnit] : null;
-  const quantity = amount ? parseExactQuantity(amount) : null;
+  let amount = ingredient.quantity?.trim();
+  const rawUnit = ingredient.unit?.trim().toLocaleLowerCase('es').replace(/\.$/, '');
+  let unit = rawUnit && Object.hasOwn(massUnits, rawUnit) ? massUnits[rawUnit] : null;
+  let quantity = amount ? parseExactQuantity(amount) : null;
+  if (amount && !quantity) {
+    const embedded = /^(.+?)\s*([a-zA-Z]+)\.?$/.exec(amount);
+    const token = embedded?.[2].toLocaleLowerCase('es');
+    const embeddedUnit = token && Object.hasOwn(massUnits, token) ? massUnits[token] : null;
+    if (embedded && embeddedUnit && (!rawUnit || unit === embeddedUnit)) {
+      amount = embedded[1].trim();
+      quantity = parseExactQuantity(amount);
+      unit = embeddedUnit;
+    }
+  }
   if (!ingredient.name.trim() || !amount || !unit || !quantity || quantity.numerator <= BigInt(0)) return null;
   return { amount, unit };
 }

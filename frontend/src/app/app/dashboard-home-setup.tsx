@@ -178,35 +178,39 @@ export function DashboardQuickActions() {
   );
 }
 
-/** Choice, not a mandatory onboarding gate: one can cook first and organize later. */
+/** Optional paths for a household with no recorded activity. */
 export function DashboardFirstRunActions() {
   return (
     <section
-      aria-label="Elige cómo comenzar"
-      className="mt-5 rounded-2xl border border-bistro-border bg-bistro-surface px-5 py-4 sm:px-6"
+      aria-labelledby="first-run-title"
+      className="mt-5 rounded-3xl border border-bistro-border bg-bistro-surface p-5 shadow-sm sm:p-7"
     >
-      <h2 className="text-xl font-semibold text-bistro-text-primary">
+      <p className="text-xs font-bold uppercase tracking-wide text-bistro-action-secondary">
+        Primera visita
+      </p>
+      <h2 id="first-run-title" className="mt-2 font-bistro-heading text-2xl font-semibold text-bistro-text-primary">
         ¿Qué te gustaría hacer hoy?
       </h2>
-      <p className="mt-1 text-sm text-bistro-text-secondary">
-        Podés empezar a cocinar sin completar la configuración. Tu cocina, a tu ritmo.
+      <p className="mt-2 max-w-xl text-sm text-bistro-text-secondary">
+        Podés buscar una receta y cocinar ahora. Si preferís, la guía te ayuda a preparar tu cocina paso a paso.
       </p>
-      <div className="mt-4 flex flex-wrap gap-3">
+      <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap">
         <Link
           href="/recipes/search"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-5 py-3 text-sm font-semibold text-white hover:bg-bistro-action-primary-hover"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-bistro-action-primary px-5 py-3 text-sm font-semibold text-white hover:bg-bistro-action-primary-hover"
         >
           <BookOpen className="h-4 w-4" aria-hidden="true" />
           Quiero cocinar ahora
         </Link>
         <Link
-          href="/onboarding"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-bistro-action-secondary px-5 py-3 text-sm font-semibold text-bistro-action-secondary hover:bg-bistro-surface-warm"
+          href="/app/guia"
+          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-bistro-action-secondary px-5 py-3 text-sm font-semibold text-bistro-action-secondary hover:bg-bistro-surface-warm"
         >
           <Package className="h-4 w-4" aria-hidden="true" />
-          Quiero organizar mi cocina
+          Preparar mi cocina
         </Link>
       </div>
+      <p className="mt-3 text-xs text-bistro-text-secondary">Podés volver a la guía cuando quieras.</p>
     </section>
   );
 }

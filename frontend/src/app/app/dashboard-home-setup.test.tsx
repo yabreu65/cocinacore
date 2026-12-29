@@ -11,9 +11,9 @@ describe('CocinaCore Hogar: guided dashboard', () => {
     const html = renderToStaticMarkup(<DashboardFirstRunActions />);
     expect(html).toContain('Quiero cocinar ahora');
     expect(html).toContain('href="/recipes/search"');
-    expect(html).toContain('Quiero organizar mi cocina');
-    expect(html).toContain('href="/onboarding"');
-    expect(html).toContain('sin completar la configuración');
+    expect(html).toContain('Preparar mi cocina');
+    expect(html).toContain('href="/app/guia"');
+    expect(html).toContain('volver a la guía');
   });
 
   it('guides first-time accounts through three safe household tasks', () => {

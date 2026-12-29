@@ -41,6 +41,7 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
   expect(questions).toEqual([{question:'Explicame la técnica de este paso.',versionId:'version-demo',stepIndex:1}]);
 
   await expect(cooking.getByRole('button', { name: 'Paso anterior' })).toBeDisabled();
+  await cooking.getByText('Temporizador y pantalla activa', { exact: true }).click();
   await cooking.getByLabel('Minutos', { exact: true }).fill('1');
   await cooking.getByRole('button', { name: 'Iniciar temporizador' }).click();
   await cooking.getByRole('button', { name: 'Pausar temporizador' }).click();
@@ -60,7 +61,8 @@ test('cook without a meal plan, keep an ingredient checklist and use a local tim
   await expect(cooking.getByText('Paso 1 de 2')).toBeVisible();
   await cooking.getByRole('button', { name: 'Siguiente paso' }).click();
   await cooking.getByRole('button', { name: 'Terminar recorrido' }).click();
-  await expect(cooking.getByText('No se registró consumo', { exact: false })).toBeVisible();
+  await expect(cooking.getByRole('heading', { name: 'Preparación terminada' })).toBeVisible();
+  await expect(cooking.getByText(/El inventario no se modificó/)).toBeVisible();
   expect(writes.filter(path=>!path.endsWith('/teacher'))).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   page.once('dialog', (dialog) => dialog.accept());

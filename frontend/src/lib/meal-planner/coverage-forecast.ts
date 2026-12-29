@@ -1,3 +1,4 @@
+import { parsePlanningHorizon } from './planning-horizon';
 import {
   buildMealPlanInventoryProjection,
   type MealPlanProjectionItem,
@@ -314,7 +315,7 @@ export function buildMealPlanCoverageForecast(
   input: BuildMealPlanCoverageForecastInput
 ): MealPlanCoverageForecast {
   const { plan, inventoryItems, consumptionPayload, horizonDays, now } = input;
-  if (horizonDays !== 7 && horizonDays !== 14) {
+  if (parsePlanningHorizon(horizonDays) === null) {
     return createUnknownMealPlanCoverageForecast(horizonDays, 'invalid_horizon');
   }
   if (!plan.schedule)

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { parsePlanningHorizon } from '@/lib/meal-planner/planning-horizon';
 import { requireUser } from '@/lib/auth/server';
 import type { AuthUser } from '@/lib/auth/types';
 import type { UserMealPlanRow } from '@/lib/db/types';
@@ -29,11 +30,10 @@ export async function GET(request: NextRequest) {
     return unauthorizedResponse();
   }
 
-  const rawHorizon = new URL(request.url).searchParams.get('horizonDays');
-  if (rawHorizon !== '7' && rawHorizon !== '14') {
-    return NextResponse.json({ error: 'El horizonte debe ser de 7 o 14 días.' }, { status: 400 });
+  const horizonDays = parsePlanningHorizon(new URL(request.url).searchParams.get('horizonDays'));
+  if (horizonDays === null) {
+    return NextResponse.json({ error: 'El horizonte debe ser de 7, 14 o 30 días.' }, { status: 400 });
   }
-  const horizonDays = Number(rawHorizon);
   const tenantId = user.tenant.tenantId;
 
   let persistedPlan: UserMealPlanRow | null;

@@ -1,3 +1,4 @@
+import { declaredPortionCount } from '@/lib/recipe-portion-count';
 import { recipePortionFactor } from '@/lib/inventory/portion-scaling';
 import {
   exactQuantityText,
@@ -10,6 +11,8 @@ import {
   groupRequirementsByIngredient,
   extractRecipeRequirements,
 } from '@/lib/inventory/recipe-requirements';
+import { recipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
+import { recipeMeasureInput, type RecipeVolumeUnit } from '@/lib/smartmeasure/recipe-measure';
 import { costRecipePortions, type InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import type { InventoryCurrency } from '@/lib/inventory/inventory-price';
 
@@ -88,10 +91,22 @@ export function scaleIngredients(
       if (fromServings !== toServings) partial = true;
       return ingredient;
     }
+    const portions = declaredPortionCount(ingredient);
+    if (portions) {
+      const amount = multiplyQuantity(portions, factor);
+      return { ...ingredient, quantity: exactQuantityText(amount),
+        unit: amount.numerator === amount.denominator ? 'porción' : 'porciones' };
+    }
     const stored = parseExactStoredQuantity({ quantity, unit: ingredient.unit ?? null });
-    // Preserve existing support for culinary units that are not stock units.
-    const exact =
-      stored?.quantity ?? (recognizedUnits.has(unit) ? parseExactQuantity(quantity) : null);
+    // Imported recipes sometimes put the unit directly beside the amount.
+    const mass = stored ? null : recipeMassInput(ingredient);
+    const volume = stored ? null : recipeMeasureInput(ingredient);
+    const volumeUnits: Record<RecipeVolumeUnit, string> = {
+      cup: 'taza', tablespoon: 'cucharada', teaspoon: 'cucharadita', ml: 'ml', l: 'l',
+    };
+    const explicit = mass ?? volume;
+    const exact = stored?.quantity ?? (explicit ? parseExactQuantity(explicit.amount) : null)
+      ?? (recognizedUnits.has(unit) ? parseExactQuantity(quantity) : null);
     if (!exact || exact.numerator <= BigInt(0)) {
       partial = true;
       return ingredient;
@@ -104,7 +119,11 @@ export function scaleIngredients(
     return {
       ...ingredient,
       quantity: text,
-      ...(stored && !parseExactQuantity(quantity) ? { unit: stored.unit } : {}),
+      ...(stored && !parseExactQuantity(quantity)
+        ? { unit: stored.unit }
+        : !stored && explicit && !parseExactQuantity(quantity)
+          ? { unit: mass ? mass.unit : volume ? volumeUnits[volume.unit] : ingredient.unit }
+          : {}),
     };
   });
   return { ingredients: scaled, partial };

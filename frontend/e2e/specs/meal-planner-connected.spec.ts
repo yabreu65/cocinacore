@@ -92,8 +92,8 @@ test.describe('Connected meal planner', () => {
     await expect(page.getByRole('heading', { name: 'Planificador de menú' })).toBeVisible();
     await initialGetPending;
     await page.getByLabel('Comensales').fill('2');
-    await page.getByLabel('Período').selectOption('fortnight');
-    await page.getByLabel('Período').selectOption('week');
+    await page.getByRole('combobox', { name: 'Período', exact: true }).selectOption('fortnight');
+    await page.getByRole('combobox', { name: 'Período', exact: true }).selectOption('week');
     await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
     await page.getByLabel('Cocina base').fill('Italiana');
     await page.getByLabel('Restricciones (separadas por comas)').fill('Sésamo, Lácteos');
@@ -103,7 +103,7 @@ test.describe('Connected meal planner', () => {
     await page.unroute('**/api/meal-plan');
 
     await expect(page.getByLabel('Comensales')).toHaveValue('2');
-    await expect(page.getByLabel('Período')).toHaveValue('week');
+    await expect(page.getByRole('combobox', { name: 'Período', exact: true })).toHaveValue('week');
     await expect(page.getByLabel('Cocina base')).toHaveValue('Italiana');
     await expect(page.getByLabel('Restricciones (separadas por comas)')).toHaveValue(
       'Sésamo, Lácteos'
@@ -170,7 +170,7 @@ test.describe('Connected meal planner', () => {
     await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
     await expect(page.getByText('tiempo no estimado').first()).toBeVisible();
     await expect(page.getByLabel('Comensales')).toHaveValue('2');
-    await expect(page.getByLabel('Período')).toHaveValue('week');
+    await expect(page.getByRole('combobox', { name: 'Período', exact: true })).toHaveValue('week');
     await expect(page.getByLabel('Cocina base')).toHaveValue('Italiana');
     await expect(page.getByLabel('Restricciones (separadas por comas)')).toHaveValue(
       'Sésamo, Lácteos'

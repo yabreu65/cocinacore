@@ -83,7 +83,7 @@ test.describe('Detalle de receta: mobile first', () => {
     await expect(page.getByRole('navigation', { name: 'Navegación rápida' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Cocinar ahora' })).toHaveAttribute(
       'href',
-      '/app/cooking-intent?source=recipe&recipeId=demo-recipe'
+      '/app/cooking-intent?source=recipe&recipeId=demo-recipe&portions=4'
     );
     await expect(page.getByRole('heading', { name: 'Ingredientes' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Pasos y notas' })).toBeVisible();
@@ -95,6 +95,10 @@ test.describe('Detalle de receta: mobile first', () => {
     await expect(costs).toContainText('2000.00 ARS');
     await expect(costs).toContainText('500.00 ARS');
     await page.getByLabel('Porciones deseadas').fill('8');
+    await expect(page.getByRole('link', { name: 'Cocinar ahora' })).toHaveAttribute(
+      'href',
+      '/app/cooking-intent?source=recipe&recipeId=demo-recipe&portions=8'
+    );
     await expect(ingredients).toContainText('1000 g');
     await expect(ingredients).toContainText('8 unidades');
     await expect(costs).toContainText('4000.00 ARS');

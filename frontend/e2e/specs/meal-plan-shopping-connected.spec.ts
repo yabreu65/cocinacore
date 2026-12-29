@@ -24,11 +24,12 @@ async function authenticatedIdentity(page: Parameters<typeof injectAuth>[0]): Pr
 
 function structuredPlan(names: Record<string, string>) {
   const now = new Date();
+  const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   return {
-    period: 'week',
-    dayCount: 7,
+    period: 'fortnight',
+    dayCount: 14,
     schedule: {
-      startDate: now.toISOString().slice(0, 10),
+      startDate: yesterday.toISOString().slice(0, 10),
       timeZone: 'UTC',
       confirmedAt: now.toISOString(),
       portionConfirmation: {
@@ -36,16 +37,16 @@ function structuredPlan(names: Record<string, string>) {
         confirmedAt: now.toISOString(),
       },
     },
-    days: Array.from({ length: 7 }, (_, index) => ({
+    days: Array.from({ length: 14 }, (_, index) => ({
       dayIndex: index + 1,
-      label: ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][index],
+      label: `Día ${index + 1}`,
       meals: [
         {
           mealType: 'breakfast',
           title: 'Desayuno de prueba',
           description: null,
           ingredients:
-            index === 0
+            index === 1
               ? [
                   { name: names.covered, quantity: 1, unit: 'kg' },
                   { name: names.partial, quantity: 1, unit: 'kg' },
@@ -88,6 +89,7 @@ test.describe('Connected Meal Planner shopping confirmation', () => {
       unknown: `${unique} unknown ingredient`,
     };
     let seed: Seed | null = null;
+    let primaryFailure: unknown;
 
     try {
       const inventory = await database.query<{ id: string }>(
@@ -104,7 +106,7 @@ test.describe('Connected Meal Planner shopping confirmation', () => {
         `insert into public.user_meal_plans
            (tenant_id, user_id, people_count, period, mode, base_cuisine, fusion_cuisines,
             fusion_intensity, restrictions, inventory_snapshot, calendar_payload, ai_content)
-         values ($1, $2, 2, 'week', 'balanced_ai', 'E2E', '{}', 'media', '{}',
+         values ($1, $2, 2, 'fortnight', 'balanced_ai', 'E2E', '{}', 'media', '{}',
                  '{"inventoryLines":[]}'::jsonb, $3::jsonb, 'E2E canonical plan')
          returning id`,
         [identity.tenantId, identity.userId, JSON.stringify(plan)]
@@ -139,22 +141,35 @@ test.describe('Connected Meal Planner shopping confirmation', () => {
         await route.continue().catch(() => undefined);
       });
       const shoppingSection = page.locator('section[aria-busy]');
-      await expect(shoppingSection.getByLabel('Horizonte')).toBeEnabled();
-      await shoppingSection.getByLabel('Horizonte').selectOption('14');
-      await pendingSuggestions;
-      await expect(shoppingSection).toHaveAttribute('aria-busy', 'true');
-      await page.route('**/api/meal-plan', async (route) => {
-        if (route.request().method() !== 'POST') return route.continue();
-        await route.fulfill({ status: 503, json: { error: 'Generación de prueba fallida' } });
-      });
+      // Consume any rejection if an earlier UI assertion fails before this waiter is awaited.
+      void pendingSuggestions.catch(() => undefined);
+      let routeFailure: unknown;
       try {
+        await expect(shoppingSection.getByLabel('Horizonte')).toBeEnabled();
+        await shoppingSection.getByLabel('Horizonte').selectOption('14');
+        await pendingSuggestions;
+        await expect(shoppingSection).toHaveAttribute('aria-busy', 'true');
+        await page.route('**/api/meal-plan', async (route) => {
+          if (route.request().method() !== 'POST') return route.continue();
+          await route.fulfill({ status: 503, json: { error: 'Generación de prueba fallida' } });
+        });
         await page.getByRole('button', { name: 'Generar menú' }).click();
         await expect(page.getByText('Generación de prueba fallida')).toBeVisible();
         await expect(shoppingSection).toHaveCount(0);
+      } catch (error) {
+        routeFailure = error;
+        throw error;
       } finally {
         releaseSuggestions();
-        await page.unroute(shoppingPattern);
-        await page.unroute('**/api/meal-plan');
+        try {
+          await page.unroute(shoppingPattern);
+          await page.unroute('**/api/meal-plan');
+        } catch (cleanupFailure) {
+          if (routeFailure !== undefined) {
+            throw new AggregateError([routeFailure, cleanupFailure], 'Test failed and route cleanup also failed');
+          }
+          throw cleanupFailure;
+        }
       }
       // The deterministic POST returns the same already persisted, confirmed fixture.
       // All suggestion reads and confirmation writes remain real HTTP/database operations.
@@ -294,27 +309,37 @@ test.describe('Connected Meal Planner shopping confirmation', () => {
         [identity.tenantId, identity.userId, seed.source]
       );
       expect(afterReplay.rows[0]?.count).toBe('1');
+    } catch (error) {
+      primaryFailure = error;
+      throw error;
     } finally {
-      if (seed) {
-        await database.query(
-          'delete from public.shopping_list_items where tenant_id = $1 and user_id = $2 and source = $3',
-          [seed.identity.tenantId, seed.identity.userId, seed.source]
-        );
-        await database.query(
-          'delete from public.user_meal_plans where id = $1 and tenant_id = $2 and user_id = $3',
-          [seed.planId, seed.identity.tenantId, seed.identity.userId]
-        );
-      }
-      if (seed?.inventoryIds.length) {
-        await database.query(
-          'delete from public.recipe_inventory_items where id = any($1::uuid[]) and tenant_id = $2 and user_id = $3',
-          [seed.inventoryIds, seed.identity.tenantId, seed.identity.userId]
-        );
-      } else {
-        await database.query(
-          'delete from public.recipe_inventory_items where tenant_id = $1 and user_id = $2 and ingredient_name = any($3::text[])',
-          [identity.tenantId, identity.userId, Object.values(names)]
-        );
+      try {
+        if (seed) {
+          await database.query(
+            'delete from public.shopping_list_items where tenant_id = $1 and user_id = $2 and source = $3',
+            [seed.identity.tenantId, seed.identity.userId, seed.source]
+          );
+          await database.query(
+            'delete from public.user_meal_plans where id = $1 and tenant_id = $2 and user_id = $3',
+            [seed.planId, seed.identity.tenantId, seed.identity.userId]
+          );
+        }
+        if (seed?.inventoryIds.length) {
+          await database.query(
+            'delete from public.recipe_inventory_items where id = any($1::uuid[]) and tenant_id = $2 and user_id = $3',
+            [seed.inventoryIds, seed.identity.tenantId, seed.identity.userId]
+          );
+        } else {
+          await database.query(
+            'delete from public.recipe_inventory_items where tenant_id = $1 and user_id = $2 and ingredient_name = any($3::text[])',
+            [identity.tenantId, identity.userId, Object.values(names)]
+          );
+        }
+      } catch (cleanupFailure) {
+        if (primaryFailure !== undefined) {
+          throw new AggregateError([primaryFailure, cleanupFailure], 'Test failed and cleanup also failed');
+        }
+        throw cleanupFailure;
       }
     }
   });
