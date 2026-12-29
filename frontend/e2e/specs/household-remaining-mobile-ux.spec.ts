@@ -50,7 +50,7 @@ test.describe('UX Bistró — páginas del hogar restantes', () => {
     await expect(page.getByRole('heading', { name: 'Planificador de menú' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Generar menú' })).toBeVisible();
     await expect(page.getByLabel('Comensales')).toBeVisible();
-    await expect(page.getByLabel('Período')).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Período', exact: true })).toBeVisible();
     await expect(page.getByLabel('Cocina base')).toBeHidden();
     await expect(page.getByLabel('Inicio del nuevo menú')).toBeVisible();
     await page.getByText('Preferencias adicionales (opcional)', { exact: true }).click();
