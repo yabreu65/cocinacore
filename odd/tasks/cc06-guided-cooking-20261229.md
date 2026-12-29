@@ -1,0 +1,13 @@
+# CC06 — Modo cocinar paso a paso
+
+Base local `c6bc9f5`. CC05 aprobado visualmente al continuar.
+
+Objetivo: facilitar seguir una preparación desde el teléfono, con un paso visible, avance claro y controles grandes.
+
+Alcance: reutilizar el modo cocina, temporizador y tutor existentes en recetas guardadas y preparaciones generadas desde el planificador. Mantener restricciones del modo guardado, instrucciones originales y separación entre terminar el recorrido y registrar consumo.
+
+Aceptación: iniciar, avanzar, retroceder, terminar y revisar; conservar el temporizador al cambiar de paso; mostrar ingredientes disponibles para preparar cuando existan; permitir salir. Sin instrucciones válidas no se inventan pasos. No se realizan escrituras de inventario ni llamadas de IA al navegar.
+
+Fuera de alcance: cambios de sesiones persistentes, esquema, generación de recetas y despliegues externos.
+
+Validación local: 53 pruebas específicas aprobadas, TypeScript y ESLint completo correctos y compilación Turbopack correcta. Navegador verificado con una receta guardada, desde el inicio hasta el segundo paso y el regreso al primero. Las pruebas cubren también finalización, salida y preparaciones generadas. No se solicitó generación de IA ni se modificó inventario. Aprobación visual pendiente.

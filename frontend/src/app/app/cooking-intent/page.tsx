@@ -3,6 +3,7 @@
 import { Suspense } from 'react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
 import CookingSessionPanel from '@/app/recipes/CookingSessionPanel';
 import GuidedCooking from '@/app/recipes/GuidedCooking';
@@ -109,7 +110,8 @@ function CookingIntentPreviewContent() {
             role="alert"
           >
             <strong>Revisá las restricciones antes de cocinar.</strong>
-            <p className="mt-1 text-sm">{preview.restrictions.reasons.join(', ')}</p>
+            <p className="mt-1 text-sm">Revisá el perfil culinario y los ingredientes de la receta antes de iniciar el modo cocina.</p>
+            <Link href="/profile" className="mt-2 inline-flex min-h-11 items-center font-semibold text-bistro-action-primary underline">Revisar mi perfil</Link>
           </div>
         )}
 

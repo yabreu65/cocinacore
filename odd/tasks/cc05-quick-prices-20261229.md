@@ -10,4 +10,6 @@ Aceptación: los precios válidos quedan asociados a su moneda y cantidad de ref
 
 Fuera de alcance: compras y movimientos ficticios, cambios al historial de compras, migraciones, nuevos servicios y despliegues externos.
 
-Validación local: 9 pruebas específicas aprobadas, TypeScript y ESLint completo correcto y compilación Turbopack correcta. Navegador verificado hasta completar moneda común sin guardar datos de prueba. La referencia manual no crea pagos ni movimientos del historial de compras. Aprobación visual pendiente.
+Validación local: 9 pruebas específicas aprobadas, TypeScript y ESLint completo correcto y compilación Turbopack correcta. Navegador verificado hasta completar moneda común sin guardar datos de prueba. La referencia manual no crea pagos ni movimientos del historial de compras. Aceptación visual: el usuario autorizó continuar con CC06.
+
+Implementación `c6bc9f5a0fcf53e6e6912c729da1af3a513e3f8e`, árbol `0f5b469f47b37086e835c0b9e71e0aa4d06f6e`. Puerta nativa aprobada.

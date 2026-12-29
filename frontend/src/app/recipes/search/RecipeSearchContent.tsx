@@ -13,6 +13,7 @@ import {
   Clock,
 } from 'lucide-react';
 import { useSearchParams } from 'next/navigation';
+import GeneratedCooking from '../GeneratedCooking';
 import type { StructuredRecipeIngredient } from '@/components/recipe-view/types';
 import { safeFetch } from '@/lib/api';
 import { PantryIngredientPicker } from './PantryIngredientPicker';
@@ -683,9 +684,19 @@ export default function RecipeSearchContent({quick = false}: {quick?: boolean} =
               estén en la lista, sus cantidades y las etiquetas antes de guardar o cocinar. No
               certifica ausencia de alérgenos ni de contaminación cruzada.
             </p>
-            <pre className="mt-4 max-w-full whitespace-pre-wrap break-words rounded-xl bg-bistro-page p-4 font-sans text-sm leading-relaxed [overflow-wrap:anywhere]">
+            {result.preparation ? (
+              <GeneratedCooking
+                key={result.recipeHistoryId ?? result.preparation}
+                historyId={result.recipeHistoryId}
+                preparation={result.preparation}
+                ingredients={result.structuredIngredients}
+                summary={<pre className="mt-4 max-w-full whitespace-pre-wrap break-words rounded-xl bg-bistro-page p-4 font-sans text-sm leading-relaxed [overflow-wrap:anywhere]">
               {result.recipe}
-            </pre>
+            </pre>}
+              />
+            ) : <pre className="mt-4 max-w-full whitespace-pre-wrap break-words rounded-xl bg-bistro-page p-4 font-sans text-sm leading-relaxed [overflow-wrap:anywhere]">
+              {result.recipe}
+            </pre>}
 
             {result.recipeHistoryId ? (
               <div className="mt-4 grid gap-2">
