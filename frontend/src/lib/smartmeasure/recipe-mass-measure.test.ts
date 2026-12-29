@@ -12,6 +12,13 @@ describe('recipe mass measurements', () => {
     expect(original[0].quantity).toBe('125');
   });
 
+  it('recognizes explicit imported mass without accepting conflicting units', () => {
+    expect(recipeMassInput({ name: 'Harina', quantity: '250g' })).toEqual({ amount: '250', unit: 'g' });
+    expect(recipeMassInput({ name: 'Arroz', quantity: '1/2 kg', unit: 'kg' }))
+      .toEqual({ amount: '1/2', unit: 'kg' });
+    expect(recipeMassInput({ name: 'Harina', quantity: '250g', unit: 'kg' })).toBeNull();
+  });
+
   it('does not convert ambiguous or invalid quantities', () => {
     for (const quantity of [null, '', 'al gusto', '0', '-1', '1/0']) {
       expect(recipeMassInput({ name: 'Harina', quantity, unit: 'g' })).toBeNull();

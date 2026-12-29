@@ -7,6 +7,7 @@ import { safeFetch } from '@/lib/api';
 import { SubstitutionPanel } from './SubstitutionPanel';
 import { recipeCostSummary, scaleIngredients, type Recipe, type RecipeVersion } from '../recipe-ui';
 import RecipeMeasureButton from './RecipeMeasureButton';
+import { recipePortionFactor } from '@/lib/inventory/portion-scaling';
 import { recipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
 import { recipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import type { KitchenProfile } from '@/lib/smartmeasure/kitchen-volume';
@@ -164,6 +165,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
   const version = recipe.current_version;
   const baseServings = version.servings ?? 0;
   const targetServings = Number(servings);
+  const canScale = !!recipePortionFactor(baseServings, targetServings);
   const scaled = scaleIngredients(version.ingredients, baseServings, targetServings);
   const source = costSource?.recipeId === id ? costSource : null;
   const costs =
@@ -347,7 +349,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 unidades antes de cocinar.
               </p>
             )}
-            {!edit && scaled.ingredients.some(item => recipeMeasureInput(item) || recipeMassInput(item)) && (
+            {!edit && canScale && scaled.ingredients.some(item => recipeMeasureInput(item) || recipeMassInput(item)) && (
               <details className="mt-3 text-sm text-bistro-text-secondary">
                 <summary className="cursor-pointer font-semibold">Tamaño de tazas y cucharas</summary>
                 <label className="mt-2 grid gap-1">Sistema de medidas
@@ -382,7 +384,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                         </span>
                       )}
                     </div>
-                    {!edit && (
+                    {!edit && canScale && (
                       <RecipeMeasureButton key={version.id + '-' + i} original={version.ingredients[i]} scaled={item} profile={measureProfile} />
                     )}
                     {!recipe.archived_at &&

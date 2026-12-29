@@ -45,6 +45,26 @@ describe('recipe UI helpers', () => {
       partial: true,
     });
   });
+  it('scales explicit units attached to imported amounts without guessing conflicts', () => {
+    const ingredients = [
+      { name: 'Vinagre', quantity: '30ml' },
+      { name: 'Harina', quantity: '250g' },
+      { name: 'Arroz', quantity: '1/2kg', unit: 'kg' },
+      { name: 'Sal', quantity: '250g', unit: 'kg' },
+      { name: 'Pimienta', quantity: 'al gusto' },
+    ];
+    expect(scaleIngredients(ingredients, 2, 4)).toEqual({
+      ingredients: [
+        { name: 'Vinagre', quantity: '60', unit: 'ml' },
+        { name: 'Harina', quantity: '500', unit: 'g' },
+        { name: 'Arroz', quantity: '1', unit: 'kg' },
+        ingredients[3],
+        ingredients[4],
+      ],
+      partial: true,
+    });
+    expect(ingredients[0].quantity).toBe('30ml');
+  });
   it('does not scale without valid serving counts', () => {
     expect(scaleIngredients(recipe.current_version.ingredients, 0, 4).ingredients[0].quantity).toBe(
       '100'
