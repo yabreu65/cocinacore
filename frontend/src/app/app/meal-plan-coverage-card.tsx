@@ -1,5 +1,7 @@
 'use client';
 
+import type { PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
+
 import { useCallback, useEffect, useRef, useState, type FormEventHandler } from 'react';
 import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
@@ -15,7 +17,7 @@ type MealPlanCoveragePanelProps = {
   forecast: MealPlanCoverageForecast | null;
   mealPlanId: string | null;
   peopleCount: number | null;
-  horizonDays: 7 | 14;
+  horizonDays: PlanningHorizon;
   loading: boolean;
   error: string | null;
   startDate: string;
@@ -24,15 +26,15 @@ type MealPlanCoveragePanelProps = {
   portionBasisConfirmed: boolean;
   scheduleError: string | null;
   scheduleMessage: string | null;
-  onHorizonChange: (horizonDays: 7 | 14) => void;
+  onHorizonChange: (horizonDays: PlanningHorizon) => void;
   onStartDateChange: (value: string) => void;
   onPortionBasisConfirmationChange: (confirmed: boolean) => void;
   onConfirmSchedule: FormEventHandler<HTMLFormElement>;
 };
 
 export const loadCoverageAtCurrentHorizon = (
-  selectedHorizon: { current: 7 | 14 },
-  loadCoverage: (days: 7 | 14) => Promise<void>
+  selectedHorizon: { current: PlanningHorizon },
+  loadCoverage: (days: PlanningHorizon) => Promise<void>
 ) => loadCoverage(selectedHorizon.current);
 
 const STATUS_LABELS = {
@@ -91,13 +93,13 @@ export function MealPlanCoveragePanel({
           </p>
         </div>
         <div role="group" aria-label="Horizonte de cobertura" className="flex gap-2">
-          {[7, 14].map((days) => (
+          {([7, 14, 30] as const).map((days) => (
             <button
               key={days}
               type="button"
               aria-label={`Horizonte de ${days} días`}
               aria-pressed={horizonDays === days}
-              onClick={() => onHorizonChange(days as 7 | 14)}
+              onClick={() => onHorizonChange(days)}
               className={`min-h-11 rounded-xl border px-4 py-2 text-sm font-semibold ${
                 horizonDays === days
                   ? 'border-bistro-action-primary bg-bistro-action-primary text-white'
@@ -313,7 +315,7 @@ function getBrowserTimeZone(): string {
 }
 
 export default function MealPlanCoverageCard() {
-  const [horizonDays, setHorizonDays] = useState<7 | 14>(7);
+  const [horizonDays, setHorizonDays] = useState<PlanningHorizon>(7);
   const [data, setData] = useState<CoverageApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -326,7 +328,7 @@ export default function MealPlanCoverageCard() {
   const horizonDaysRef = useRef(horizonDays);
   const requestVersion = useRef(0);
 
-  const loadCoverage = useCallback(async (days: 7 | 14) => {
+  const loadCoverage = useCallback(async (days: PlanningHorizon) => {
     const currentVersion = ++requestVersion.current;
     setLoading(true);
     setError(null);
@@ -394,7 +396,7 @@ export default function MealPlanCoverageCard() {
     }
   };
 
-  const handleHorizonChange = (days: 7 | 14) => {
+  const handleHorizonChange = (days: PlanningHorizon) => {
     horizonDaysRef.current = days;
     setHorizonDays(days);
   };

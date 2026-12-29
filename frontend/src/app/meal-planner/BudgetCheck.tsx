@@ -1,5 +1,7 @@
 'use client';
 
+import type { PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
+
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
@@ -11,7 +13,7 @@ export default function BudgetCheck({
   disabled,
 }: {
   mealPlanId: string;
-  horizon: 7 | 14;
+  horizon: PlanningHorizon;
   disabled: boolean;
 }) {
   const [assessment, setAssessment] = useState<MealPlanBudgetAssessment | null>(null);

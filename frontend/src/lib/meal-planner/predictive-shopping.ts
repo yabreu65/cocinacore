@@ -1,3 +1,4 @@
+import type { PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
 import { postgresLegacyUtcTimestamp } from '@/lib/db/postgres-timestamp';
 import { createHash } from 'node:crypto';
 import type { RecipeInventoryItemRow, ShoppingListItemRow } from '@/lib/db/types';
@@ -35,7 +36,7 @@ export type PredictiveShoppingCost = {
 export type PredictiveShoppingProposal = {
   status: PredictiveShoppingStatus;
   reason?: MealPlanCoverageForecast['reason'];
-  horizonDays: 7 | 14;
+  horizonDays: PlanningHorizon;
   timeZone: string | null;
   fromDate: string | null;
   throughDate: string | null;
@@ -51,7 +52,7 @@ export type BuildPredictiveShoppingProposalInput = {
   inventoryItems: RecipeInventoryItemRow[];
   shoppingItems: ShoppingListItemRow[];
   consumptionPayload: unknown;
-  horizonDays: 7 | 14;
+  horizonDays: PlanningHorizon;
   now: Date;
 };
 

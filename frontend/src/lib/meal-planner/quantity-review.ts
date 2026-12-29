@@ -3,7 +3,7 @@ import { normalizeExplicitUnit } from '@/lib/inventory/quantity-normalization';
 import type { StructuredMealPlan } from './structured-plan';
 
 const identity = {
-  dayIndex: z.number().int().min(1).max(7),
+  dayIndex: z.number().int().min(1).max(30),
   mealType: z.enum(['breakfast', 'lunch', 'dinner']),
   ingredientIndex: z.number().int().min(0).max(29),
   name: z.string().min(1).max(120),

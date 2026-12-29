@@ -17,6 +17,9 @@ import { hasRestrictedMealPlanContent, mealPlanRestrictionsChanged, parseStructu
 import { missingQuantityItems, quantityReviewItemSchema, quantityReviewItemsSchema, validateReviewItems, type QuantityReviewItem } from '@/lib/meal-planner/quantity-review';
 
 const requestSchema = z.object({ mealPlanId: z.string().uuid() }).strict();
+const prepareSchema = requestSchema.extend({
+  startDay: z.number().int().refine(day => [1, 8, 15, 22, 29].includes(day)).optional(),
+}).strict();
 const confirmSchema = requestSchema.extend({
   expectedUpdatedAt: z.string().min(1).max(100),
   fingerprint: z.string().regex(/^[a-f0-9]{64}$/),
@@ -25,7 +28,7 @@ const confirmSchema = requestSchema.extend({
 // Gemini's candidate quantities can be unusable while their positional identity
 // is still valid. Treat such amounts as unknown instead of aborting the whole day.
 const providerSchema = z.object({ items: z.array(z.object({
-  dayIndex: z.number().int().min(1).max(7),
+  dayIndex: z.number().int().min(1).max(30),
   mealType: z.enum(['breakfast', 'lunch', 'dinner']),
   ingredientIndex: z.number().int().min(0).max(29),
   name: z.string().min(1).max(120),
@@ -108,20 +111,22 @@ export async function POST(request: NextRequest) {
   const { user, ...scope } = identityResult;
   let body: unknown;
   try { body = await readBody(request); } catch { return invalid(); }
-  const input = requestSchema.safeParse(body);
+  const input = prepareSchema.safeParse(body);
   if (!input.success) return invalid();
   try {
     const source = await withQuantityReviewSource(scope, input.data.mealPlanId, async (_client, row, restrictions) => {
       const plan = checkPlan(row, restrictions);
       if (!plan) return { status: 'conflict' as const };
-      if (plan.dayCount !== 7 || row.period !== 'week') return { status: 'long' as const };
-      const missing = missingQuantityItems(plan);
+      const startDay = input.data.startDay ?? 1;
+      if (startDay > plan.dayCount) return { status: 'invalid_range' as const };
+      const days = plan.days.filter(day => day.dayIndex >= startDay && day.dayIndex < startDay + 7);
+      const missing = missingQuantityItems({ ...plan, days });
       if (!missing.length) return { status: 'none' as const };
-      return { status: 'ready' as const, plan, missing, peopleCount: row.people_count, updatedAt: row.updated_at, fingerprint: fingerprint(row, restrictions) };
+      return { status: 'ready' as const, plan, days, missing, peopleCount: row.people_count, updatedAt: row.updated_at, fingerprint: fingerprint(row, restrictions) };
     });
     if (!source) return NextResponse.json({ error: 'Menú no encontrado.' }, { status: 404 });
     if (source.status === 'conflict') return conflict();
-    if (source.status === 'long') return NextResponse.json({ error: 'La revisión completa solo está disponible para menús de 7 días.' }, { status: 409 });
+    if (source.status === 'invalid_range') return invalid();
     if (source.status === 'none') return NextResponse.json({ error: 'El menú no tiene cantidades pendientes.' }, { status: 409 });
     const limit = await checkRateLimit('meal-plan', scope.tenantId, scope.userId, { requireSharedStore: true });
     if (!limit.success) return unavailable(limit.storage === 'unavailable' ? 503 : 429);
@@ -130,7 +135,7 @@ export async function POST(request: NextRequest) {
     if (!apiKey) return unavailable(503);
     // A full weekly menu can contain hundreds of unknown quantities. Keep each
     // provider response limited to one day, without duplicating servings.
-    const batches = source.plan.days.map(day => ({
+    const batches = source.days.map(day => ({
       day, missing: source.missing.filter(item => item.dayIndex === day.dayIndex),
     })).filter(batch => batch.missing.length > 0);
     const chunks: QuantityReviewItem[][] = Array.from({ length: batches.length }, () => []);
@@ -247,7 +252,7 @@ export async function POST(request: NextRequest) {
       if (failure) return unavailable((failure as EstimateFailure).status);
       if (!completedDays) return unavailable(firstRecoverableStatus);
       const items = chunks.flat();
-      if (!validateReviewItems(source.plan, items, true)) return unavailable(502);
+      if (!validateReviewItems({ ...source.plan, days: source.days }, items, true)) return unavailable(502);
       const stillCurrent = await withQuantityReviewSource(scope, input.data.mealPlanId, async (_client, row, restrictions) =>
         checkPlan(row, restrictions) !== null && fingerprint(row, restrictions) === source.fingerprint
       );
@@ -271,11 +276,12 @@ export async function PUT(request: NextRequest) {
   let body: unknown;
   try { body = await readBody(request); } catch { return invalid(); }
   const input = confirmSchema.safeParse(body);
-  if (!input.success || input.data.items.some(item => item.quantity === null || item.unit === null)) return invalid();
+  if (!input.success || input.data.items.some(item => item.quantity === null || item.unit === null) ||
+      new Set(input.data.items.map(item => Math.floor((item.dayIndex - 1) / 7))).size !== 1) return invalid();
   try {
     const result = await withQuantityReviewSource(scope, input.data.mealPlanId, async (client, row, restrictions) => {
       const plan = checkPlan(row, restrictions);
-      if (!plan || plan.dayCount !== 7 || row.period !== 'week' || !equalPostgresTimestamps(row.updated_at, input.data.expectedUpdatedAt) ||
+      if (!plan || !equalPostgresTimestamps(row.updated_at, input.data.expectedUpdatedAt) ||
           fingerprint(row, restrictions) !== input.data.fingerprint || !validateReviewItems(plan, input.data.items, false)) return false;
       // Update the original JSON rather than reserializing the parser's normalized view.
       const payload = structuredClone(row.calendar_payload) as { days: Array<{ dayIndex: number; meals: Array<{ mealType: string; ingredients: Array<{ quantity: number | null; unit: string | null }> }> }> };

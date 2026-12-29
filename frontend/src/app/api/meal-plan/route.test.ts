@@ -319,10 +319,24 @@ describe('POST /api/meal-plan', () => {
     expect(String(init.body)).toContain('No reduzcas porciones');
   });
 
+  it.each([['fortnight', 14], ['month', 30]] as const)(
+    'generates a budget-aware %s menu with the correct duration', async (period, days) => {
+      readBudgetMock.mockResolvedValue({ target: { amount: '5000.00', currency: 'ARS', incompleteSpend: false }, history: [] });
+      fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: structuredPlanJson(period) }] } }],
+      })));
+      const response = await POST(request({ mode: 'balanced_ai', period, budgetAware: true }) as unknown as NextRequest);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ plan: { period, dayCount: days } });
+      expect(geminiPrompt()).toContain(`para los ${days} días`);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('does not generate a budget menu without a saved limit or in an unsupported mode', async () => {
     readBudgetMock.mockReset().mockResolvedValue(null);
     expect((await POST(request({mode:'balanced_ai',period:'week',budgetAware:true}) as unknown as NextRequest)).status).toBe(409);
-    expect((await POST(request({mode:'balanced_ai',period:'month',budgetAware:true}) as unknown as NextRequest)).status).toBe(400);
+    expect((await POST(request({mode:'balanced_ai',period:'month',budgetAware:true}) as unknown as NextRequest)).status).toBe(409);
     expect((await POST(request({mode:'menu_to_shopping',period:'week',budgetAware:true}) as unknown as NextRequest)).status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(createMealPlanMock).not.toHaveBeenCalled();

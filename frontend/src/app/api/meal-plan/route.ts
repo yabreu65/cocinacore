@@ -25,7 +25,7 @@ import {
   buildPersistedMealPlanProfileContext,
   formatPersistedMealPlanProfileContext,
 } from '@/lib/meal-planner/profile-context';
-import { getMealPlanPeriodLabel } from '@/lib/meal-planner/prompt';
+import { getMealPlanDayCount, getMealPlanPeriodLabel } from '@/lib/meal-planner/prompt';
 import {
   buildStructuredMealPlanInstructions,
   hasRestrictedMealPlanContent,
@@ -241,12 +241,12 @@ export async function POST(request: NextRequest) {
   }
   let budgetInstructions = '';
   if (validation.data.budgetAware) {
-    if (period !== 'week' || mode === 'menu_to_shopping')
-      return NextResponse.json({ error: 'El menú económico requiere 7 días y aprovechar la despensa.' }, { status: 400 });
+    if (mode === 'menu_to_shopping')
+      return NextResponse.json({ error: 'El menú económico requiere aprovechar la despensa.' }, { status: 400 });
     try {
       const context = await readMealPlanBudgetContext({ tenantId, userId: user.id });
       if (!context) return NextResponse.json({ error: 'Guardá primero un presupuesto activo en Compras. Si es de 14 días, revisá la fecha de inicio.' }, { status: 409 });
-      budgetInstructions = budgetGenerationInstructions(context.target, inventoryItems.filter(item => item.tenant_id === tenantId), context.history);
+      budgetInstructions = budgetGenerationInstructions(context.target, inventoryItems.filter(item => item.tenant_id === tenantId), context.history, getMealPlanDayCount(period));
     } catch {
       return NextResponse.json({ error: 'No se pudo consultar el presupuesto familiar.' }, { status: 503 });
     }

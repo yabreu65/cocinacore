@@ -521,6 +521,55 @@ describe('POST /api/meal-plan/shopping-suggestions', () => {
     expect(scopedMock).toHaveBeenCalled();
   });
 
+  it('confirms a monthly proposal using the full 30-day calendar', async () => {
+    const base = persistedPlan();
+    const calendar = base.calendar_payload as { days: Array<Record<string, unknown>> };
+    const monthPlan = persistedPlan({
+      period: 'month',
+      calendar_payload: {
+        ...calendar,
+        period: 'month',
+        dayCount: 30,
+        days: Array.from({ length: 30 }, (_, index) => ({
+          ...calendar.days[0],
+          dayIndex: index + 1,
+          label: 'Día ' + (index + 1),
+        })),
+      },
+    });
+    findMealPlanByIdForUserAndTenantMock.mockResolvedValue(monthPlan);
+    listInventoryItemsByTenantMock.mockResolvedValue([{ ...inventoryItem('Arroz', '500', 'g'), expiration_date: '2026-12-01' }]);
+    const proposalResponse = await GET(
+      new Request('https://app.example.test/api/meal-plan/shopping-suggestions?mealPlanId=' + planId + '&horizon=30') as NextRequest
+    );
+    expect(proposalResponse.status).toBe(200);
+    const proposal = (await proposalResponse.json()) as {
+      expectedUpdatedAt: string;
+      sourceFingerprint: string;
+      items: Array<{ normalizedName: string; status: string; alreadyPresent: boolean }>;
+    };
+    expect(proposal.items.some((item) => item.normalizedName === 'arroz' && item.status === 'buy')).toBe(true);
+    const response = await POST(postRequest({
+      mealPlanId: planId,
+      horizonDays: 30,
+      selectedItems: ['arroz'],
+      expectedUpdatedAt: proposal.expectedUpdatedAt,
+      expectedFingerprint: proposal.sourceFingerprint,
+    }));
+    expect(response.status).toBe(200);
+    expect(addMealPlanShoppingItemsMock).toHaveBeenCalledTimes(1);
+    const confirmed = addMealPlanShoppingItemsMock.mock.calls[0][1] as { items: Array<{ quantity: string }> };
+    expect(confirmed.items[0].quantity).toBe('59.5 kg');
+  });
+
+  it.each([0, 31, '30', null])('rejects invalid confirmation horizon %s', async (horizonDays) => {
+    const body = await confirmationBody();
+    scopedMock.mockClear();
+    const response = await POST(postRequest({ ...body, horizonDays }));
+    expect(response.status).toBe(400);
+    expect(scopedMock).not.toHaveBeenCalled();
+  });
+
   it('recomputes current candidates and persists only selected actionable keys with server-owned data', async () => {
     const response = await POST(postRequest(await confirmationBody(['arroz', 'sal', 'harina'])));
     expect(response.status).toBe(200);

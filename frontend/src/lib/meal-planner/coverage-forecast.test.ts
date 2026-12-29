@@ -144,6 +144,25 @@ describe('buildMealPlanCoverageForecast', () => {
     });
   });
 
+  it('includes the last day of a thirty-day plan and rejects an uncovered horizon', () => {
+    const month = plan(
+      Array.from({ length: 30 }, (_, index) => day(index + 1, [rice(index === 29 ? 500 : 0)])),
+      { period: 'month' }
+    );
+    const result = buildMealPlanCoverageForecast({
+      plan: month, inventoryItems: [], consumptionPayload: {}, horizonDays: 30, now,
+    });
+    expect(result).toMatchObject({ status: 'ready', horizonDays: 30, scheduledMealCount: 30 });
+    expect(result.items[0]).toMatchObject({ requiredTotalQuantity: 500 });
+    expect(buildMealPlanCoverageForecast({
+      plan: month, inventoryItems: [], consumptionPayload: {}, horizonDays: 30,
+      now: new Date('2026-10-26T12:00:00Z'),
+    })).toMatchObject({ status: 'unknown', reason: 'plan_does_not_cover_horizon' });
+    expect(buildMealPlanCoverageForecast({
+      plan: completeWeek([]), inventoryItems: [], consumptionPayload: {}, horizonDays: 30, now,
+    })).toMatchObject({ status: 'unknown', reason: 'plan_does_not_cover_horizon' });
+  });
+
   it('does not use a lot that expires before the inclusive horizon end', () => {
     const result = buildMealPlanCoverageForecast({
       plan: completeWeek([day(1, [rice()])]),

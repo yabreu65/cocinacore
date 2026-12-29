@@ -1,3 +1,4 @@
+import type { PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
 import { scopedTransaction, type AuthenticatedDbScope } from '@/lib/db';
 import { lockInventorySourceTenant } from '@/lib/db/inventory-source-lock';
 import type { DbTransactionClient } from '@/lib/db/transaction-client';
@@ -30,7 +31,7 @@ type Source =
 export async function withShoppingProposalSource<T>(
   scope: AuthenticatedDbScope,
   mealPlanId: string,
-  horizonDays: 7 | 14,
+  horizonDays: PlanningHorizon,
   callback: (client: DbTransactionClient, source: Source) => T | Promise<T>
 ): Promise<T> {
   return scopedTransaction(

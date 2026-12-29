@@ -1,5 +1,7 @@
 'use client';
 
+import { parsePlanningHorizon, periodHorizon, suggestedPlanningHorizon, type PlanningHorizon } from '@/lib/meal-planner/planning-horizon';
+
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Plus, Minus, Sunrise, Sun, Moon, CalendarDays } from 'lucide-react';
@@ -102,8 +104,8 @@ export default function MealPlannerPage() {
   const [isConfirming, setIsConfirming] = useState(false);
   const [shoppingMessage, setShoppingMessage] = useState<string | null>(null);
   const [shoppingError, setShoppingError] = useState<string | null>(null);
-  const [shoppingHorizon, setShoppingHorizon] = useState<7 | 14>(7);
-  const shoppingHorizonRef = useRef<7 | 14>(7);
+  const [shoppingHorizon, setShoppingHorizon] = useState<PlanningHorizon>(7);
+  const shoppingHorizonRef = useRef<PlanningHorizon>(7);
   const [shoppingStatus, setShoppingStatus] = useState<'ready' | 'unknown'>('ready');
   const [shoppingReason, setShoppingReason] = useState<string | null>(null);
   const [shoppingExpectedUpdatedAt, setShoppingExpectedUpdatedAt] = useState<string | null>(null);
@@ -148,7 +150,7 @@ export default function MealPlannerPage() {
     async (
       mealPlanId: string,
       preserveMessage = false,
-      horizonDays: 7 | 14 = shoppingHorizonRef.current
+      horizonDays: PlanningHorizon = shoppingHorizonRef.current
     ) => {
       const requestVersion = ++suggestionRequestVersionRef.current;
       setIsLoadingSuggestions(true);
@@ -400,7 +402,7 @@ export default function MealPlannerPage() {
         setPrioritizePantry(result.data.mode !== 'menu_to_shopping');
         setDraftStartDate(restored.plan?.proposedStartDate);
         if (restored.plan?.proposedStartDate) setStartDate(restored.plan.proposedStartDate >= localToday() ? restored.plan.proposedStartDate : localToday());
-        const horizon = restored.period === 'week' ? 7 : 14;
+        const horizon = restored.plan ? suggestedPlanningHorizon(restored.plan) : periodHorizon(restored.period);
         shoppingHorizonRef.current = horizon;
         setShoppingHorizon(horizon);
         setBaseCuisine(restored.baseCuisine);
@@ -458,7 +460,7 @@ export default function MealPlannerPage() {
       setGenerationError('Elegí una fecha de inicio válida, hoy o futura.');
       return;
     }
-    const horizon = period === 'week' ? 7 : 14;
+    const horizon = periodHorizon(period);
     shoppingHorizonRef.current = horizon;
     setShoppingHorizon(horizon);
     setDraftStartDate(undefined);
@@ -517,7 +519,7 @@ export default function MealPlannerPage() {
               .map((restriction) => restriction.trim())
               .filter(Boolean),
             mode: prioritizePantry ? 'balanced_ai' : 'menu_to_shopping',
-            ...(budgetAware && period === 'week' && prioritizePantry ? { budgetAware: true } : {}),
+            ...(budgetAware && prioritizePantry ? { budgetAware: true } : {}),
             proposedStartDate: requestedDate,
           }),
         }
@@ -876,10 +878,10 @@ export default function MealPlannerPage() {
             <input type="checkbox" checked={prioritizePantry} disabled={isGenerating} onChange={event => { userEditedRef.current = true; setPrioritizePantry(event.target.checked); }} className="mt-1" />
             <span>Aprovechar mi despensa <span className="block text-xs font-normal text-bistro-text-secondary">Prioriza lo que tenés. Los faltantes siempre se calculan con tus existencias reales.</span></span>
           </label>
-          {period === 'week' && prioritizePantry && (
+          {prioritizePantry && (
             <label className="flex min-h-11 items-start gap-2 rounded-xl bg-bistro-page p-3 text-sm font-semibold">
               <input type="checkbox" checked={budgetAware} disabled={isGenerating} onChange={event => setBudgetAware(event.target.checked)} className="mt-1" />
-              <span>Planificar según mi presupuesto <span className="block text-xs font-normal text-bistro-text-secondary">Usa tu límite familiar guardado y los precios registrados. Verificá el costo al confirmar el menú.</span></span>
+              <span>Planificar según mi presupuesto <span className="block text-xs font-normal text-bistro-text-secondary">Compara las compras de todo el período realizadas ahora con tu saldo familiar registrado. Verificá el costo al confirmar el menú.</span></span>
             </label>
           )}
           <details className="rounded-xl border border-bistro-border p-3 sm:col-span-2">
@@ -1246,7 +1248,8 @@ export default function MealPlannerPage() {
                 <select
                   value={shoppingHorizon}
                   onChange={(event) => {
-                    const nextHorizon = event.target.value === '14' ? 14 : 7;
+                    const nextHorizon = parsePlanningHorizon(event.target.value);
+                    if (nextHorizon === null) return;
                     shoppingHorizonRef.current = nextHorizon;
                     setShoppingHorizon(nextHorizon);
                     setSuggestions([]);
@@ -1261,7 +1264,8 @@ export default function MealPlannerPage() {
                   className="min-h-11 rounded-lg border border-bistro-border bg-white px-2 text-base font-normal"
                 >
                   <option value="7">7 días</option>
-                  <option value="14">14 días</option>
+                  {(plan?.dayCount ?? 0) >= 14 && <option value="14">14 días</option>}
+                  {(plan?.dayCount ?? 0) >= 30 && <option value="30">30 días</option>}
                 </select>
               </label>
             </div>

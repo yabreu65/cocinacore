@@ -66,6 +66,50 @@ describe('quantity review route', () => {
     expect(mocks.fetch).toHaveBeenCalledTimes(7);
     expect(query).not.toHaveBeenCalled();
   });
+  it.each([
+    { period: 'fortnight', dayCount: 14, startDay: 8, count: 7 },
+    { period: 'month', dayCount: 30, startDay: 22, count: 7 },
+    { period: 'month', dayCount: 30, startDay: 29, count: 2 },
+  ])('reviews only the selected week of a $dayCount-day menu', async ({ period, dayCount, startDay, count }) => {
+    const base = calendar();
+    row.period = period;
+    row.calendar_payload = {
+      ...base, period, dayCount,
+      days: Array.from({ length: dayCount }, (_, index) => ({ ...base.days[0], dayIndex: index + 1 })),
+    };
+    const response = await POST(request('POST', { mealPlanId: id, startDay }));
+    expect(response.status).toBe(200);
+    const proposal = await response.json() as Proposal;
+    expect(mocks.fetch).toHaveBeenCalledTimes(count);
+    expect(proposal.items).toHaveLength(count * 3);
+    expect(proposal.items.every(item => item.dayIndex >= startDay && item.dayIndex < startDay + count)).toBe(true);
+    const saved = await PUT(request('PUT', {
+      mealPlanId: id, expectedUpdatedAt: proposal.expectedUpdatedAt, fingerprint: proposal.fingerprint,
+      items: [proposal.items[proposal.items.length - 1]],
+    }));
+    expect(saved.status).toBe(200);
+    const calls = query.mock.calls as Array<[string, unknown[]]>;
+    const payload = JSON.parse(String(calls[0][1][0])) as ReturnType<typeof calendar>;
+    expect(payload.days[0].meals[0].ingredients[0].quantity).toBeNull();
+    expect(payload.days[startDay + count - 2].meals[2].ingredients[0].quantity).toBe(100);
+  });
+
+  it('rejects a confirmation spanning multiple weeks', async () => {
+    const item = { dayIndex: 1, mealType: 'breakfast', ingredientIndex: 0, name: 'Rice', quantity: 100, unit: 'g' };
+    const response = await PUT(request('PUT', {
+      mealPlanId: id, expectedUpdatedAt: row.updated_at, fingerprint: 'a'.repeat(64),
+      items: [item, { ...item, dayIndex: 8 }],
+    }));
+    expect(response.status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 2, 15, 29, 31, '8'])('rejects an invalid weekly start %s before calling the provider', async (startDay) => {
+    const response = await POST(request('POST', { mealPlanId: id, startDay }));
+    expect(response.status).toBe(400);
+    expect(mocks.fetch).not.toHaveBeenCalled();
+  });
+
   it('rejects missing OpenAI configuration without fallback', async () => {
     vi.stubEnv('AI_PROVIDER', 'openai');
     vi.stubEnv('OPENAI_API_KEY', '');
