@@ -12,7 +12,7 @@ import { recipeMeasureInput } from '@/lib/smartmeasure/recipe-measure';
 import { recipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import type { KitchenProfile } from '@/lib/smartmeasure/kitchen-volume';
 import { kitchenProfiles } from '../smartmeasure/presentation';
-import { recipeMeasureQuantityLabel } from '../smartmeasure/recipe-measure-suggestions';
+import { recipeDisplayQuantityLabel } from '../smartmeasure/recipe-measure-suggestions';
 import type { InventoryCostLot } from '@/lib/inventory/inventory-costing';
 import { isInventoryCurrency, type InventoryCurrency } from '@/lib/inventory/inventory-price';
 import {
@@ -228,9 +228,10 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                 : 'Porciones por definir'}
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
-              {!recipe.archived_at && (
+              {!recipe.archived_at && (baseServings <= 0 || canScale) && (
                 <Link
-                  href={'/app/cooking-intent?source=recipe&recipeId=' + encodeURIComponent(id)}
+                  href={'/app/cooking-intent?source=recipe&recipeId=' + encodeURIComponent(id) +
+                    (canScale ? '&portions=' + encodeURIComponent(String(targetServings)) : '')}
                   className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-bistro-champagne px-4 py-3 text-sm font-bold text-bistro-text-primary transition hover:bg-white sm:flex-none"
                 >
                   <ChefHat aria-hidden="true" className="h-5 w-5" />
@@ -344,6 +345,11 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                   </button>
                 </p>
               )}
+            {!edit && canScale && targetServings !== baseServings && (
+              <p className="mt-3 text-sm text-bistro-text-secondary">
+                Los ingredientes se ajustan a las porciones elegidas. Los pasos conservan el texto original.
+              </p>
+            )}
             {scaled.partial && (
               <p className="mt-3 rounded-xl bg-bistro-surface-warm p-3 text-sm leading-relaxed text-bistro-text-secondary">
                 Algunas cantidades conservan sus valores originales. Revisá las porciones y las
@@ -381,7 +387,7 @@ export default function RecipeDetailClient({ id }: { id: string }) {
                       <span className="min-w-0 flex-1 break-words">{item.name}</span>
                       {(item.quantity || item.unit) && (
                         <span className="max-w-[45%] shrink-0 break-words text-right font-semibold text-bistro-action-secondary">
-                          {recipeMeasureQuantityLabel(item) ?? [item.quantity, item.unit].filter(Boolean).join(' ')}
+                          {recipeDisplayQuantityLabel(item)}
                         </span>
                       )}
                     </div>

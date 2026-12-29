@@ -11,3 +11,5 @@ Aceptación: iniciar, avanzar, retroceder, terminar y revisar; conservar el temp
 Fuera de alcance: cambios de sesiones persistentes, esquema, generación de recetas y despliegues externos.
 
 Validación local: 53 pruebas específicas aprobadas, TypeScript y ESLint completo correctos y compilación Turbopack correcta. Navegador verificado con una receta guardada, desde el inicio hasta el segundo paso y el regreso al primero. Las pruebas cubren también finalización, salida y preparaciones generadas. No se solicitó generación de IA ni se modificó inventario. Aprobación visual pendiente.
+
+Revisión posterior de porciones: la navegación a Cocinar ahora conserva la cantidad elegida y el ingrediente expresado en porciones se ajusta para mostrarlo sin inferir existencias. Se mejoró la presentación de fracciones y unidades. Los pasos siguen mostrando el texto original con aviso cuando cambia la cantidad. Navegador local verificado con 2 y 6 porciones. Pendiente de aprobación visual del usuario.

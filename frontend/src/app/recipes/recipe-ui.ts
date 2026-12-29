@@ -1,3 +1,4 @@
+import { declaredPortionCount } from '@/lib/recipe-portion-count';
 import { recipePortionFactor } from '@/lib/inventory/portion-scaling';
 import {
   exactQuantityText,
@@ -89,6 +90,12 @@ export function scaleIngredients(
     if (!quantity) {
       if (fromServings !== toServings) partial = true;
       return ingredient;
+    }
+    const portions = declaredPortionCount(ingredient);
+    if (portions) {
+      const amount = multiplyQuantity(portions, factor);
+      return { ...ingredient, quantity: exactQuantityText(amount),
+        unit: amount.numerator === amount.denominator ? 'porción' : 'porciones' };
     }
     const stored = parseExactStoredQuantity({ quantity, unit: ingredient.unit ?? null });
     // Imported recipes sometimes put the unit directly beside the amount.

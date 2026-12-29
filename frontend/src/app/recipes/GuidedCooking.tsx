@@ -1,5 +1,6 @@
 'use client';
 
+import { cookingQuantityLabel } from '@/lib/cooking-quantity-display';
 import type { CookingIntentPreview } from '@/lib/cooking-intent-preview';
 import CookingStepNavigator from './CookingStepNavigator';
 import CookingTeacherPanel from './CookingTeacherPanel';
@@ -12,8 +13,10 @@ export default function GuidedCooking({ preview }: { preview: CookingIntentPrevi
     steps={preview.steps}
     ingredients={preview.ingredients.map(ingredient => ({
       name: ingredient.name,
-      quantityLabel: ingredient.requiredQuantity === null ? 'Cantidad por revisar' :
-        String(ingredient.requiredQuantity) + (ingredient.requiredUnit === 'unknown' ? '' : ' ' + ingredient.requiredUnit),
+      quantityLabel: ingredient.declaredPortions !== undefined
+        ? cookingQuantityLabel(ingredient.declaredPortions, 'porción')
+        : ingredient.requiredQuantity === null ? 'Cantidad por revisar'
+          : cookingQuantityLabel(ingredient.requiredQuantity, ingredient.requiredUnit),
     }))}
     renderStepHelp={index => originalPortions ?
       <div className="mt-4"><CookingTeacherPanel key={preview.recipeVersion.versionId + ':' + index} standalone={{ ...preview.recipeVersion, stepIndex: index }} /></div> :

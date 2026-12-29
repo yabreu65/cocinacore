@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { getSmartMeasureFood } from '@/lib/smartmeasure/catalog';
-import { massToKitchenMeasures, recipeMeasureQuantityLabel, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
+import { massToKitchenMeasures, recipeDisplayQuantityLabel, recipeMeasureQuantityLabel, suggestedFoodId, volumeReferenceChoices } from './recipe-measure-suggestions';
 
 describe('recipe measure suggestions', () => {
   it('uses the correct culinary unit label after scaling', () => {
@@ -31,5 +31,14 @@ describe('recipe measure suggestions', () => {
       .toEqual({ primary: '1½ tazas', alternative: '24 cucharadas' });
     expect(massToKitchenMeasures({ amount: '0.125', unit: 'kg' }, food, portion, 'us-kitchen')?.primary)
       .toBe('1 taza');
+  });
+});
+
+describe('scaled ingredient labels', () => {
+  it('shows readable amounts without changing the exact calculation', () => {
+    expect(recipeDisplayQuantityLabel({ name: 'pan', quantity: '100/3', unit: 'g' })).toBe('≈ 33,33 g');
+    expect(recipeDisplayQuantityLabel({ name: 'aceite', quantity: '4/3', unit: 'cucharadas' })).toBe('1 1/3 cucharadas');
+    expect(recipeDisplayQuantityLabel({ name: 'huevo', quantity: '2', unit: 'unidad' })).toBe('2 unidades');
+    expect(recipeDisplayQuantityLabel({ name: 'arroz', quantity: '1', unit: 'porciones' })).toBe('1 porción');
   });
 });

@@ -319,3 +319,19 @@ describe('cooking intent preview', () => {
   });
 
 });
+
+describe('declared portions in cooking preview', () => {
+  it('scales a prepared ingredient without claiming inventory evidence', () => {
+    const base = recipe();
+    const input = { recipe: recipe({ current_version: { ...base.current_version, servings: 3,
+      ingredients: [{ name: 'arroz con pollo', quantity: '3', unit: 'porciones' },
+        { name: 'Huevo', quantity: '1', unit: 'unidad' }] } }), inventoryItems: [] };
+    for (const [target, eggs] of [[2, 2 / 3], [6, 2]]) {
+      const result = preview({ ...input, requestedPortions: target });
+      expect(result.portions.requested).toBe(target);
+      expect(result.ingredients[0]).toMatchObject({ declaredPortions: target,
+        requiredQuantity: null, requiredUnit: 'unknown', availability: 'unknown' });
+      expect(result.ingredients[1].requiredQuantity).toBeCloseTo(eggs);
+    }
+  });
+});

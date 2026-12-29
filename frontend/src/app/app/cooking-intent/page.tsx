@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { safeFetch } from '@/lib/api';
 import CookingSessionPanel from '@/app/recipes/CookingSessionPanel';
 import GuidedCooking from '@/app/recipes/GuidedCooking';
+import { cookingQuantityLabel } from '@/lib/cooking-quantity-display';
 import type { CookingIntentPreview } from '@/lib/cooking-intent-preview';
 
 type PreviewResponse = { preview: CookingIntentPreview };
@@ -104,6 +105,12 @@ function CookingIntentPreviewContent() {
           </p>
         </header>
 
+        {preview.portions.original !== null && preview.portions.requested !== preview.portions.original && (
+          <p className="mt-4 rounded-xl bg-bistro-surface-warm p-3 text-sm">
+            Los ingredientes se ajustaron a las porciones elegidas. Los pasos conservan el texto original.
+          </p>
+        )}
+
         {preview.restrictions.status !== 'clear' && (
           <div
             className="mt-4 rounded-2xl border border-bistro-warning/30 bg-bistro-warning/10 p-4"
@@ -154,12 +161,14 @@ function CookingIntentPreviewContent() {
                   </span>
                 </div>
                 <p className="mt-2 text-sm text-bistro-text-secondary">
-                  Requerido: {ingredient.requiredQuantity ?? '—'}{' '}
-                  {ingredient.requiredUnit === 'unknown' ? '' : ingredient.requiredUnit}
+                  Requerido: {ingredient.declaredPortions !== undefined
+                    ? cookingQuantityLabel(ingredient.declaredPortions, 'porción')
+                    : ingredient.requiredQuantity === null ? '—'
+                      : cookingQuantityLabel(ingredient.requiredQuantity, ingredient.requiredUnit)}
                 </p>
                 <p className="text-sm text-bistro-text-secondary">
-                  Disponible: {ingredient.availableQuantity ?? '—'}{' '}
-                  {ingredient.availableUnit === 'unknown' ? '' : ingredient.availableUnit}
+                  Disponible: {ingredient.availableQuantity === null ? '—'
+                    : cookingQuantityLabel(ingredient.availableQuantity, ingredient.availableUnit)}
                 </p>
                 <p className="text-sm text-bistro-text-secondary">
                   Vencimiento: {ingredient.expiry}

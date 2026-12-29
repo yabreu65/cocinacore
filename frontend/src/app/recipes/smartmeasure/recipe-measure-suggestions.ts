@@ -1,7 +1,7 @@
 import type { SmartMeasureFood, SmartMeasurePortion } from '@/lib/smartmeasure/catalog';
 import { smartMeasureCatalog } from '@/lib/smartmeasure/catalog';
 import { convertSmartMeasure, type KitchenProfile } from '@/lib/smartmeasure/convert';
-import { parseExactQuantity } from '@/lib/inventory/exact-quantity';
+import { parseExactQuantity, quantityNumber } from '@/lib/inventory/exact-quantity';
 import { recipeMeasureInput, type RecipeMeasureIngredient } from '@/lib/smartmeasure/recipe-measure';
 import type { RecipeMassInput } from '@/lib/smartmeasure/recipe-mass-measure';
 import { referenceMeasure, searchFoods, unitLabel } from './presentation';
@@ -14,6 +14,31 @@ export function recipeMeasureQuantityLabel(ingredient: RecipeMeasureIngredient):
     ? input.unit
     : unitLabel(input.unit, quantity.numerator <= quantity.denominator);
   return input.amount + ' ' + unit;
+}
+
+/** Format scaled amounts for the recipe without changing their exact stored value. */
+export function recipeDisplayQuantityLabel(ingredient: RecipeMeasureIngredient): string {
+  const raw = ingredient.quantity?.trim() ?? '';
+  const amount = parseExactQuantity(raw);
+  const unit = ingredient.unit?.trim() ?? '';
+  if (!amount || !unit) return [raw, unit].filter(Boolean).join(' ');
+  const numeric = quantityNumber(amount);
+  let text = raw;
+  if (raw.includes('/') && /^(g|kg|mg|ml|l)$/i.test(unit) && Number.isFinite(numeric)) {
+    const rounded = Math.round(numeric * 100) / 100;
+    text = (Math.abs(rounded - numeric) > 1e-10 ? '≈ ' : '') +
+      new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 }).format(numeric);
+  } else if (raw.includes('/') && amount.numerator > amount.denominator) {
+    const whole = amount.numerator / amount.denominator;
+    const rest = amount.numerator % amount.denominator;
+    text = rest === BigInt(0) ? whole.toString() : whole + ' ' + rest + '/' + amount.denominator;
+  }
+  const volume = recipeMeasureQuantityLabel({ ...ingredient, quantity: text });
+  if (volume) return volume;
+  const normalized = unit.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
+  const label = /^(unidad|unidades)$/.test(normalized) ? (numeric <= 1 ? 'unidad' : 'unidades')
+    : /^(porcion|porciones)$/.test(normalized) ? (numeric <= 1 ? 'porción' : 'porciones') : unit;
+  return text + ' ' + label;
 }
 
 function normalizedName(value: string): string {
