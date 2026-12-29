@@ -10,6 +10,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: 'daily',
       priority: 1,
     },
+    { url: `${baseUrl}/guia`, changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${baseUrl}/planes`, changeFrequency: 'monthly', priority: 0.7 },
     {
       url: `${baseUrl}/login`,
       lastModified: new Date(),
