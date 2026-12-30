@@ -52,6 +52,46 @@ describe('Next.js Sentry build configuration', () => {
 });
 
 
+describe('security header configuration', () => {
+  const baseHeaders = [
+    { key: 'X-Frame-Options', value: 'DENY' },
+    { key: 'X-Content-Type-Options', value: 'nosniff' },
+    { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+    { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+  ];
+  const serviceWorker = { source: '/cocinacore-sw.js', headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }] };
+
+  it('keeps the global production policies and applies receipt policies afterward', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.resetModules();
+    const { default: config } = await import('../next.config');
+    const rules = await config.headers?.();
+    expect(rules).toEqual([
+      { source: '/:path*', headers: [
+        ...baseHeaders,
+        { key: 'Strict-Transport-Security', value: 'max-age=63072000; includeSubDomains; preload' },
+        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';" },
+        { key: 'Content-Security-Policy-Report-Only', value: "default-src 'self'; script-src 'self' 'strict-dynamic' https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com; frame-ancestors 'none';" },
+      ] },
+      serviceWorker,
+      ...['/api/billing/receipt/:id', '/api/owner/billing/receipt/:id'].map(source => ({
+        source,
+        headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'; sandbox" }],
+      })),
+    ]);
+  });
+
+  it('preserves development headers without receipt-specific CSP', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.resetModules();
+    const { default: config } = await import('../next.config');
+    expect(await config.headers?.()).toEqual([
+      { source: '/:path*', headers: baseHeaders },
+      serviceWorker,
+    ]);
+  });
+});
+
 describe('standalone multipart transport', () => {
   const MiB = 1024 * 1024;
 
