@@ -68,6 +68,11 @@ const nextConfig: NextConfig = {
         headers,
       },
       { source: '/cocinacore-sw.js', headers: [{ key: 'Cache-Control', value: 'no-store, max-age=0' }] },
+      // Later matching rules override the catch-all CSP for receipt downloads.
+      ...(!isDev ? ['/api/billing/receipt/:id', '/api/owner/billing/receipt/:id'].map((source) => ({
+        source,
+        headers: [{ key: 'Content-Security-Policy', value: "default-src 'none'; frame-ancestors 'none'; sandbox" }],
+      })) : []),
     ];
   },
 };
